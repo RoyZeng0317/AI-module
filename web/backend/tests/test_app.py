@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app import app
+from web.backend.app import app
 
 client = TestClient(app)
 
@@ -36,9 +36,9 @@ def test_chat_endpoint_rejects_empty_message():
 
 
 def test_chat_endpoint_returns_reply_from_self_built_model():
-    with patch("app.chat_reply", return_value="hi there") as mock_chat_reply:
+    with patch("web.backend.app.smart_reply", return_value="hi there") as mock_smart_reply:
         r = client.post("/api/chat", json={"message": "hello"})
-    mock_chat_reply.assert_called_once_with("hello")
+    mock_smart_reply.assert_called_once_with("hello")
     assert r.status_code == 200
     assert r.json() == {"reply": "hi there"}
 

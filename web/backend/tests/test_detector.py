@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2
 
-from detector import detect
+from web.backend.detector import detect
 
 
 def _bundled_sample() -> Path:

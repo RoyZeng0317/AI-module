@@ -9,10 +9,16 @@ reply-quality claims — just "the pipeline runs").
 Architecture: a character-level tokenizer + vocab built from the training
 pairs (character-level rather than whitespace-split so it works for Chinese,
 which has no spaces between words, as well as English), a GRU encoder that
-reads the prompt into a single hidden state, and a GRU decoder that generates
+reads the prompt into a per-position sequence of hidden states, and a GRU
+decoder with Luong-style attention over those encoder states that generates
 the reply character-by-character (teacher forcing during training, greedy
 decoding at inference). This mirrors the classic "seq2seq chatbot from
-scratch" design — no pretrained weights, no calls to any cloud LLM API. Swap
+scratch" design — no pretrained weights, no calls to any cloud LLM API.
+Attention was added after a plain (no-attention) GRU decoder reliably
+memorized short chat replies but collapsed to a single answer for every
+prompt once targets got long (100-200+ character code snippets) — squeezing
+a whole reply through one fixed hidden vector doesn't scale, attention lets
+the decoder look back at specific source positions each step instead. Swap
 the tokenizer for something smarter (jieba for Chinese, BPE, ...) once real
 data is in and the language mix is known.
 
@@ -30,11 +36,34 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
+from tools import route_reply
+
 PAD, SOS, EOS, UNK = 0, 1, 2, 3
 SPECIAL_TOKENS = {"<pad>": PAD, "<sos>": SOS, "<eos>": EOS, "<unk>": UNK}
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "chat_runs"
+# Code snippets ("寫一個氣泡排序法" -> a real function body) run 100-200+
+# characters, ~5x longer than a casual chat reply. Mixing both lengths into
+# one checkpoint made every reply collapse to the same garbage output (the
+# few long code examples dominated the loss and overwhelmed the short chat
+# examples in the same 128-dim hidden state) — so code gets its own
+# checkpoint, trained with a longer --max-len, and smart_reply() below picks
+# which checkpoint to use per message.
+CODE_OUT_DIR = Path(__file__).resolve().parent / "code_runs"
 MAX_LEN = 40
+
+_CODE_PREFIXES = ("寫一個", "寫一段", "寫個")
+
+
+def is_code_request(message: str) -> bool:
+    """Heuristic: does this look like "write me a snippet that does X"
+    (routes to CODE_OUT_DIR) rather than a general chat/capability question
+    like "你能幫我寫程式嗎" (routes to the normal chat checkpoint)?
+    """
+    text = message.strip()
+    if text.startswith(_CODE_PREFIXES):
+        return True
+    return text.lower().startswith("python") and "寫" in text
 
 
 def tokenize(text: str) -> list[str]:
@@ -81,21 +110,54 @@ class Encoder(nn.Module):
         self.gru = nn.GRU(embed_size, hidden_size, batch_first=True)
 
     def forward(self, src):
-        _, hidden = self.gru(self.embedding(src))
-        return hidden  # (1, batch, hidden_size)
+        outputs, hidden = self.gru(self.embedding(src))
+        return outputs, hidden  # outputs: (batch, src_len, hidden_size); hidden: (1, batch, hidden_size)
+
+
+class Attention(nn.Module):
+    """Luong-style ("general") attention: score each encoder position against
+    the current decoder hidden state via a learned bilinear map, softmax over
+    non-PAD positions, then take the weighted sum as the context vector.
+
+    Plain GRU seq2seq squeezes the *whole* source sentence through one fixed
+    hidden_size vector, which falls apart once targets run past ~50-100
+    characters (exactly what broke the code-snippet checkpoint — it kept
+    collapsing to the same memorized answer no matter the prompt). Attention
+    lets the decoder look back at specific source positions at every step
+    instead of relying on that single bottleneck, which is the standard fix
+    for long-sequence seq2seq — still trained from scratch, no external model.
+    """
+
+    def __init__(self, hidden_size: int):
+        super().__init__()
+        self.attn = nn.Linear(hidden_size, hidden_size, bias=False)
+
+    def forward(self, decoder_hidden, encoder_outputs, src_mask):
+        # decoder_hidden: (batch, hidden_size); encoder_outputs: (batch, src_len, hidden_size)
+        # src_mask: (batch, src_len) bool, True where the source position is PAD
+        energy = torch.bmm(self.attn(encoder_outputs), decoder_hidden.unsqueeze(2)).squeeze(2)
+        energy = energy.masked_fill(src_mask, float("-inf"))
+        weights = torch.softmax(energy, dim=1)  # (batch, src_len)
+        context = torch.bmm(weights.unsqueeze(1), encoder_outputs).squeeze(1)  # (batch, hidden_size)
+        return context
 
 
 class Decoder(nn.Module):
     def __init__(self, vocab_size: int, embed_size: int, hidden_size: int):
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, embed_size, padding_idx=PAD)
-        self.gru = nn.GRU(embed_size, hidden_size, batch_first=True)
-        self.out = nn.Linear(hidden_size, vocab_size)
+        self.attention = Attention(hidden_size)
+        self.gru = nn.GRU(embed_size + hidden_size, hidden_size, batch_first=True)
+        self.out = nn.Linear(hidden_size * 2, vocab_size)
 
-    def forward(self, input_step, hidden):
+    def forward(self, input_step, hidden, encoder_outputs, src_mask):
         # input_step: (batch, 1)
-        output, hidden = self.gru(self.embedding(input_step), hidden)
-        return self.out(output.squeeze(1)), hidden
+        embedded = self.embedding(input_step)  # (batch, 1, embed_size)
+        context = self.attention(hidden.squeeze(0), encoder_outputs, src_mask)  # (batch, hidden_size)
+        gru_input = torch.cat([embedded, context.unsqueeze(1)], dim=2)
+        output, hidden = self.gru(gru_input, hidden)
+        combined = torch.cat([output.squeeze(1), context], dim=1)
+        return self.out(combined), hidden
 
 
 def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
@@ -130,13 +192,14 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
             src, tgt = src.to(device), tgt.to(device)
             optimizer.zero_grad()
 
-            hidden = encoder(src)
+            encoder_outputs, hidden = encoder(src)
+            src_mask = src == PAD
             decoder_input = torch.full((src.size(0), 1), SOS, dtype=torch.long, device=device)
 
             step_loss = torch.tensor(0.0, device=device)
             teacher_forcing = random.random() < teacher_forcing_ratio
             for t in range(max_len):
-                logits, hidden = decoder(decoder_input, hidden)
+                logits, hidden = decoder(decoder_input, hidden, encoder_outputs, src_mask)
                 step_loss = step_loss + criterion(logits, tgt[:, t])
                 decoder_input = tgt[:, t].unsqueeze(1) if teacher_forcing else logits.argmax(1, keepdim=True)
 
@@ -201,10 +264,11 @@ def chat_reply(message: str, out_dir: Path = DEFAULT_OUT_DIR) -> str:
 
     output_ids = []
     with torch.no_grad():
-        hidden = encoder(src)
+        encoder_outputs, hidden = encoder(src)
+        src_mask = src == PAD
         decoder_input = torch.tensor([[SOS]])
         for _ in range(max_len):
-            logits, hidden = decoder(decoder_input, hidden)
+            logits, hidden = decoder(decoder_input, hidden, encoder_outputs, src_mask)
             next_id = logits.argmax(1).item()
             if next_id == EOS:
                 break
@@ -212,6 +276,33 @@ def chat_reply(message: str, out_dir: Path = DEFAULT_OUT_DIR) -> str:
             decoder_input = torch.tensor([[next_id]])
 
     return "".join(idx2word.get(i, "<unk>") for i in output_ids) or "..."
+
+
+def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR) -> tuple[str, str]:
+    """Like smart_reply(), but also returns which path answered the message
+    ("即時資料查詢" / "sinco-code 程式碼模型" / "sinco 聊天模型") so callers
+    (the GUI's "thinking process" trace) can show real routing decisions
+    instead of a fake/decorative "thinking..." animation.
+    """
+    tool_reply = route_reply(message)
+    if tool_reply is not None:
+        return "即時資料查詢(天氣/搜尋)", tool_reply
+    if is_code_request(message):
+        return "sinco-code 程式碼模型", chat_reply(message, out_dir=CODE_OUT_DIR)
+    return "sinco 聊天模型", chat_reply(message, out_dir=out_dir)
+
+
+def smart_reply(message: str, out_dir: Path = DEFAULT_OUT_DIR) -> str:
+    """Reply to `message`, checking a live data lookup (tools.route_reply)
+    before falling back to the trained seq2seq model.
+
+    Weather/search-shaped messages ("台北天氣", "搜尋 X", "你認識 X 嗎", ...)
+    get answered with real data pulled at call time — sinco's own model
+    never has to memorize (and can't be wrong about) live facts. Everything
+    else goes to chat_reply() as before.
+    """
+    _, reply = smart_reply_traced(message, out_dir=out_dir)
+    return reply
 
 
 def main():
@@ -235,7 +326,7 @@ def main():
             text = input("You: ")
             if text.strip().lower() in {"exit", "quit"}:
                 break
-            print(f"Model: {chat_reply(text, out_dir=args.out_dir)}")
+            print(f"Model: {smart_reply(text, out_dir=args.out_dir)}")
         return
 
     if not args.data:

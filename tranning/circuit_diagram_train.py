@@ -50,7 +50,7 @@ from pathlib import Path
 import yaml
 from ultralytics import YOLO
 
-DEFAULT_WEIGHTS = Path(__file__).resolve().parents[3] / "backend" / "yolov8n.pt"
+DEFAULT_WEIGHTS = Path(__file__).resolve().parents[1] / "web" / "backend" / "yolov8n.pt"
 
 
 def build_data_yaml(dataset_dir: Path, classes: list) -> Path:

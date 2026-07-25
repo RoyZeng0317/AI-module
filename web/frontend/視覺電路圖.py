@@ -22,7 +22,7 @@ from PIL import Image, ImageTk
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
-from detector import MODEL_NAME, detect  # noqa: E402
+from web.backend.detector import MODEL_NAME, detect  # noqa: E402
 
 BOX_COLOR = (60, 220, 60)
 

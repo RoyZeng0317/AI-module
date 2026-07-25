@@ -12,9 +12,10 @@ from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
+TRAINING_DIR = BACKEND_DIR.parent.parent / "tranning"
 
 sys.path.insert(0, str(BACKEND_DIR))
-sys.path.insert(0, str(FRONTEND_DIR / "src" / "components"))
+sys.path.insert(0, str(TRAINING_DIR))
 
 import cv2
 import numpy as np
@@ -23,8 +24,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from chats import chat_reply
-from detector import detect
+from chats import smart_reply
+from web.backend.detector import detect
 
 # Only these files are served. frontend/src/ (.env, component sources) and
 # frontend/data/ (basic_data.sql) must never be reachable over HTTP.
@@ -75,7 +76,7 @@ async def detect_frame(frame: UploadFile = File(...), conf: float = 0.35):
 async def chat_endpoint(payload: ChatRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
-    return {"reply": chat_reply(payload.message)}
+    return {"reply": smart_reply(payload.message)}
 
 
 @app.get("/")
