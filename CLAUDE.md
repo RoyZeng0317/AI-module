@@ -182,8 +182,9 @@ pyinstaller --onefile --console --name install_check app/install/install_check.p
 
 ## 專案規則
 
-- 私人自建 AI 專案，禁止呼叫其他雲端 LLM API（Rule 06），唯一顯式例外是 `/model nvidia`
-  手動切換（見上）
+- 私人自建 AI 專案，禁止呼叫其他雲端 LLM API、禁止使用其他人已訓練好的模型（Rule 06），
+  目前兩個顯式例外都是手動切換才會生效（見上）：`/model nvidia`（外部雲端 API）、
+  `/voice indextts2`（本機開源權重模型，私人非商業使用）
 - 每支訓練腳本都有對應 `test_*.py`，用合成假資料驗證訓練管線本身能跑完、不代表真實
   準確度
 - `shape-vision/` 是獨立子專案（純古典影像處理，Canny 邊緣→輪廓→凸包→多邊形分類+
