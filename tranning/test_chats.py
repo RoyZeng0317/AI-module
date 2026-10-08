@@ -9,6 +9,8 @@ prompt/reply pairs.
 import json
 import random
 
+import pytest
+
 import chats
 from chats import (
     ChatPairsDataset, build_vocab, chat_reply, encode, inject_typos, is_code_request,

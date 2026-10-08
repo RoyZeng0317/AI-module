@@ -71,6 +71,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
 import code_retrieval
+from emotion_response import emotion_reply, explicit_emotion
 import persona_chat
 import transformer_chat
 import chat_quality
@@ -620,7 +621,8 @@ def _nvidia_reply(message: str, history: list[tuple[str, str]] | None = None) ->
 
 
 def _emotion_trace_suffix(message: str) -> str:
-    """Detection-only add-on for the trace string: reports what
+    """Detection-only add-on for the trace string: explicit phrases use
+    reviewed local phrase labels; other messages report what
     tranning/MentalHealth/action.py's predict_emotion() thinks `message`'s
     emotional valence is (0~5 score + label) plus its MC Dropout confidence,
     or "" if that checkpoint hasn't been trained yet — never raises, never
@@ -628,6 +630,11 @@ def _emotion_trace_suffix(message: str) -> str:
     stochastic dropout passes, not correctness — a wrong prediction can
     still land at 100% if the model is *consistently* wrong about it.
     """
+    kind = explicit_emotion(message)
+    if kind is not None:
+        labels = {"negative": "負向感受", "positive": "正向感受",
+                  "relief": "否定負向感受／表示緩解", "boundary": "希望暫時不談"}
+        return f"\n情緒表達：{labels[kind]}（依明確句型，非模型判斷）"
     result = emotion_action.predict_emotion(message)
     if result["status"] is not None:
         return ""
