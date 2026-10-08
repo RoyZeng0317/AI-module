@@ -650,3 +650,9 @@ lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 exam
 - 現象：照回覆／CLAUDE.md 範例執行 `python tranning/leakage_check.py --data-dir <data_split.py 輸出>` 與 `image_classifier_bnn.py --data-dir <data_unsplit> --kfold 5`，PowerShell 在解析階段就報 `RedirectionNotSupported`，Python 沒有被執行。
 - 原因：範例裡的 `<...>` 是「請換成實際路徑」的佔位符，PowerShell 會把 `<` 當成重新導向運算子。另外文件沒說清楚兩個指令要的資料夾結構不同。
 - 修正：CLAUDE.md 範例改成專案內真實存在的路徑（`data/dataset`、`data/dataset/train`）並註明資料夾結構：leakage_check 吃已分割（train/val/test → 類別），k-fold 吃未分割（直接是類別資料夾）。
+
+## 38. Transformer 微調驗證切分與 loss 統計影響過擬合判斷（2026-10-08）
+
+查程式確認：finetune 每次使用全域 random.shuffle 重新切分；空驗證集會退回訓練集；epoch loss 使用 batch mean 等權平均；開 label smoothing／錯字／rehearsal 後仍直接拿混合訓練 loss 與驗證 CE 比較。已改成固定 seed 的 prompt 分組切分、拒絕空或重疊的顯式驗證集、按有效 token 加權及乾淨 train_eval_loss。28 項相關測試通過。
+
+額外確認 data/corpus_pretrain_v2.txt 含全部 742 筆對話 prompt 與 reply；現有微調驗證資料不能視為預訓練未見資料。此資料隔離問題尚待本機準備全新測試集／隔離語料。真實過擬合改善尚未验证，缺少 GitHub 未提供的 model.pt。詳見 Agent/Index/2026-10-08-overfitting-handoff.md。

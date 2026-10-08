@@ -466,3 +466,5 @@
     - [x] 測試：`test_leakage_check.py`、`test_kfold.py`、`test_image_classifier_bnn.py` 新增 k-fold／洩漏警告案例（合成雜訊圖，只證明流程與偵測邏輯，不代表準確率）。
     - [x] 2026-11-11 實跑 `leakage_check.py --data-dir data/dataset`（train 2000／val 400）：0 處完全相同、0 處近似重複、0 筆標註衝突，2.7 秒。注意這批是 #35 的合成色塊資料，不代表真實照片的情況。
     - [ ] 用真實照片資料集（例如 PCB 資料）實際跑 `leakage_check.py` 與 `--kfold 5`，由你確認結果；dHash 抓不到大幅裁切／翻轉版本，報告為必要檢查而非保證。
+
+46. [] 2026-10-08 延續 #44：已固定 Transformer 微調的驗證切分（--split-seed 42、相同 prompt 分組），拒絕假驗證／顯式重疊，loss 改為有效 token 加權，新增乾淨 train_eval_loss 與切分紀錄。相關 28 項測試通過。待本機 Claude Code 用相同基底與固定驗證集比較 baseline／#44 正則化設定，並加入預訓練未見的新測試對話。現有 corpus_pretrain_v2 含全部 742 筆 prompt/reply，不能拿它做獨立 rehearsal 資料。雲端缺 model.pt，未做真實重訓或產線切換。交接：Agent/Index/2026-10-08-overfitting-handoff.md。
