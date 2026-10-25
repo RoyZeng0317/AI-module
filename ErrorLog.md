@@ -560,3 +560,17 @@ lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 exam
 `examples/vision/CNN-MNIST_Classification.py` 在 yolo-env 以 keras.utils.get_file 下載 NIST gzip.zip 時收到 HTTP 403，尚未開始訓練。相同網址加上 User-Agent 後回傳 HTTP 200。oneDNN 訊息與這次下載失敗無關。
 
 - 2026-12-18 股票資料讀取：.venv 缺 openpyxl，改用 zipfile 與 ElementTree 讀取兩份既有 XLSX。終端 CP950 無法顯示 XML 的 BOM，檢查時使用 Python -X utf8。
+
+## 2026-10-25：`lib/yolo/Instant Image Reconginizion.py` 顯示的標籤不是自己訓練的類別
+
+**現象**：即時辨識畫面出現的是 person/car 等 COCO 標籤，不是 `tranning/yolo_data/data.yaml` 的 circle／square／triangle。
+
+**原因**：
+1. 程式寫死載入 `yolo26n.pt`（COCO 80 類預訓練權重），而不是訓練好的 `tranning/yolo_runs/custom/weights/best.pt`，所以標籤永遠是 COCO 的。
+2. 權重路徑是相對路徑，從 `lib/yolo/` 執行時找不到根目錄的檔案。
+3. `conf=0.15` 門檻太低，容易出現錯誤標籤；FPS 文字在 `imshow` 之後才畫，畫面看不到。
+4. 另外發現 `runs/detect/train/weights/best.pt` 是拿 custom 權重再用 `coco8.yaml` 訓練 100 epochs，類別被改回 COCO 80 類，三種形狀的標籤已經不在裡面，不能拿來當形狀辨識用。
+
+**修正**：預設改用 custom `best.pt`，路徑以專案根目錄解析；從 `data.yaml` 讀標籤並與模型內建標籤比對（類別數不同會警告）；`conf` 預設 0.5，可用 `--weights`／`--data`／`--source`／`--conf` 調整；終端機同步印出偵測到的標籤。找不到 custom 權重時退回 `yolo26n.pt` 並提示。
+
+**驗證**：雲端環境沒有攝影機，以 `--source tranning/yolo_data/images/val/0.jpg` 測試，偵測結果為 4 個 triangle（信心 0.93～1.00），與標註檔 `labels/val/0.txt`（4 個 class 2）一致。實體攝影機尚待使用者在本機確認。
