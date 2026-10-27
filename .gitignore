@@ -180,3 +180,8 @@ output/test_character_image_close_review.py
 # pytest tmp_path 意外洩漏到專案目錄的暫存輸出（可重新產生，不進版控）
 /.tts-test-01a28336-c66d-7612-96b4-cc0ec27e2ee7/
 /output/f0577f19-2e2a-443f-b5c9-320fadc297cf/
+
+
+# 施密特觸發器訓練的中途存檔點（--checkpoint-every，只用於中斷後接續訓練；正式模型在 run 目錄本身）
+tranning/schmitt_pretrain_runs/checkpoint/
+tranning/schmitt_chat_runs/checkpoint/
