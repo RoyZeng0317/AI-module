@@ -407,6 +407,15 @@
     - [x] 2026-10-26：使用者把「lr越低越差」這個單點觀察過度推論成「lr可以一直往上調」，問要不要試1e-3。先糾正：兩個點（5e-5<1e-4）不能證明單向趨勢，loss對lr的關係通常是有最佳點的曲線；並指出1e-3對微調已收斂的checkpoint風險明顯更高（可能直接發散/NaN，也可能把一般聊天能力洗掉——六輪以來都沒檢查過這點）。使用者同意找折衷方案：確認`transformer_chat.py`本身已有`clip_grad_norm_`（norm上限1.0）這個數值穩定性安全網，改試中間值**3e-4**（不直接跳1e-3），並補做「一般閒聊（你好/可以幫我寫程式嗎/你是誰）微調前後回覆對照」這個之前漏掉的檢查。**結果**：`pilot_v2_unfrozen_lr3e4`epoch10提前停止，沒有NaN，但epoch1 train_loss（3.548）明顯比其他輪高、val_loss震盪更明顯（0.38→0.24→0.30→0.18→0.25...），最佳val_loss0.134也比1e-4的0.087差。**原始回覆3/9，且是模式崩塌**——除了3筆本來就是insufficient_context外，其餘6筆（蘋果/鼠/病毒各2筆）全部也都答成「資訊不足」套用同一句模板，比5e-5那種「答錯但還會變化」更像訓練失控。**一般聊天能力對照：沒有被洗壞**——「你好」「你是誰」回覆跟正式權重`gpt_chat_runs`逐字相同，「可以幫我寫程式嗎」只多一個詞讓句子更完整，不是劣化；模式崩塌只局限在詞義消歧這個窄任務，沒有波及一般聊天。**三點lr測試（5e-5/1e-4/3e-4）呈倒U型**：5e-5欠調（2/9）、1e-4最佳（7/9）、3e-4又因為更新幅度太大出現新的模式崩塌（3/9）——**不建議再往1e-3試**，趨勢已經很清楚不是越高越好，且3e-4已經開始出現品質劣化，沒有理由預期1e-3會更好，只會承擔更高的發散/洗壞風險卻可能一樣是退步。八輪完整loss曲線：[折線圖](https://claude.ai/code/artifact/57f4338f-dcf4-48b2-8a28-903f3384c212)。**目前最終確認最佳配方＝`prepared_v2`資料＋`--no-freeze-embeddings`＋`--lr 1e-4`（即`pilot_v2_unfrozen_lr1e4`，7/9）**，仍未切換正式聊天模型。
 
 
+53. [ ] 語音對話：語音辨識＋語音合成（2026-10-29～30，使用者選擇：開放式辨識改用音節／先拼接音節之後再訓練／按下說話自動唸回覆）
+    - [x] 舊辨識模型失敗原因：每段音訊只取前 200 幀×8ms＝**前 1.6 秒**，但 Common Voice 句子約 4～5 秒，模型要從句子開頭猜整句；再加上 3000+ 個字元類別、沒有音量正規化、padding 被當成語音長度，結果塌縮成只輸出「路」。詳見 ErrorLog 2026-10-29 條目。
+    - [x] `tranning/speech_to_text.py` 重寫：80 維 log-mel（自己用 numpy 算濾波器組）＋每段正規化；**整段音訊不裁切**（超過 `--max-seconds` 的整段跳過）、依長度分批、CTC 用真實長度；輸出改成約 400 個無聲調**拼音音節**（`pinyin_units.py`），2 層卷積（每 40ms 一幀）＋3 層雙向 GRU，SpecAugment／AdamW／提前停止，每輪印出音節錯誤率 val_ser。檢查點在 `tranning/speech_syllable_runs/`。
+    - [x] `tranning/syllable_lm.py`：音節→漢字語言模型（像注音輸入法選字），用專案自己的中文語料＋聊天資料數出來的 bigram＋Viterbi，不是 AI 模型。已建好 `tranning/syllable_lm_runs/lm.json.gz`（6187 字）。在 200 句聊天提問上，給正確音節時 171/200 整句全對、字錯誤率 2%；剩下的錯誤都是同音字（誰→水、領錢→零錢）。
+    - [x] `tranning/syllable_tts.py`：用你自己錄的音節拼接成句子（切靜音、音量一致、15ms 交叉淡化、標點停頓），缺的聲調自動借同音節其他聲調；`--record` 依 sinco 回覆最常用的音節排序錄音（先錄約 400 個就每個音節都唸得出來），`--import-dir` 匯入 ni3.wav 格式的檔案。之後 `voice_clone.py` 訓練好可改用 `synthesize(backend="clone")`。
+    - [x] 接上介面：桌面 GUI 麥克風按鈕說完話後，sinco 的回覆會自動唸出來；CLI 新增 `/voice` 語音對話模式（Enter 開始／結束錄音，回覆唸完才能再錄，避免錄到自己）。尚未訓練／尚未錄音時顯示提示而不是當掉。
+    - [x] 測試：`test_speech_to_text.py`（合成音調、只驗證訓練流程）、`test_syllable_lm.py`、`test_syllable_tts.py`、`test_cli.py` 的 /voice 測試，共通過。**沒有任何辨識準確度或音質的宣稱**——雲端環境沒有你的語音資料與麥克風。
+    - [ ] **你在自己電腦上要做的事**：① `pip install pypinyin opencc-python-reimplemented sounddevice`；② 用 Common Voice 等資料訓練辨識模型（指令見 CLAUDE.md「常用指令」）；③ `python tranning/syllable_tts.py --record` 錄音節；④ 實際用麥克風對話驗收。
+
 ## 2026-10-28：開放式電學首輪試驗
 
 - [x] 使用者核准後完成3 epochs／66更新，另存pilot_v1；原始dev0/10、首次test0/10，未啟用候選。詳見[試驗報告](data/electricity_open/PILOT_V1_RESULT.md)。
