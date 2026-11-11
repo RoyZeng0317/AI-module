@@ -640,3 +640,9 @@ lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 exam
 
 **驗證**：測試流程通過（合成音調資料，只代表訓練流程能跑完，不代表辨識準確度）；語言模型在 200 句聊天提問上，給正確音節時 171/200 整句正確、字錯誤率 2%。真實辨識準確度要等使用者在自己電腦上用語音資料訓練後才知道。
 
+
+
+## 2026-11-11：leakage_check／k-fold 指令在 PowerShell 報「'<' 運算子保留供未來使用」
+- 現象：照回覆／CLAUDE.md 範例執行 `python tranning/leakage_check.py --data-dir <data_split.py 輸出>` 與 `image_classifier_bnn.py --data-dir <data_unsplit> --kfold 5`，PowerShell 在解析階段就報 `RedirectionNotSupported`，Python 沒有被執行。
+- 原因：範例裡的 `<...>` 是「請換成實際路徑」的佔位符，PowerShell 會把 `<` 當成重新導向運算子。另外文件沒說清楚兩個指令要的資料夾結構不同。
+- 修正：CLAUDE.md 範例改成專案內真實存在的路徑（`data/dataset`、`data/dataset/train`）並註明資料夾結構：leakage_check 吃已分割（train/val/test → 類別），k-fold 吃未分割（直接是類別資料夾）。
