@@ -522,3 +522,7 @@ lib/img_nmist.py 的 test_img_dir 原為 Path(__file__)，指向程式本身，�
 同日依使用者指定仿照 `MNIST_5Fold.py` 格式重整：使用五個 seed、每個 seed 五折，按圖片分組防止同一圖片的多個框跨折；輸出 fold_history.csv、summary.txt、report.html，並以全 train 資料另訓最終模型、保留原 YOLO val 作獨立評估。決策樹沒有 epoch/loss 曲線，因此報告採每折 accuracy、macro precision/recall/F1。只做語法檢查，未啟動 25 次交叉驗證；val 目前僅 2 張影像，4 框結果須謹慎解讀。
 
 同日型別檢查器指出 `cv2.normalize(..., None, ...)` 的 dst 參數不接受 None。已改成先以 `np.empty_like(heatmap)` 建立輸出陣列，再傳入 normalize；未改熱力圖演算法，未執行完整影像推論。
+
+## 2026-12-01：人物熱力圖無法讀取含中文路徑的圖片
+
+使用者以 `people_heatmap.py` 載入含繁體中文檔名的 PNG 時，OpenCV `cv2.imread()` 將路徑字元轉碼錯誤，回報無法讀取圖片。改用 `Path.read_bytes()` 搭配 `np.frombuffer()`／`cv2.imdecode()` 載入；輸出改由Matplotlib儲存，避免中文路徑經OpenCV檔案API。另依既有型別修正慣例，為 `cv2.normalize()` 預先建立輸出矩陣。尚未執行程式或影像推論，需由使用者重跑確認。
