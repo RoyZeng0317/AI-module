@@ -1,0 +1,11 @@
+{
+  "r": 8,
+  "alpha": 16.0,
+  "targets": [
+    "attn.qkv",
+    "attn.proj",
+    "mlp.net.0",
+    "mlp.net.2"
+  ],
+  "pretrain_dir": "tranning\\gpt_pretrain_runs_v2"
+}
