@@ -1,4 +1,4 @@
-"""LoRA (Low-Rank Adaptation) for sinco's from-scratch GPT (transformer_chat.py).
+"""LoRA（Low-Rank Adaptation）for sinco's from-scratch GPT (`transformer_chat.py`).
 
 純自己實作，不依賴 peft / 任何外部 AI 套件（Rule 06）。
 
@@ -21,26 +21,26 @@
 
 注意：預設不掛在 `head`（與 tok_emb 權重共用）與 embedding 上。
 """
-
 from __future__ import annotations
 
-import argparse
-import json
-import math
-import random
+import argparse, json, math, random, torch, torch.nn as nn, torch.nn.functional as F
 from pathlib import Path
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+from bpe_tokenizer import BPETokenizer, SEP
 from torch.utils.data import DataLoader, Dataset
 
-from bpe_tokenizer import BPETokenizer, SEP
 from transformer_chat import (
-    DEFAULT_FINETUNE_DIR, DEFAULT_GPU_MEM_FRACTION, DEFAULT_PRETRAIN_DIR, GPT,
-    ChatSFTDataset, _cap_gpu_memory, _resolve_device, _run_epochs,
+    DEFAULT_FINETUNE_DIR,
+    DEFAULT_GPU_MEM_FRACTION,
+    DEFAULT_PRETRAIN_DIR,
+    ChatSFTDataset,
+    GPT,
+    _cap_gpu_memory,
+    _resolve_device,
+    _run_epochs,
 )
 
+# ------------------------------------------------------------------------
+# LoRA 參數設定 / LoRA settings
 DEFAULT_LORA_DIR = Path(__file__).resolve().parent / "gpt_lora_runs"
 ADAPTER_FILE = "lora_adapter.pt"
 ADAPTER_CONFIG = "lora_config.json"
@@ -49,10 +49,14 @@ ADAPTER_CONFIG = "lora_config.json"
 DEFAULT_TARGETS = ("attn.qkv", "attn.proj", "mlp.net.0", "mlp.net.2")
 
 
+# ------------------------------------------------------------------------
+# 定義 LoRA 層 / Define the LoRA layer
 class LoRALinear(nn.Module):
     """包住一個（會被凍結的）nn.Linear，外加低秩更新 B·A。"""
 
-    def __init__(self, base: nn.Linear, r: int = 8, alpha: float = 16.0, dropout: float = 0.0):
+    def __init__(
+        self, base: nn.Linear, r: int = 8, alpha: float = 16.0, dropout: float = 0.0
+    ):
         super().__init__()
         if r < 1:
             raise ValueError(f"rank 必須 >= 1，收到 {r}")
@@ -78,8 +82,11 @@ class LoRALinear(nn.Module):
 
     def to_linear(self) -> nn.Linear:
         """回傳一個已把低秩更新加進權重的普通 nn.Linear（不修改本層）。"""
-        merged = nn.Linear(self.base.in_features, self.base.out_features,
-                           bias=self.base.bias is not None)
+        merged = nn.Linear(
+            self.base.in_features,
+            self.base.out_features,
+            bias=self.base.bias is not None,
+        )
         merged = merged.to(device=self.base.weight.device, dtype=self.base.weight.dtype)
         with torch.no_grad():
             merged.weight.copy_(self.base.weight + self.delta_weight())
@@ -94,29 +101,40 @@ def _set_submodule(root: nn.Module, name: str, new: nn.Module) -> None:
     setattr(parent, child, new)
 
 
-def apply_lora(model: GPT, r: int = 8, alpha: float = 16.0, dropout: float = 0.0,
-               targets: tuple[str, ...] = DEFAULT_TARGETS) -> list[str]:
+def apply_lora(
+    model: GPT,
+    r: int = 8,
+    alpha: float = 16.0,
+    dropout: float = 0.0,
+    targets: tuple[str, ...] = DEFAULT_TARGETS,
+) -> list[str]:
     """就地把 model.blocks 裡符合 targets 的 Linear 換成 LoRALinear，
     並凍結其餘全部參數。回傳被替換的層名稱。"""
     for p in model.parameters():
         p.requires_grad = False
     replaced = []
     for name, module in list(model.named_modules()):
-        if (isinstance(module, nn.Linear) and name.startswith("blocks.")
-                and any(name.endswith(t) for t in targets)):
+        if (
+            isinstance(module, nn.Linear)
+            and name.startswith("blocks.")
+            and any(name.endswith(target) for target in targets)
+        ):
             _set_submodule(model, name, LoRALinear(module, r, alpha, dropout))
             replaced.append(name)
     if not replaced:
         raise ValueError(f"找不到符合 {targets} 的 Linear 層，無法套用 LoRA。")
-    # 新建的 LoRALinear 放到與底模相同的 device
+    # 將新建的 LoRALinear 放到與底模相同的裝置 / Match the base model's device.
     dev = next(model.parameters()).device
     model.to(dev)
     return replaced
 
 
 def lora_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
-    return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()
-            if "lora_A" in k or "lora_B" in k}
+    return {
+        key: value.detach().cpu().clone()
+        for key, value in model.state_dict().items()
+        if "lora_A" in key or "lora_B" in key
+    }
 
 
 def merge_lora(model: GPT) -> GPT:
@@ -130,8 +148,14 @@ def merge_lora(model: GPT) -> GPT:
     return model
 
 
-def save_adapter(model: nn.Module, out_dir: Path, r: int, alpha: float,
-                 targets: tuple[str, ...], pretrain_dir: Path | None = None) -> None:
+def save_adapter(
+    model: nn.Module,
+    out_dir: Path,
+    r: int,
+    alpha: float,
+    targets: tuple[str, ...],
+    pretrain_dir: Path | None = None,
+) -> None:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.save(lora_state_dict(model), out_dir / ADAPTER_FILE)
@@ -141,7 +165,9 @@ def save_adapter(model: nn.Module, out_dir: Path, r: int, alpha: float,
     }, indent=2), encoding="utf-8")
 
 
-def load_adapter(model: GPT, adapter_dir: Path, device: str | None = None) -> GPT:
+def load_adapter(
+    model: GPT, adapter_dir: Path, device: str | None = None
+) -> GPT:
     """對一個「乾淨的」GPT 套上 LoRA 結構並載入 adapter 權重。"""
     adapter_dir = Path(adapter_dir)
     cfg = json.loads((adapter_dir / ADAPTER_CONFIG).read_text(encoding="utf-8"))
@@ -166,13 +192,28 @@ def _load_base(pretrain_dir: Path, device: str, dropout: float | None = None):
     return model.to(device), tokenizer, config
 
 
-def finetune_lora(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
-                  out_dir: Path = DEFAULT_LORA_DIR, epochs: int = 30, batch_size: int = 8,
-                  lr: float = 3e-4, weight_decay: float = 0.0, rank: int = 8, alpha: float = 16.0,
-                  lora_dropout: float = 0.05, targets: tuple[str, ...] = DEFAULT_TARGETS,
-                  val_split: float = 0.1, patience: int = 8, val_data_path: Path | None = None,
-                  label_smoothing: float = 0.0, merge: bool = True, device: str | None = None,
-                  gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION):
+# ------------------------------------------------------------------------
+# 訓練 LoRA / Train LoRA
+def finetune_lora(
+    data_path: Path,
+    pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
+    out_dir: Path = DEFAULT_LORA_DIR,
+    epochs: int = 30,
+    batch_size: int = 8,
+    lr: float = 3e-4,
+    weight_decay: float = 0.0,
+    rank: int = 8,
+    alpha: float = 16.0,
+    lora_dropout: float = 0.05,
+    targets: tuple[str, ...] = DEFAULT_TARGETS,
+    val_split: float = 0.1,
+    patience: int = 8,
+    val_data_path: Path | None = None,
+    label_smoothing: float = 0.0,
+    merge: bool = True,
+    device: str | None = None,
+    gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION,
+):
     """用 LoRA 微調 pretrain_dir 的底模。
 
     out_dir/ 會有：lora_adapter.pt + lora_config.json（adapter 本體）；若
@@ -197,18 +238,40 @@ def finetune_lora(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
     trainable = [p for p in model.parameters() if p.requires_grad]
     n_train = sum(p.numel() for p in trainable)
     n_total = sum(p.numel() for p in model.parameters())
-    print(f"[lora] {len(replaced)} 層加上 LoRA (r={rank}, alpha={alpha}); "
-          f"可訓練參數 {n_train:,} / {n_total:,} ({n_train / max(n_total, 1):.1%})", flush=True)
+    print(
+        f"[lora] {len(replaced)} 層加上 LoRA (r={rank}, alpha={alpha}); "
+        f"可訓練參數 {n_train:,} / {n_total:,} "
+        f"({n_train / max(n_total, 1):.1%})",
+        flush=True,
+    )
 
-    train_loader = DataLoader(ChatSFTDataset(train_pairs, tokenizer, block_size),
-                              batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(ChatSFTDataset(val_pairs, tokenizer, block_size),
-                            batch_size=batch_size, shuffle=False)
+    train_loader = DataLoader(
+        ChatSFTDataset(train_pairs, tokenizer, block_size),
+        batch_size=batch_size,
+        shuffle=True,
+    )
+    val_loader = DataLoader(
+        ChatSFTDataset(val_pairs, tokenizer, block_size),
+        batch_size=batch_size,
+        shuffle=False,
+    )
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=weight_decay)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=2)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode="min", factor=0.5, patience=2
+    )
 
-    history = _run_epochs(model, train_loader, val_loader, optimizer, scheduler, epochs, patience,
-                          device, tag="lora", baseline_loss=math.log(tokenizer.vocab_size))
+    history = _run_epochs(
+        model,
+        train_loader,
+        val_loader,
+        optimizer,
+        scheduler,
+        epochs,
+        patience,
+        device,
+        tag="lora",
+        baseline_loss=math.log(tokenizer.vocab_size),
+    )
 
     out_dir = Path(out_dir)
     save_adapter(model, out_dir, rank, alpha, tuple(targets), Path(pretrain_dir))
@@ -221,8 +284,14 @@ def finetune_lora(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
     return model, tokenizer, history
 
 
-def merge_adapter_to_checkpoint(pretrain_dir: Path, adapter_dir: Path, out_dir: Path,
-                                device: str | None = None) -> Path:
+# ------------------------------------------------------------------------
+# 合併 Adapter / Merge the adapter
+def merge_adapter_to_checkpoint(
+    pretrain_dir: Path,
+    adapter_dir: Path,
+    out_dir: Path,
+    device: str | None = None,
+) -> Path:
     device = _resolve_device(device)
     model, tokenizer, config = _load_base(pretrain_dir, device)
     load_adapter(model, adapter_dir, device)
@@ -235,6 +304,8 @@ def merge_adapter_to_checkpoint(pretrain_dir: Path, adapter_dir: Path, out_dir: 
     return out_dir
 
 
+# ------------------------------------------------------------------------
+# 命令列介面 / Command-line interface
 def main():
     parser = argparse.ArgumentParser(description="sinco GPT 的 LoRA 微調 / 合併 / 對話")
     sub = parser.add_subparsers(dest="cmd", required=True)
