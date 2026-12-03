@@ -24,6 +24,8 @@
 from __future__ import annotations
 
 import argparse, json, math, random, torch, torch.nn as nn, torch.nn.functional as F
+import ctypes
+import sys
 from pathlib import Path
 from bpe_tokenizer import BPETokenizer, SEP
 from torch.utils.data import DataLoader, Dataset
@@ -42,8 +44,10 @@ from transformer_chat import (
 # LoRA 參數設定 / LoRA settings
 DEFAULT_LORA_DIR = Path(__file__).resolve().parent / "gpt_lora_runs"
 MAX_LORA_GPU_MEM_FRACTION = 0.5
+MAX_LORA_RAM_FRACTION = 0.5
 ADAPTER_FILE = "lora_adapter.pt"
 ADAPTER_CONFIG = "lora_config.json"
+_RAM_JOB_HANDLE = None
 
 # GPT 內 Linear 的名稱結尾：attn.qkv / attn.proj / mlp.net.0 / mlp.net.2
 DEFAULT_TARGETS = ("attn.qkv", "attn.proj", "mlp.net.0", "mlp.net.2")
@@ -99,6 +103,114 @@ def _set_submodule(root: nn.Module, name: str, new: nn.Module) -> None:
     parent_name, _, child = name.rpartition(".")
     parent = root.get_submodule(parent_name) if parent_name else root
     setattr(parent, child, new)
+
+
+def _cap_process_ram(fraction: float = MAX_LORA_RAM_FRACTION) -> int | None:
+    """Windows: cap this process's working set and committed memory."""
+    global _RAM_JOB_HANDLE
+    if sys.platform != "win32":
+        return None
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_uint32) for name in ("length", "load")] + [
+            (name, ctypes.c_uint64)
+            for name in (
+                "total_phys", "avail_phys", "total_page_file", "avail_page_file",
+                "total_virtual", "avail_virtual", "avail_extended_virtual",
+            )
+        ]
+
+    class BasicLimit(ctypes.Structure):
+        _fields_ = [
+            ("per_process_time", ctypes.c_int64),
+            ("per_job_time", ctypes.c_int64),
+            ("flags", ctypes.c_uint32),
+            ("min_working_set", ctypes.c_size_t),
+            ("max_working_set", ctypes.c_size_t),
+            ("active_processes", ctypes.c_uint32),
+            ("affinity", ctypes.c_size_t),
+            ("priority_class", ctypes.c_uint32),
+            ("scheduling_class", ctypes.c_uint32),
+        ]
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_uint64) for name in (
+            "read_ops", "write_ops", "other_ops", "read_bytes", "write_bytes", "other_bytes",
+        )]
+
+    class ExtendedLimit(ctypes.Structure):
+        _fields_ = [
+            ("basic", BasicLimit),
+            ("io", IoCounters),
+            ("process_memory_limit", ctypes.c_size_t),
+            ("job_memory_limit", ctypes.c_size_t),
+            ("peak_process_memory", ctypes.c_size_t),
+            ("peak_job_memory", ctypes.c_size_t),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(MemoryStatus)]
+    kernel32.GlobalMemoryStatusEx.restype = ctypes.c_int
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+    kernel32.CreateJobObjectW.restype = ctypes.c_void_p
+    kernel32.SetInformationJobObject.argtypes = [
+        ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32,
+    ]
+    kernel32.SetInformationJobObject.restype = ctypes.c_int
+    kernel32.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel32.AssignProcessToJobObject.restype = ctypes.c_int
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.GetProcessWorkingSetSize.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t),
+    ]
+    kernel32.GetProcessWorkingSetSize.restype = ctypes.c_int
+    kernel32.SetProcessWorkingSetSize.argtypes = [
+        ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t,
+    ]
+    kernel32.SetProcessWorkingSetSize.restype = ctypes.c_int
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+
+    def raise_last_error(action: str) -> None:
+        raise ctypes.WinError(ctypes.get_last_error(), action)
+
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(status)
+    if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        raise_last_error("讀取實體 RAM 容量失敗")
+    limit = int(status.total_phys * fraction)
+    process = kernel32.GetCurrentProcess()
+    old_min, old_max = ctypes.c_size_t(), ctypes.c_size_t()
+    if not kernel32.GetProcessWorkingSetSize(
+        process, ctypes.byref(old_min), ctypes.byref(old_max)
+    ):
+        raise_last_error("讀取程序 RAM 限制失敗")
+
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise_last_error("建立 RAM 限制失敗")
+    working_set_changed = False
+    try:
+        if not kernel32.SetProcessWorkingSetSize(process, old_min.value, limit):
+            raise_last_error("設定程序實體 RAM 上限失敗")
+        working_set_changed = True
+
+        info = ExtendedLimit()
+        info.basic.flags = 0x100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+        info.process_memory_limit = limit
+        if not kernel32.SetInformationJobObject(
+            job, 9, ctypes.byref(info), ctypes.sizeof(info)
+        ):
+            raise_last_error("設定程序提交記憶體上限失敗")
+        if not kernel32.AssignProcessToJobObject(job, process):
+            raise_last_error("套用程序記憶體上限失敗")
+    except Exception:
+        if working_set_changed:
+            kernel32.SetProcessWorkingSetSize(process, old_min.value, old_max.value)
+        kernel32.CloseHandle(job)
+        raise
+
+    _RAM_JOB_HANDLE = job  # 保留 handle，直到訓練程序結束。
+    return limit
 
 
 def apply_lora(
@@ -228,6 +340,9 @@ def finetune_lora(
         else min(gpu_mem_fraction, MAX_LORA_GPU_MEM_FRACTION)
     )
     _cap_gpu_memory(device, gpu_mem_fraction)
+    ram_limit = _cap_process_ram()
+    if ram_limit:
+        print(f"[lora] Windows RAM 程序上限：約 {ram_limit / 1024**3:.1f} GiB", flush=True)
     pairs = json.loads(Path(data_path).read_text(encoding="utf-8"))
     random.shuffle(pairs)
     if val_data_path is not None:
