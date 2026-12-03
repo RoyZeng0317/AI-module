@@ -30,7 +30,6 @@ from torch.utils.data import DataLoader, Dataset
 
 from transformer_chat import (
     DEFAULT_FINETUNE_DIR,
-    DEFAULT_GPU_MEM_FRACTION,
     DEFAULT_PRETRAIN_DIR,
     ChatSFTDataset,
     GPT,
@@ -42,6 +41,7 @@ from transformer_chat import (
 # ------------------------------------------------------------------------
 # LoRA 參數設定 / LoRA settings
 DEFAULT_LORA_DIR = Path(__file__).resolve().parent / "gpt_lora_runs"
+MAX_LORA_GPU_MEM_FRACTION = 0.5
 ADAPTER_FILE = "lora_adapter.pt"
 ADAPTER_CONFIG = "lora_config.json"
 
@@ -200,7 +200,7 @@ def finetune_lora(
     out_dir: Path = DEFAULT_LORA_DIR,
     epochs: int = 30,
     batch_size: int = 8,
-    lr: float = 3e-4,
+    lr: float = 1e-4,
     weight_decay: float = 0.0,
     rank: int = 8,
     alpha: float = 16.0,
@@ -212,7 +212,7 @@ def finetune_lora(
     label_smoothing: float = 0.0,
     merge: bool = True,
     device: str | None = None,
-    gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION,
+    gpu_mem_fraction: float | None = MAX_LORA_GPU_MEM_FRACTION,
 ):
     """用 LoRA 微調 pretrain_dir 的底模。
 
@@ -221,6 +221,12 @@ def finetune_lora(
     transformer_chat.finetune() 輸出相同，可直接 `transformer_chat.reply(out_dir=...)`。
     """
     device = _resolve_device(device)
+    # LoRA 的 CUDA VRAM 配置上限固定不超過 50%。
+    gpu_mem_fraction = (
+        MAX_LORA_GPU_MEM_FRACTION
+        if gpu_mem_fraction is None or gpu_mem_fraction <= 0
+        else min(gpu_mem_fraction, MAX_LORA_GPU_MEM_FRACTION)
+    )
     _cap_gpu_memory(device, gpu_mem_fraction)
     pairs = json.loads(Path(data_path).read_text(encoding="utf-8"))
     random.shuffle(pairs)
@@ -326,7 +332,12 @@ def main():
     t.add_argument("--patience", type=int, default=8)
     t.add_argument("--label-smoothing", type=float, default=0.0)
     t.add_argument("--no-merge", action="store_true", help="只存 adapter，不輸出合併後完整 checkpoint")
-    t.add_argument("--gpu-mem-fraction", type=float, default=DEFAULT_GPU_MEM_FRACTION)
+    t.add_argument(
+        "--gpu-mem-fraction",
+        type=float,
+        default=MAX_LORA_GPU_MEM_FRACTION,
+        help="LoRA CUDA VRAM 使用上限比例；最高固定為 0.5",
+    )
 
     m = sub.add_parser("merge", help="把 adapter 合併進底模")
     m.add_argument("--pretrain-dir", type=Path, required=True)
