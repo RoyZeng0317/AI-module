@@ -46,15 +46,48 @@ def plot_history(history: list[dict], title: str = "訓練 Loss 曲線", save: P
     return fig
 
 
+def plot_compare(runs: dict[str, list[dict]], save: Path | None = None, show: bool = True):
+    """多個 run 疊圖：實線 = val loss（純交叉熵，可互相比較），
+    虛線 = train loss（有 label smoothing 的 run 會偏高，只看趨勢）。"""
+    fig, ax = plt.subplots(figsize=(10, 5.5))
+    for i, (name, hist) in enumerate(runs.items()):
+        color = f"C{i}"
+        ep = [h["epoch"] for h in hist]
+        val = [h["val_loss"] for h in hist]
+        b = min(range(len(val)), key=val.__getitem__)
+        ax.plot(ep, val, color=color, marker="o", ms=3, label=f"{name} val（最佳 {val[b]:.4f} @ {ep[b]}）")
+        ax.plot(ep, [h["train_loss"] for h in hist], color=color, ls="--", alpha=0.45, label=f"{name} train")
+        ax.scatter([ep[b]], [val[b]], color=color, s=60, zorder=5)
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("loss")
+    ax.set_title("LoRA 多組訓練比較（實線 val／虛線 train）")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    if save:
+        fig.savefig(save, dpi=150)
+    if show:
+        plt.show()
+    return fig
+
+
+def _read(path: Path) -> tuple[str, list[dict]]:
+    f = path / "history.json" if path.is_dir() else path
+    return f.parent.name, json.loads(f.read_text(encoding="utf-8"))
+
+
 def main():
-    p = argparse.ArgumentParser(description="畫訓練 loss 折線圖")
-    p.add_argument("path", type=Path, help="history.json 或包含它的資料夾")
+    p = argparse.ArgumentParser(description="畫訓練 loss 折線圖（給多個資料夾就疊圖比較）")
+    p.add_argument("path", type=Path, nargs="+", help="history.json 或包含它的資料夾，可多個")
     p.add_argument("--save", type=Path, default=None, help="另存成圖片")
     p.add_argument("--no-show", action="store_true", help="不開視窗（搭配 --save）")
     args = p.parse_args()
-    path = args.path / "history.json" if args.path.is_dir() else args.path
-    history = json.loads(path.read_text(encoding="utf-8"))
-    plot_history(history, title=f"訓練 Loss 曲線 — {path.parent.name}", save=args.save, show=not args.no_show)
+    runs = dict(_read(x) for x in args.path)
+    if len(runs) == 1:
+        name, hist = next(iter(runs.items()))
+        plot_history(hist, title=f"訓練 Loss 曲線 — {name}", save=args.save, show=not args.no_show)
+    else:
+        plot_compare(runs, save=args.save, show=not args.no_show)
 
 
 if __name__ == "__main__":
