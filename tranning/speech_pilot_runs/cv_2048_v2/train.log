@@ -1,0 +1,7 @@
+[13:20:32] device=cuda train=2048 dev=740 reg=0 excluded train=0 dev=0
+[13:20:54] epoch 0 (base weights) {'epoch': 0, 'train_loss': 6.355873, 'val_loss': 6.826128, 'val_cer': 0.9599085633901882, 'updates': 0, 'seconds': 0.0}
+[13:20:55] benchmark: 0.105 s/update (updates 2-6); ETA about 157 s plus evaluation
+[13:22:01] epoch 1 {'epoch': 1, 'train_loss': 5.489143, 'val_loss': 6.187403, 'val_cer': 0.9417970810620714, 'updates': 512, 'seconds': 66.9}
+[13:23:06] epoch 2 {'epoch': 2, 'train_loss': 5.283002, 'val_loss': 6.109256, 'val_cer': 0.9398628450852822, 'updates': 1024, 'seconds': 132.13}
+[13:24:08] epoch 3 {'epoch': 3, 'train_loss': 5.090226, 'val_loss': 6.071903, 'val_cer': 0.9374010902057324, 'updates': 1500, 'seconds': 194.62}
+[13:24:09] done: stop_reason=max_updates updates=1500

@@ -1,0 +1,133 @@
+{
+  "rows": [
+    {
+      "set": "dev",
+      "audio": "clips/cv_001585.wav",
+      "reference": "難怪沒有人用",
+      "seconds": 2.184,
+      "baseline_output": "不？",
+      "final_output": "讓人"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_002961.wav",
+      "reference": "歡迎回到主頻道",
+      "seconds": 2.772,
+      "baseline_output": "大道",
+      "final_output": "大流道"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_002869.wav",
+      "reference": "陳清汾出生於台北",
+      "seconds": 3.576,
+      "baseline_output": "在了",
+      "final_output": "這人"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_003191.wav",
+      "reference": "身為淡水人",
+      "seconds": 3.06,
+      "baseline_output": "二體",
+      "final_output": "他人"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_006756.wav",
+      "reference": "最大的差異在於",
+      "seconds": 2.772,
+      "baseline_output": "這法",
+      "final_output": "只程"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_000143.wav",
+      "reference": "讓大家去增補",
+      "seconds": 3.42,
+      "baseline_output": "沒路",
+      "final_output": "有路"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_002568.wav",
+      "reference": "暫時防止氫氧化鈉溶液蒸發",
+      "seconds": 4.968,
+      "baseline_output": "真！",
+      "final_output": "這是道"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_005323.wav",
+      "reference": "二十六歲就置產",
+      "seconds": 2.808,
+      "baseline_output": "不法",
+      "final_output": "那是？"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_003005.wav",
+      "reference": "八零年代的電視影集《飛狼》男主角過世了",
+      "seconds": 6.168,
+      "baseline_output": "我了",
+      "final_output": "我了"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_002931.wav",
+      "reference": "新北大橋",
+      "seconds": 2.16,
+      "baseline_output": "西橋",
+      "final_output": "新中大橋"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_007182.wav",
+      "reference": "國道一號拓寬路段",
+      "seconds": 3.996,
+      "baseline_output": "我！",
+      "final_output": "我們了"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_002557.wav",
+      "reference": "台灣最重要的農業區嘉南平原",
+      "seconds": 4.32,
+      "baseline_output": "大了",
+      "final_output": "大人"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_000608.wav",
+      "reference": "預估五十幾人",
+      "seconds": 2.424,
+      "baseline_output": "沒街",
+      "final_output": "員街"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_003465.wav",
+      "reference": "可以綁電子發票條碼",
+      "seconds": 3.528,
+      "baseline_output": "可！",
+      "final_output": "可以了"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_000804.wav",
+      "reference": "下列事實，那些可以當作實例？",
+      "seconds": 5.436,
+      "baseline_output": "下？",
+      "final_output": "嘉義義"
+    },
+    {
+      "set": "dev",
+      "audio": "clips/cv_003730.wav",
+      "reference": "有朋自遠方來，沒帶名產",
+      "seconds": 3.528,
+      "baseline_output": "有站",
+      "final_output": "有為程"
+    }
+  ],
+  "note": "raw greedy output; regression is public, not unseen"
+}

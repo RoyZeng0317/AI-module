@@ -1,0 +1,5 @@
+{
+  "hidden_size": 256,
+  "max_frames": 200,
+  "variable_length": true
+}

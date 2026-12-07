@@ -327,7 +327,9 @@ def recognize_waveform(waveform: np.ndarray, out_dir: Path = DEFAULT_OUT_DIR) ->
 
     model, config, idx_to_char = loaded
     spec = waveform_to_spectrogram(waveform)
-    spec = _fit_time_frames(spec, config["max_frames"]).unsqueeze(0).unsqueeze(0)
+    if not config.get("variable_length", False):
+        spec = _fit_time_frames(spec, config["max_frames"])
+    spec = spec.unsqueeze(0).unsqueeze(0)
 
     with torch.no_grad():
         log_probs = model(spec)

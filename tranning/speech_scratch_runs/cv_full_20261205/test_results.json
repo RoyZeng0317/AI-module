@@ -1,0 +1,3998 @@
+{
+  "test_loss": 5.877892,
+  "test_cer": 0.8920077972709551,
+  "items": 665,
+  "outputs": [
+    {
+      "audio": "clips/cv_001915.wav",
+      "reference": "依然我行我素",
+      "output": "第為路經問區",
+      "seconds": 3.624
+    },
+    {
+      "audio": "clips/cv_001851.wav",
+      "reference": "二十萬元就可以",
+      "output": "高中委獨立",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_003788.wav",
+      "reference": "台中市民族路",
+      "output": "台北市民鐵路",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_003085.wav",
+      "reference": "建構一套妥善而完整的體系",
+      "output": "這要的的到有的的技事",
+      "seconds": 5.04
+    },
+    {
+      "audio": "clips/cv_001627.wav",
+      "reference": "社團法人必須召開會員大會修改章程",
+      "output": "所列各與是在的的有百的車的車場",
+      "seconds": 5.352
+    },
+    {
+      "audio": "clips/cv_002273.wav",
+      "reference": "我的戰鬥力是五十三萬",
+      "output": "中的",
+      "seconds": 3.984
+    },
+    {
+      "audio": "clips/cv_007102.wav",
+      "reference": "國道三號與國道十號",
+      "output": "我們在華民活罵車橋",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_001127.wav",
+      "reference": "表示在夏商及商周之際",
+      "output": "而是在上上地上的技制",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_003149.wav",
+      "reference": "壓測三倍到七倍",
+      "output": "有這中的到一會",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_007363.wav",
+      "reference": "而且現在還不出來",
+      "output": "比且要的資了",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_003891.wav",
+      "reference": "苗栗縣銅鑼鄉",
+      "output": "我們中的工中",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_000701.wav",
+      "reference": "熱心人會查證回覆",
+      "output": "不且有的上的公路",
+      "seconds": 2.904
+    },
+    {
+      "audio": "clips/cv_001920.wav",
+      "reference": "就不同方案作利弊得失的分析",
+      "output": "在不在在的的與地的是的中心",
+      "seconds": 4.752
+    },
+    {
+      "audio": "clips/cv_001165.wav",
+      "reference": "也是社會經濟向前發展的階段",
+      "output": "一且上的經是在是大同的機話",
+      "seconds": 4.464
+    },
+    {
+      "audio": "clips/cv_006638.wav",
+      "reference": "軟體設定的折扣金額",
+      "output": "有人有有的的台的要的的了",
+      "seconds": 4.776
+    },
+    {
+      "audio": "clips/cv_001703.wav",
+      "reference": "我發現我的最佳位置",
+      "output": "我大路一中問區",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_001388.wav",
+      "reference": "每星期三發行",
+      "output": "民且市出方心",
+      "seconds": 2.856
+    },
+    {
+      "audio": "clips/cv_006372.wav",
+      "reference": "大雪紛飛何所似，請用海倫仙度斯",
+      "output": "台北",
+      "seconds": 4.944
+    },
+    {
+      "audio": "clips/cv_004630.wav",
+      "reference": "造成肌腱發炎或撕裂傷",
+      "output": "在是市出道與有體一站",
+      "seconds": 4.14
+    },
+    {
+      "audio": "clips/cv_003319.wav",
+      "reference": "異族的征服者過於強大",
+      "output": "一且的就是出的的想法",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_004900.wav",
+      "reference": "劉備為關羽報仇",
+      "output": "我有公與發場",
+      "seconds": 4.608
+    },
+    {
+      "audio": "clips/cv_000843.wav",
+      "reference": "常常嫌牠到得太快",
+      "output": "在中知道公的方動",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_001834.wav",
+      "reference": "中華人民共和國是美好的世界",
+      "output": "還有有的有有這的有一的",
+      "seconds": 3.696
+    },
+    {
+      "audio": "clips/cv_004715.wav",
+      "reference": "統一發票的統一，是一種統戰嗎？",
+      "output": "臺有的的與是的的嗎了",
+      "seconds": 5.88
+    },
+    {
+      "audio": "clips/cv_000384.wav",
+      "reference": "有關於易用性的部分",
+      "output": "也有有是不法",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_003000.wav",
+      "reference": "用鮮奶會叫鮮奶紅茶",
+      "output": "還在要有大有的",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_005069.wav",
+      "reference": "但不與其一般民眾為敵",
+      "output": "臺北市公民絨義",
+      "seconds": 4.104
+    },
+    {
+      "audio": "clips/cv_000496.wav",
+      "reference": "我貼出來",
+      "output": "民且街",
+      "seconds": 2.952
+    },
+    {
+      "audio": "clips/cv_006973.wav",
+      "reference": "聲波振幅",
+      "output": "不有度",
+      "seconds": 1.908
+    },
+    {
+      "audio": "clips/cv_002966.wav",
+      "reference": "嘉柳公路",
+      "output": "中義公路",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_001244.wav",
+      "reference": "自民國八十四年起",
+      "output": "這以有大是的問題",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_002397.wav",
+      "reference": "隔天就因為利益",
+      "output": "不是民立",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_000676.wav",
+      "reference": "產量更高",
+      "output": "下要道",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_003513.wav",
+      "reference": "聽到尖叫",
+      "output": "一該出橋",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_001430.wav",
+      "reference": "你也要貼貼紙嗎？",
+      "output": "也為有是時了",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_001449.wav",
+      "reference": "餘款作為公共用途",
+      "output": "一該有的公路",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_000923.wav",
+      "reference": "三角湧大橋",
+      "output": "在中大法",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_006812.wav",
+      "reference": "舊港大橋",
+      "output": "中北大橋",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_005741.wav",
+      "reference": "上面兩句也可以列入資料庫中",
+      "output": "在不有主與的有的國同",
+      "seconds": 3.12
+    },
+    {
+      "audio": "clips/cv_003846.wav",
+      "reference": "台北市松山區",
+      "output": "臺北一中中區",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_002765.wav",
+      "reference": "這就是我想做的事",
+      "output": "這天市的三中問事",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_004289.wav",
+      "reference": "公有土地認養",
+      "output": "臺灣的理圖地",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_005564.wav",
+      "reference": "你學設計，可以幫我隨便做一個嗎？",
+      "output": "一且設地政以的的是的在方？",
+      "seconds": 4.44
+    },
+    {
+      "audio": "clips/cv_007061.wav",
+      "reference": "設定行車記錄器",
+      "output": "所北市的之間",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_001133.wav",
+      "reference": "故無任何作用力",
+      "output": "也有的獨立",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_000152.wav",
+      "reference": "這個議題後來有下文嗎？",
+      "output": "這個以是要的交流了",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_004510.wav",
+      "reference": "我沒有好好考慮過",
+      "output": "我們中有一路",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_005548.wav",
+      "reference": "可可拿鐵，可可覺得重",
+      "output": "在北的區的的的的中",
+      "seconds": 4.704
+    },
+    {
+      "audio": "clips/cv_004204.wav",
+      "reference": "南橫公路",
+      "output": "南北公路",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_005362.wav",
+      "reference": "跑出了俄文用戶",
+      "output": "我中公路",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_004532.wav",
+      "reference": "把生態圈的精神",
+      "output": "但這的這的這上的",
+      "seconds": 3.672
+    },
+    {
+      "audio": "clips/cv_002833.wav",
+      "reference": "比較常遇到的是收銀員問我",
+      "output": "一要上一大的問題",
+      "seconds": 5.304
+    },
+    {
+      "audio": "clips/cv_001724.wav",
+      "reference": "加在一起用",
+      "output": "在中與資了",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_001096.wav",
+      "reference": "罵夠了沒？",
+      "output": "南北路",
+      "seconds": 2.496
+    },
+    {
+      "audio": "clips/cv_003628.wav",
+      "reference": "武營路",
+      "output": "民林路",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_002837.wav",
+      "reference": "經輔導後",
+      "output": "是人大法",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_006845.wav",
+      "reference": "觀音大溪快速公路",
+      "output": "我有高是的速公論",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_004884.wav",
+      "reference": "政府有心解決問題是好事",
+      "output": "這以有時主與一西關事",
+      "seconds": 6.156
+    },
+    {
+      "audio": "clips/cv_003857.wav",
+      "reference": "沒有因為問題而取消",
+      "output": "我為有與及的之橋",
+      "seconds": 4.176
+    },
+    {
+      "audio": "clips/cv_007382.wav",
+      "reference": "平鎮國民運動中心",
+      "output": "也有與的問題",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_004738.wav",
+      "reference": "走上改革的這一條路",
+      "output": "在中公有速公路",
+      "seconds": 2.856
+    },
+    {
+      "audio": "clips/cv_000145.wav",
+      "reference": "從真相的調查與整理出發",
+      "output": "在是上的的上的參與之道",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_006402.wav",
+      "reference": "表示女性在社會中沒有發言權",
+      "output": "有且我這的上的的公的的園中",
+      "seconds": 5.544
+    },
+    {
+      "audio": "clips/cv_003392.wav",
+      "reference": "或許會是有點奇異的組合",
+      "output": "但是是的是也的出了",
+      "seconds": 4.176
+    },
+    {
+      "audio": "clips/cv_005049.wav",
+      "reference": "建議照片要下個警語",
+      "output": "今為在一的上的之營",
+      "seconds": 3.492
+    },
+    {
+      "audio": "clips/cv_002410.wav",
+      "reference": "丟兩百萬噸柚子的事情",
+      "output": "這有還有的地的事實",
+      "seconds": 3.72
+    },
+    {
+      "audio": "clips/cv_005148.wav",
+      "reference": "剛剛突然想到",
+      "output": "臺有這的想票",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_000743.wav",
+      "reference": "福興吊橋",
+      "output": "小是大橋",
+      "seconds": 2.484
+    },
+    {
+      "audio": "clips/cv_003349.wav",
+      "reference": "應與那一事件有關？",
+      "output": "因為有有市是不會",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_006344.wav",
+      "reference": "人與人的關係",
+      "output": "因人的問心",
+      "seconds": 1.992
+    },
+    {
+      "audio": "clips/cv_001681.wav",
+      "reference": "中正南路",
+      "output": "中中公路",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_001406.wav",
+      "reference": "藉由該場所宣示成果",
+      "output": "只運的上學自行之內",
+      "seconds": 3.264
+    },
+    {
+      "audio": "clips/cv_005084.wav",
+      "reference": "台灣地區地狹人稠",
+      "output": "臺灣與是一向路車",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_006431.wav",
+      "reference": "將自身衝突與競爭的趨力",
+      "output": "這是時權與與題的的之義",
+      "seconds": 4.176
+    },
+    {
+      "audio": "clips/cv_001893.wav",
+      "reference": "長久以來一直幫助臺灣",
+      "output": "在以上來",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_007384.wav",
+      "reference": "高雄市立圖書館美濃分館",
+      "output": "但家市立的的到路的方話",
+      "seconds": 3.564
+    },
+    {
+      "audio": "clips/cv_000660.wav",
+      "reference": "對你冒雨騎車無能為力",
+      "output": "有有有上的公園",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_000122.wav",
+      "reference": "面對侵蝕關係的不安全感",
+      "output": "連昇市是的書的的的",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_006038.wav",
+      "reference": "新箭瑛大橋",
+      "output": "新竹大橋",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_000691.wav",
+      "reference": "你選的是立委",
+      "output": "中北",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_000065.wav",
+      "reference": "本於權力相互尊重之原則",
+      "output": "這北是以上的的就的影響",
+      "seconds": 4.344
+    },
+    {
+      "audio": "clips/cv_000215.wav",
+      "reference": "汐止系統交流道",
+      "output": "社是是統交流道",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_000061.wav",
+      "reference": "黑胡椒或蘑菇醬",
+      "output": "因為有有不來",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_005454.wav",
+      "reference": "動物的祖先與演化",
+      "output": "我們的進體一動",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_007018.wav",
+      "reference": "原本會轉嫁至一般的工商活動中",
+      "output": "這的一的的不的",
+      "seconds": 4.896
+    },
+    {
+      "audio": "clips/cv_001343.wav",
+      "reference": "一段五百號",
+      "output": "一該辣",
+      "seconds": 2.256
+    },
+    {
+      "audio": "clips/cv_003742.wav",
+      "reference": "天下無難事，只要肯放棄",
+      "output": "這是有有是的中中事",
+      "seconds": 3.288
+    },
+    {
+      "audio": "clips/cv_001089.wav",
+      "reference": "副組長多一點",
+      "output": "是是加不點",
+      "seconds": 1.848
+    },
+    {
+      "audio": "clips/cv_004417.wav",
+      "reference": "停第四台第二年",
+      "output": "連天是的公園",
+      "seconds": 2.124
+    },
+    {
+      "audio": "clips/cv_001713.wav",
+      "reference": "今天第一次來",
+      "output": "今為有了",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_001018.wav",
+      "reference": "七賢府北路口西側",
+      "output": "新實是公路的戲場",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_001877.wav",
+      "reference": "公共媒體發展基金",
+      "output": "有有一大的之間",
+      "seconds": 2.16
+    },
+    {
+      "audio": "clips/cv_002320.wav",
+      "reference": "都對臺灣的政治生態與社會氛圍",
+      "output": "不們在有人就及的與權內度",
+      "seconds": 4.656
+    },
+    {
+      "audio": "clips/cv_005747.wav",
+      "reference": "看起來像雙重禿頭",
+      "output": "臺中有上上的的",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_005561.wav",
+      "reference": "跳坑主持，我來計時",
+      "output": "在灣就是有的事時",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_003122.wav",
+      "reference": "南韓的基督教徒聚會",
+      "output": "我們高是的的一分",
+      "seconds": 3.888
+    },
+    {
+      "audio": "clips/cv_004444.wav",
+      "reference": "可以不受法律拘束地盡情實驗",
+      "output": "這北上在與經是的經之之面",
+      "seconds": 4.68
+    },
+    {
+      "audio": "clips/cv_001646.wav",
+      "reference": "組織及運作管理辦法",
+      "output": "比是市立的方話",
+      "seconds": 2.28
+    },
+    {
+      "audio": "clips/cv_007113.wav",
+      "reference": "可能要再快一點點",
+      "output": "臺有有的的一言",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_006669.wav",
+      "reference": "新永春隧道",
+      "output": "新要線之道",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_007043.wav",
+      "reference": "下列有關甲、乙二地天氣的敘述",
+      "output": "中要",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_000261.wav",
+      "reference": "一種雙子葉植物的橫切面",
+      "output": "一且中經一與的的之面",
+      "seconds": 5.148
+    },
+    {
+      "audio": "clips/cv_001444.wav",
+      "reference": "冠名的設計",
+      "output": "臺有設息",
+      "seconds": 2.412
+    },
+    {
+      "audio": "clips/cv_004351.wav",
+      "reference": "舊正交流道",
+      "output": "這天交流道",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_000259.wav",
+      "reference": "貓空空中纜車",
+      "output": "要大大的來站",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_003620.wav",
+      "reference": "您現在收看的是",
+      "output": "一且在中大的線",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_000910.wav",
+      "reference": "可能是娛樂大家",
+      "output": "台北市運有發法",
+      "seconds": 3.132
+    },
+    {
+      "audio": "clips/cv_006092.wav",
+      "reference": "桃園市成功路",
+      "output": "南北市速公路",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_005559.wav",
+      "reference": "如果讀者渴望親臨現場",
+      "output": "不該的在的的新的車場",
+      "seconds": 4.104
+    },
+    {
+      "audio": "clips/cv_005129.wav",
+      "reference": "兩湖盆地是長江流域的心臟要地",
+      "output": "也為可與西的與的是的面",
+      "seconds": 5.544
+    },
+    {
+      "audio": "clips/cv_001315.wav",
+      "reference": "為當地的問題提供解方",
+      "output": "要們的有經提的之中",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_005080.wav",
+      "reference": "都會自動獲得點數",
+      "output": "要有是的的的意題",
+      "seconds": 3.384
+    },
+    {
+      "audio": "clips/cv_006930.wav",
+      "reference": "每題各有四個選項",
+      "output": "有栗可與的有這的支線",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_004402.wav",
+      "reference": "因為我是鋼鐵韓粉",
+      "output": "可以公路平的的的側",
+      "seconds": 2.772
+    },
+    {
+      "audio": "clips/cv_000984.wav",
+      "reference": "卸任十五天前",
+      "output": "新望市線角橋",
+      "seconds": 2.856
+    },
+    {
+      "audio": "clips/cv_006382.wav",
+      "reference": "這個部分",
+      "output": "台北",
+      "seconds": 2.232
+    },
+    {
+      "audio": "clips/cv_005381.wav",
+      "reference": "經濟學原理",
+      "output": "新竹四路",
+      "seconds": 3.06
+    },
+    {
+      "audio": "clips/cv_004663.wav",
+      "reference": "還是紙本載具呢",
+      "output": "在是市的上省的",
+      "seconds": 3.132
+    },
+    {
+      "audio": "clips/cv_000531.wav",
+      "reference": "如果有黑客松",
+      "output": "我們有的工中",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_000855.wav",
+      "reference": "立法院圍牆",
+      "output": "中北",
+      "seconds": 2.856
+    },
+    {
+      "audio": "clips/cv_005984.wav",
+      "reference": "難怪跑新聞的越來越沒尊嚴",
+      "output": "讓有要成的有的的的成人",
+      "seconds": 3.84
+    },
+    {
+      "audio": "clips/cv_003039.wav",
+      "reference": "例如說人力達到一點五倍之前",
+      "output": "連為也有是公與的公與鐵有的技事",
+      "seconds": 4.176
+    },
+    {
+      "audio": "clips/cv_004599.wav",
+      "reference": "變高一些",
+      "output": "一該線",
+      "seconds": 2.844
+    },
+    {
+      "audio": "clips/cv_003340.wav",
+      "reference": "比較先著地",
+      "output": "一想市之立",
+      "seconds": 3.06
+    },
+    {
+      "audio": "clips/cv_005740.wav",
+      "reference": "爸爸怎麼還不回家",
+      "output": "還人法",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_006379.wav",
+      "reference": "是找產官學合作",
+      "output": "中的了",
+      "seconds": 2.904
+    },
+    {
+      "audio": "clips/cv_006058.wav",
+      "reference": "中山二路",
+      "output": "灑中公路",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_002109.wav",
+      "reference": "聯手演出",
+      "output": "民且之區",
+      "seconds": 3.276
+    },
+    {
+      "audio": "clips/cv_005385.wav",
+      "reference": "七巨人如何引領全球發展",
+      "output": "其實的語與這出發法",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_005676.wav",
+      "reference": "目前的共通性載具有兩種",
+      "output": "我且民有的西政區之度",
+      "seconds": 4.572
+    },
+    {
+      "audio": "clips/cv_007183.wav",
+      "reference": "二聖一路",
+      "output": "高雄路",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_004595.wav",
+      "reference": "汀州路三段",
+      "output": "一且有三來",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_000888.wav",
+      "reference": "真的喝到底都是糖",
+      "output": "所要的在配的學場",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_005985.wav",
+      "reference": "什麼是黑客松呢？",
+      "output": "下不的的嗎了",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_006682.wav",
+      "reference": "長治交流道",
+      "output": "三興交流道",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_002847.wav",
+      "reference": "臺灣在一九四零年代以來的社會運動",
+      "output": "臺灣早以主與到與的的上的一分",
+      "seconds": 4.944
+    },
+    {
+      "audio": "clips/cv_002601.wav",
+      "reference": "精神鴉片",
+      "output": "其是發爭",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_002622.wav",
+      "reference": "還是直接禁止比較好",
+      "output": "有是是的是是車話",
+      "seconds": 2.124
+    },
+    {
+      "audio": "clips/cv_005680.wav",
+      "reference": "自己編的台詞",
+      "output": "今天運中區",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_001699.wav",
+      "reference": "木柵內湖線",
+      "output": "我大園天",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_000411.wav",
+      "reference": "台灣的交流道",
+      "output": "台北交流道",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_004825.wav",
+      "reference": "泰山兒童遊戲場",
+      "output": "臺中有戲場",
+      "seconds": 4.608
+    },
+    {
+      "audio": "clips/cv_001810.wav",
+      "reference": "也可以將自己的手機條碼印出來",
+      "output": "有個在對的就覺在的不家",
+      "seconds": 3.072
+    },
+    {
+      "audio": "clips/cv_004921.wav",
+      "reference": "板橋交流道",
+      "output": "高雄交流道",
+      "seconds": 3.996
+    },
+    {
+      "audio": "clips/cv_003673.wav",
+      "reference": "無論是截圖中的教材",
+      "output": "我們學時的同的車場",
+      "seconds": 3.144
+    },
+    {
+      "audio": "clips/cv_001902.wav",
+      "reference": "你就可以輕易發現",
+      "output": "一天吃大線",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_004440.wav",
+      "reference": "所以在水中前進",
+      "output": "新問上市的事息",
+      "seconds": 4.8
+    },
+    {
+      "audio": "clips/cv_005289.wav",
+      "reference": "右上不再是一個按鈕",
+      "output": "不且的嗎話",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_001862.wav",
+      "reference": "這傢伙真是囂張",
+      "output": "但中機車上",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_006603.wav",
+      "reference": "貨出去、人進來，高雄發大財！",
+      "output": "不這市的鐵國到平道的",
+      "seconds": 3.96
+    },
+    {
+      "audio": "clips/cv_003712.wav",
+      "reference": "身上有屑屑要清理",
+      "output": "這天是的結義",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_001694.wav",
+      "reference": "麟洛鄉中山路",
+      "output": "林林中中三路",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_006877.wav",
+      "reference": "文賢路",
+      "output": "南興路",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_006901.wav",
+      "reference": "真務實的外交",
+      "output": "中有不橋",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_005682.wav",
+      "reference": "對仙草的接受度",
+      "output": "一且的市三度",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_000230.wav",
+      "reference": "台灣高鐵彰化高雄高架橋",
+      "output": "臺灣到最大的到出罵發法",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_001867.wav",
+      "reference": "不知道是不是全台都有",
+      "output": "也該這有這的公人",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_003944.wav",
+      "reference": "大家偏好多胞胎的背景設定",
+      "output": "都的有的到的的的之分理",
+      "seconds": 4.248
+    },
+    {
+      "audio": "clips/cv_000216.wav",
+      "reference": "應該是會呦",
+      "output": "一該了",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_004338.wav",
+      "reference": "八八戰略",
+      "output": "臺北三明",
+      "seconds": 2.304
+    },
+    {
+      "audio": "clips/cv_001817.wav",
+      "reference": "東方也常常是把這個結合道德",
+      "output": "要有一中中是大中的怎的公路",
+      "seconds": 3.792
+    },
+    {
+      "audio": "clips/cv_003671.wav",
+      "reference": "邵語",
+      "output": "嘉義路",
+      "seconds": 2.352
+    },
+    {
+      "audio": "clips/cv_002313.wav",
+      "reference": "好想訪問他啊！",
+      "output": "林林公公路",
+      "seconds": 2.784
+    },
+    {
+      "audio": "clips/cv_001669.wav",
+      "reference": "臺灣糖業鐵路的路線之一",
+      "output": "臺灣公捷有的有是民義",
+      "seconds": 4.608
+    },
+    {
+      "audio": "clips/cv_001170.wav",
+      "reference": "楊三郎出生於台北縣永和",
+      "output": "不是有中民的的這不？",
+      "seconds": 4.464
+    },
+    {
+      "audio": "clips/cv_004804.wav",
+      "reference": "一比一比鴨鴨，一比一比根號二",
+      "output": "也天以公的與比的嗎了",
+      "seconds": 4.152
+    },
+    {
+      "audio": "clips/cv_005543.wav",
+      "reference": "你很失禮蘭卡",
+      "output": "一天聯一來",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_002268.wav",
+      "reference": "傀儡花",
+      "output": "台灣話",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_001820.wav",
+      "reference": "歡迎各方人馬來參加",
+      "output": "還有的有要發法",
+      "seconds": 2.928
+    },
+    {
+      "audio": "clips/cv_004135.wav",
+      "reference": "全體國人同胞",
+      "output": "是是有嗎了",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_007063.wav",
+      "reference": "經由沈積作用變成沈積岩",
+      "output": "這天政與是事情",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_000733.wav",
+      "reference": "甲后路",
+      "output": "嘉義",
+      "seconds": 2.124
+    },
+    {
+      "audio": "clips/cv_006146.wav",
+      "reference": "嘉義玉山段",
+      "output": "可有不了",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_004241.wav",
+      "reference": "對原先週遭環境造成衝擊",
+      "output": "有為是在在的資中出中心",
+      "seconds": 4.056
+    },
+    {
+      "audio": "clips/cv_000418.wav",
+      "reference": "松山線",
+      "output": "三興線",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_004359.wav",
+      "reference": "臺南市中華西路",
+      "output": "台南市中東興路",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_004857.wav",
+      "reference": "因為這是你的人生",
+      "output": "也為是的不說",
+      "seconds": 5.976
+    },
+    {
+      "audio": "clips/cv_006740.wav",
+      "reference": "哈！原來要人工！",
+      "output": "臺北的公路",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_001056.wav",
+      "reference": "台南市立圖書館站",
+      "output": "臺灣市立的性南分",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_005489.wav",
+      "reference": "是我不夠好，把路走死了",
+      "output": "新問不公有法之了",
+      "seconds": 5.52
+    },
+    {
+      "audio": "clips/cv_005786.wav",
+      "reference": "高雄市富民路",
+      "output": "高雄速公路",
+      "seconds": 2.304
+    },
+    {
+      "audio": "clips/cv_004200.wav",
+      "reference": "這樣掃條碼很快",
+      "output": "這要上台到的話",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_002510.wav",
+      "reference": "內容及期限",
+      "output": "一天支間",
+      "seconds": 2.16
+    },
+    {
+      "audio": "clips/cv_005032.wav",
+      "reference": "江山代有蠢人出",
+      "output": "台北度",
+      "seconds": 2.928
+    },
+    {
+      "audio": "clips/cv_004534.wav",
+      "reference": "副組長的名額如果有五個",
+      "output": "這是還的的的了",
+      "seconds": 4.848
+    },
+    {
+      "audio": "clips/cv_007177.wav",
+      "reference": "窮人的生活模式",
+      "output": "在有的速問區",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_000053.wav",
+      "reference": "濱江街交流道",
+      "output": "一該統交流道",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_006200.wav",
+      "reference": "台灣鐵路",
+      "output": "台北路",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_001346.wav",
+      "reference": "研究組是將來的重心",
+      "output": "一是就的了",
+      "seconds": 2.976
+    },
+    {
+      "audio": "clips/cv_005545.wav",
+      "reference": "一百零六年八月份",
+      "output": "也有有沒動園線",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_005851.wav",
+      "reference": "仍可再要求學校釐清",
+      "output": "我們臺有上是問題",
+      "seconds": 4.824
+    },
+    {
+      "audio": "clips/cv_005433.wav",
+      "reference": "操作更直覺化",
+      "output": "下義的是之道",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_006113.wav",
+      "reference": "關廟區下湖里的橋梁",
+      "output": "我們是上公路有果",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_000017.wav",
+      "reference": "誤人子弟",
+      "output": "我們之立",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_003790.wav",
+      "reference": "高鐵聯外公路桃園段",
+      "output": "臺中有公路的流道",
+      "seconds": 4.716
+    },
+    {
+      "audio": "clips/cv_006339.wav",
+      "reference": "你有簽同意書給建商了",
+      "output": "也為參年學是嗎了",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_001721.wav",
+      "reference": "中興橋",
+      "output": "台中橋",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_000426.wav",
+      "reference": "溪洲交流道",
+      "output": "新中交流道",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_006691.wav",
+      "reference": "活著是堯舜，死了剩一把腐骨",
+      "output": "這是市西的上一大效路",
+      "seconds": 5.148
+    },
+    {
+      "audio": "clips/cv_001364.wav",
+      "reference": "人類生活和社會狀況",
+      "output": "都的大法",
+      "seconds": 3.144
+    },
+    {
+      "audio": "clips/cv_003142.wav",
+      "reference": "作為反應催化劑",
+      "output": "在有上年這的式",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_001005.wav",
+      "reference": "貴和市民活動中心",
+      "output": "也有捷運有中心",
+      "seconds": 4.032
+    },
+    {
+      "audio": "clips/cv_002224.wav",
+      "reference": "北迴線",
+      "output": "北大線",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_002181.wav",
+      "reference": "給他們類似永久教授的職位",
+      "output": "也有有與與主在生的之務",
+      "seconds": 4.992
+    },
+    {
+      "audio": "clips/cv_002193.wav",
+      "reference": "如同公眾建設的土地徵收制度",
+      "output": "我們有中中公公民平的鐵路",
+      "seconds": 5.304
+    },
+    {
+      "audio": "clips/cv_002395.wav",
+      "reference": "用這個",
+      "output": "民且！",
+      "seconds": 3.06
+    },
+    {
+      "audio": "clips/cv_005843.wav",
+      "reference": "有些東西說不出來",
+      "output": "這是有是是有了",
+      "seconds": 3.576
+    },
+    {
+      "audio": "clips/cv_002239.wav",
+      "reference": "藍海線",
+      "output": "南北線",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_003871.wav",
+      "reference": "事件比其他的還要多",
+      "output": "新是立市到的道路",
+      "seconds": 4.356
+    },
+    {
+      "audio": "clips/cv_007134.wav",
+      "reference": "高雄捷運環狀線",
+      "output": "高雄捷運的中線",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_005360.wav",
+      "reference": "屁屁偵探",
+      "output": "也有出來",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_005958.wav",
+      "reference": "在上妝前要先保濕",
+      "output": "這是的是的是的事",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_006645.wav",
+      "reference": "台南市勝利路",
+      "output": "台北市一務",
+      "seconds": 3.276
+    },
+    {
+      "audio": "clips/cv_002185.wav",
+      "reference": "正如剛才范律師所言",
+      "output": "這有中三與是權理",
+      "seconds": 4.728
+    },
+    {
+      "audio": "clips/cv_006764.wav",
+      "reference": "政黨票",
+      "output": "第要",
+      "seconds": 2.232
+    },
+    {
+      "audio": "clips/cv_005803.wav",
+      "reference": "更不用說石虎",
+      "output": "臺灣之務",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_003934.wav",
+      "reference": "以傳輸對象來區別",
+      "output": "一且這的三的資了",
+      "seconds": 3.888
+    },
+    {
+      "audio": "clips/cv_003901.wav",
+      "reference": "紙本手機條碼載具",
+      "output": "這要上是發罵中心",
+      "seconds": 4.572
+    },
+    {
+      "audio": "clips/cv_002878.wav",
+      "reference": "新聞總是大吹特吹",
+      "output": "新問學上是中事",
+      "seconds": 3.264
+    },
+    {
+      "audio": "clips/cv_004618.wav",
+      "reference": "還要手機號碼認證",
+      "output": "臺北市書的分線",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_001576.wav",
+      "reference": "目前的法規",
+      "output": "我昇不的話",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_003360.wav",
+      "reference": "乘火車真是一件愉快不過的樂事！",
+      "output": "社列三經時經地的的的的事",
+      "seconds": 4.716
+    },
+    {
+      "audio": "clips/cv_003637.wav",
+      "reference": "淡水端",
+      "output": "高雄端",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_003803.wav",
+      "reference": "環景影片分享",
+      "output": "高雄路的山橋",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_003962.wav",
+      "reference": "搭了郵輪去與那國島",
+      "output": "臺灣捷的的話",
+      "seconds": 3.744
+    },
+    {
+      "audio": "clips/cv_004384.wav",
+      "reference": "雖然靠近也都收得到",
+      "output": "這要要捷運的嗎道",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_001482.wav",
+      "reference": "倒底是紙本手機",
+      "output": "高中學是的設息",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_001119.wav",
+      "reference": "一早看到電子報",
+      "output": "一較還到的去道",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_006447.wav",
+      "reference": "下列第一題至第十九題",
+      "output": "社列立與經經地是之間",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_006810.wav",
+      "reference": "人類的生產力",
+      "output": "北有",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_003883.wav",
+      "reference": "推薦一個網站",
+      "output": "但是南站",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_001047.wav",
+      "reference": "莊敬里民集會所",
+      "output": "這是也民經問區",
+      "seconds": 3.672
+    },
+    {
+      "audio": "clips/cv_005444.wav",
+      "reference": "從道場到職場",
+      "output": "在列上的介場",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_005780.wav",
+      "reference": "這幾天還看到",
+      "output": "這天個的方話",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_005102.wav",
+      "reference": "按勞分配",
+      "output": "臺灣發爭",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_000703.wav",
+      "reference": "大會每年應舉行常會",
+      "output": "臺灣與與地是是分會",
+      "seconds": 4.296
+    },
+    {
+      "audio": "clips/cv_005810.wav",
+      "reference": "不只會得網球肘",
+      "output": "不是不的的發法",
+      "seconds": 4.032
+    },
+    {
+      "audio": "clips/cv_005440.wav",
+      "reference": "給不小心就會太在意的你",
+      "output": "也為上是的的的可的而義",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_000921.wav",
+      "reference": "竹東一交流道",
+      "output": "臺北是交大道",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_006342.wav",
+      "reference": "這背後可能沒什麼陰謀",
+      "output": "這要道的有速一路",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_004619.wav",
+      "reference": "全部的武器跟軍隊",
+      "output": "所以公與是的之後",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_006435.wav",
+      "reference": "有能夠改造生活的力量",
+      "output": "有為有的中成有的一面",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_000045.wav",
+      "reference": "日月潭纜車",
+      "output": "也有臺南線",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_006520.wav",
+      "reference": "大家幫忙",
+      "output": "台北",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_007132.wav",
+      "reference": "奧萬大吊橋",
+      "output": "還灣罵大橋",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_005585.wav",
+      "reference": "有一種冷，叫你阿嘛覺得你冷",
+      "output": "一天臺有還在台有這的年了",
+      "seconds": 3.648
+    },
+    {
+      "audio": "clips/cv_000719.wav",
+      "reference": "拿坡里有最好吃的炸雞",
+      "output": "我們也有這的之中心",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_004377.wav",
+      "reference": "一日產量",
+      "output": "也為三了",
+      "seconds": 1.8
+    },
+    {
+      "audio": "clips/cv_000176.wav",
+      "reference": "開始使用載具的誘因",
+      "output": "在是市有上是的獨立",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_005750.wav",
+      "reference": "朋友的說法是有問題的",
+      "output": "我有的就同這的地的",
+      "seconds": 2.904
+    },
+    {
+      "audio": "clips/cv_004178.wav",
+      "reference": "這個最困難",
+      "output": "只天資可人",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_002452.wav",
+      "reference": "這個專案便是政府的雛形",
+      "output": "這要臺的地是府的的事間",
+      "seconds": 3.648
+    },
+    {
+      "audio": "clips/cv_007348.wav",
+      "reference": "仁二路",
+      "output": "台北路",
+      "seconds": 2.232
+    },
+    {
+      "audio": "clips/cv_006041.wav",
+      "reference": "而且是計時畫面？",
+      "output": "不且是是是而人",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_000454.wav",
+      "reference": "施力點在中間",
+      "output": "新問一中中區",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_000908.wav",
+      "reference": "碧潭吊橋",
+      "output": "一該大橋",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_007162.wav",
+      "reference": "三多三路",
+      "output": "嘉義三路",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_005030.wav",
+      "reference": "我們擬訂一些規劃",
+      "output": "有有碼",
+      "seconds": 2.904
+    },
+    {
+      "audio": "clips/cv_005288.wav",
+      "reference": "粉絲破千萬",
+      "output": "一且了",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_000665.wav",
+      "reference": "不是娛樂爽片",
+      "output": "不且發理",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_002325.wav",
+      "reference": "從採集過程到檔案",
+      "output": "中北捷部怎的道路",
+      "seconds": 3.336
+    },
+    {
+      "audio": "clips/cv_004404.wav",
+      "reference": "關渡橋",
+      "output": "我們橋",
+      "seconds": 2.124
+    },
+    {
+      "audio": "clips/cv_003980.wav",
+      "reference": "英語朋友",
+      "output": "因為不來",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_007390.wav",
+      "reference": "大甲經國停車場",
+      "output": "高雄捷運有停車場",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_007062.wav",
+      "reference": "未能合理的實行漲價歸公",
+      "output": "有們市了",
+      "seconds": 3.96
+    },
+    {
+      "audio": "clips/cv_002918.wav",
+      "reference": "新蘆中和線",
+      "output": "希人中的線",
+      "seconds": 2.592
+    },
+    {
+      "audio": "clips/cv_000021.wav",
+      "reference": "台灣的環島腳踏車路線",
+      "output": "臺灣讓的大家大車南側",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_004742.wav",
+      "reference": "兩岸關係和平穩定發展",
+      "output": "我們的區公民路比方法",
+      "seconds": 4.056
+    },
+    {
+      "audio": "clips/cv_007085.wav",
+      "reference": "芳苑交流道",
+      "output": "台園交流道",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_006534.wav",
+      "reference": "自己的身體被裝在一個大木箱中",
+      "output": "今是的學濟的在與的的的價中",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_007235.wav",
+      "reference": "三鶯龍窯橋",
+      "output": "下列來橋",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_005273.wav",
+      "reference": "近百萬人爭相學習",
+      "output": "這要有是的事情",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_003927.wav",
+      "reference": "給了解放軍",
+      "output": "這要資而度",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_002909.wav",
+      "reference": "福興交流道",
+      "output": "在是交流道",
+      "seconds": 2.844
+    },
+    {
+      "audio": "clips/cv_001011.wav",
+      "reference": "八德國民運動中心",
+      "output": "我的與運的中心",
+      "seconds": 3.492
+    },
+    {
+      "audio": "clips/cv_001458.wav",
+      "reference": "最有效的方法",
+      "output": "中義交出法",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_006284.wav",
+      "reference": "民治路",
+      "output": "民甸公路",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_002221.wav",
+      "reference": "此書的書名是什麼？",
+      "output": "其是的深立是出了",
+      "seconds": 2.952
+    },
+    {
+      "audio": "clips/cv_000112.wav",
+      "reference": "方法、秘訣、潛規則",
+      "output": "淡雄就資的分",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_000104.wav",
+      "reference": "橫跨兩世紀，影響百萬人",
+      "output": "要覺的去的上公路",
+      "seconds": 3.96
+    },
+    {
+      "audio": "clips/cv_003344.wav",
+      "reference": "土壤肥沃",
+      "output": "中義路",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_003868.wav",
+      "reference": "台中市與南投縣",
+      "output": "臺北捷運有的線",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_006958.wav",
+      "reference": "抵制人類的本能",
+      "output": "一且的的的的人",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_005669.wav",
+      "reference": "芝加哥",
+      "output": "新場路",
+      "seconds": 2.772
+    },
+    {
+      "audio": "clips/cv_002862.wav",
+      "reference": "特於下午出席",
+      "output": "在北的支時",
+      "seconds": 2.496
+    },
+    {
+      "audio": "clips/cv_007302.wav",
+      "reference": "勢力範圍",
+      "output": "新問而論",
+      "seconds": 1.908
+    },
+    {
+      "audio": "clips/cv_001983.wav",
+      "reference": "收買民心",
+      "output": "嘉義民區",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_000100.wav",
+      "reference": "跟貝佐斯學創業",
+      "output": "要北學學成人",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_005075.wav",
+      "reference": "用管理的角度",
+      "output": "我人也的討果",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_001499.wav",
+      "reference": "分享經驗勉勵青年",
+      "output": "一且區一與之務",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_002227.wav",
+      "reference": "設立公民許願池",
+      "output": "所以的與新意區",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_005205.wav",
+      "reference": "鄭和搜尋逃匿海外的惠帝",
+      "output": "有個上以路的的的而義",
+      "seconds": 3.996
+    },
+    {
+      "audio": "clips/cv_006749.wav",
+      "reference": "真好奇",
+      "output": "中北",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_004868.wav",
+      "reference": "百分之九十",
+      "output": "臺大新政計",
+      "seconds": 4.356
+    },
+    {
+      "audio": "clips/cv_006283.wav",
+      "reference": "交通意外事件",
+      "output": "有的在要沒有出的了",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_006865.wav",
+      "reference": "大南方計畫",
+      "output": "臺北之後",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_003867.wav",
+      "reference": "南投縣南投市",
+      "output": "臺北生的問區",
+      "seconds": 3.276
+    },
+    {
+      "audio": "clips/cv_003583.wav",
+      "reference": "一個蔥花麵包都要二十塊了！",
+      "output": "在中有一麼法",
+      "seconds": 3.696
+    },
+    {
+      "audio": "clips/cv_001169.wav",
+      "reference": "不知道多久以前的事情了",
+      "output": "但是有的有這的制了",
+      "seconds": 3.984
+    },
+    {
+      "audio": "clips/cv_002282.wav",
+      "reference": "國中課本介紹愛情的完整畫面",
+      "output": "我們度",
+      "seconds": 5.616
+    },
+    {
+      "audio": "clips/cv_006568.wav",
+      "reference": "宜蘭礁溪林美步道",
+      "output": "一為是館",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_006073.wav",
+      "reference": "國道一號汐五高架道路",
+      "output": "我來一高市快道路",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_004731.wav",
+      "reference": "貼上去後加上適當的護貝",
+      "output": "其是是的上上是的的的度",
+      "seconds": 4.776
+    },
+    {
+      "audio": "clips/cv_002470.wav",
+      "reference": "你已經死了",
+      "output": "也天了",
+      "seconds": 2.76
+    },
+    {
+      "audio": "clips/cv_006792.wav",
+      "reference": "宜蘭縣員山鄉",
+      "output": "也林捷運支線",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_001754.wav",
+      "reference": "正大路",
+      "output": "中北路",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_001650.wav",
+      "reference": "找不到其他惹你不高興的理由",
+      "output": "在北是路的到面",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_001357.wav",
+      "reference": "檢具申請書",
+      "output": "三中橋",
+      "seconds": 3.12
+    },
+    {
+      "audio": "clips/cv_007355.wav",
+      "reference": "都必須到二樓花錢買東西",
+      "output": "我一覺要公有高生的問題",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_006321.wav",
+      "reference": "泰源隧道",
+      "output": "台北大道",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_003521.wav",
+      "reference": "大眾運輸月票",
+      "output": "大中年交一大",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_002482.wav",
+      "reference": "可怖嗚呼哀哉",
+      "output": "可人沒不來",
+      "seconds": 2.136
+    },
+    {
+      "audio": "clips/cv_004910.wav",
+      "reference": "東豐綠色走廊",
+      "output": "臺灣一交嗎辣",
+      "seconds": 4.788
+    },
+    {
+      "audio": "clips/cv_000470.wav",
+      "reference": "凝聚力量讓大家配合完成",
+      "output": "也且要要道的來家",
+      "seconds": 3.624
+    },
+    {
+      "audio": "clips/cv_005957.wav",
+      "reference": "那邊生意的點",
+      "output": "南們市公園",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_003697.wav",
+      "reference": "就是有精神層面的問題",
+      "output": "這是這學處的問題",
+      "seconds": 4.584
+    },
+    {
+      "audio": "clips/cv_003433.wav",
+      "reference": "甚至可能都不用還",
+      "output": "在是中有的嗎道",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_007130.wav",
+      "reference": "高工路",
+      "output": "台北路",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_003257.wav",
+      "reference": "社會科學學位論文寫作指南",
+      "output": "在會點與主有有的",
+      "seconds": 4.5
+    },
+    {
+      "audio": "clips/cv_002116.wav",
+      "reference": "相對於此二者",
+      "output": "三義一是的法",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_006945.wav",
+      "reference": "並非對抗的二元",
+      "output": "也為也的的公園",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_005021.wav",
+      "reference": "暴雷劇透死全家",
+      "output": "臺北法",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_003062.wav",
+      "reference": "收費方式及適用對象",
+      "output": "想在的經時時的一場",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_004188.wav",
+      "reference": "國立科學工藝博物館",
+      "output": "我們在是公一的人動",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_003421.wav",
+      "reference": "第一次巡迴座談",
+      "output": "這是是的想到",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_004760.wav",
+      "reference": "勇敢的臺灣人",
+      "output": "我大公路",
+      "seconds": 2.136
+    },
+    {
+      "audio": "clips/cv_005367.wav",
+      "reference": "其實我們都很怪",
+      "output": "其天有公園",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_001586.wav",
+      "reference": "指定建築線之現有巷道",
+      "output": "這天天的學提是下的",
+      "seconds": 3.264
+    },
+    {
+      "audio": "clips/cv_000837.wav",
+      "reference": "武昌城門上的旗被拉下",
+      "output": "有且參有上的進的南式",
+      "seconds": 4.356
+    },
+    {
+      "audio": "clips/cv_000023.wav",
+      "reference": "台二十七線",
+      "output": "臺北高新支線",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_006315.wav",
+      "reference": "九彎十八拐",
+      "output": "中要大法",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_000955.wav",
+      "reference": "靳珩橋",
+      "output": "新要橋",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_005825.wav",
+      "reference": "應該就要視為單一個名詞了",
+      "output": "也該有是年到以的之面",
+      "seconds": 4.824
+    },
+    {
+      "audio": "clips/cv_005893.wav",
+      "reference": "ㄧ國兩制",
+      "output": "也有街",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_006416.wav",
+      "reference": "地面溫度高",
+      "output": "也林一道",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_003232.wav",
+      "reference": "榮民路",
+      "output": "南有路",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_000601.wav",
+      "reference": "議程附件三",
+      "output": "一且有效中",
+      "seconds": 2.304
+    },
+    {
+      "audio": "clips/cv_001513.wav",
+      "reference": "啊啊",
+      "output": "台灣！",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_005889.wav",
+      "reference": "那就變成直接的用詞",
+      "output": "不是地經時之的技間",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_004162.wav",
+      "reference": "民族社區老人活動中心",
+      "output": "民且市區公路活的中區",
+      "seconds": 4.248
+    },
+    {
+      "audio": "clips/cv_002030.wav",
+      "reference": "在能力範圍內",
+      "output": "中義民一立",
+      "seconds": 4.296
+    },
+    {
+      "audio": "clips/cv_006560.wav",
+      "reference": "能夠給一些建議嗎",
+      "output": "我被制度",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_006433.wav",
+      "reference": "覺得有點因人而異",
+      "output": "這為以的獨立",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_001546.wav",
+      "reference": "颱風天前的台東",
+      "output": "不天的是的發度",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_007131.wav",
+      "reference": "明誠一路",
+      "output": "連西路",
+      "seconds": 2.016
+    },
+    {
+      "audio": "clips/cv_004467.wav",
+      "reference": "請允許本人每次列席",
+      "output": "新天市的路的性問區",
+      "seconds": 4.224
+    },
+    {
+      "audio": "clips/cv_001767.wav",
+      "reference": "帶領大軍追擊匈奴",
+      "output": "臺北大經的之務",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_007123.wav",
+      "reference": "北港大橋",
+      "output": "北大大橋",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_005015.wav",
+      "reference": "蹲的越久，腳就越麻",
+      "output": "我們路",
+      "seconds": 2.928
+    },
+    {
+      "audio": "clips/cv_004886.wav",
+      "reference": "本來就有病",
+      "output": "臺有而園",
+      "seconds": 4.14
+    },
+    {
+      "audio": "clips/cv_005345.wav",
+      "reference": "微軟應該不會像甲骨文一樣",
+      "output": "也為有以的年園",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_006834.wav",
+      "reference": "反正台灣跟北韓的淵源已久",
+      "output": "可北在有會的的有與一線",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_004577.wav",
+      "reference": "我有工人智慧",
+      "output": "讓人有的有話",
+      "seconds": 4.104
+    },
+    {
+      "audio": "clips/cv_007187.wav",
+      "reference": "汐止五股高架橋",
+      "output": "新實我公罵大橋",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_004718.wav",
+      "reference": "就補繳空屋稅",
+      "output": "這要超有問心",
+      "seconds": 4.128
+    },
+    {
+      "audio": "clips/cv_000179.wav",
+      "reference": "貓真的可以伸很長",
+      "output": "而家的的以工程",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_003390.wav",
+      "reference": "吸引國內外青年實現夢想",
+      "output": "新用沒捷路是性路側",
+      "seconds": 4.08
+    },
+    {
+      "audio": "clips/cv_002261.wav",
+      "reference": "捷運文心中清站",
+      "output": "因為有是的時冊",
+      "seconds": 2.844
+    },
+    {
+      "audio": "clips/cv_000125.wav",
+      "reference": "英文寫作聖經",
+      "output": "市的設區",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_007052.wav",
+      "reference": "不斷接觸",
+      "output": "南雄路",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_004743.wav",
+      "reference": "復育語言文化",
+      "output": "北有流路",
+      "seconds": 3.336
+    },
+    {
+      "audio": "clips/cv_001717.wav",
+      "reference": "孝東交流道",
+      "output": "嘉義交流道",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_006499.wav",
+      "reference": "如圖中所顯示",
+      "output": "我這中些政計",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_002587.wav",
+      "reference": "受精卵進行分裂發育成胚胎",
+      "output": "所是有是的的快這一話",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_000915.wav",
+      "reference": "提問不知道會變如何",
+      "output": "只要有覺到的點國道",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_003817.wav",
+      "reference": "東昇橋",
+      "output": "高雄橋",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_004172.wav",
+      "reference": "嘉義市拖吊保管場",
+      "output": "社義市中的罵南場",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_005455.wav",
+      "reference": "過著平靜而有目標的每一天",
+      "output": "我一的的民有的的意地",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_006375.wav",
+      "reference": "一人做事薏仁湯",
+      "output": "有個來",
+      "seconds": 2.472
+    },
+    {
+      "audio": "clips/cv_002142.wav",
+      "reference": "那些是社會上出現的新情況？",
+      "output": "高是是學的上學是的行機道",
+      "seconds": 4.5
+    },
+    {
+      "audio": "clips/cv_001475.wav",
+      "reference": "蘇州名妓唱一曲就賞一匹紗",
+      "output": "是是有地上是的上的之中",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_003960.wav",
+      "reference": "氘跟氚都是氫的同位素",
+      "output": "臺北上到就是的上問中",
+      "seconds": 4.248
+    },
+    {
+      "audio": "clips/cv_005361.wav",
+      "reference": "有人要晚餐嗎",
+      "output": "五林三路",
+      "seconds": 2.16
+    },
+    {
+      "audio": "clips/cv_001961.wav",
+      "reference": "簡體維基百科",
+      "output": "今天有去不會",
+      "seconds": 4.068
+    },
+    {
+      "audio": "clips/cv_002944.wav",
+      "reference": "台二十六線",
+      "output": "台北支線",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_002788.wav",
+      "reference": "民主會倒退",
+      "output": "一且的發法",
+      "seconds": 2.976
+    },
+    {
+      "audio": "clips/cv_005405.wav",
+      "reference": "來自單純的策略",
+      "output": "我有是的是的成度",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_005200.wav",
+      "reference": "非州的肯亞有赤道通過國境",
+      "output": "這在的有是到同的問題",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_003950.wav",
+      "reference": "是不是可以達到需求",
+      "output": "所以在可的要戲場",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_006053.wav",
+      "reference": "速度太快了",
+      "output": "下不的嗎了",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_000797.wav",
+      "reference": "西歐國家的殖民",
+      "output": "新望有的的之務",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_003094.wav",
+      "reference": "中國夢",
+      "output": "台灣！",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_004686.wav",
+      "reference": "你是不是壞人",
+      "output": "一且人",
+      "seconds": 2.472
+    },
+    {
+      "audio": "clips/cv_001848.wav",
+      "reference": "產出的意義或價值",
+      "output": "社義運的車上",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_004917.wav",
+      "reference": "台灣的一座拱橋",
+      "output": "臺灣管一南場",
+      "seconds": 4.68
+    },
+    {
+      "audio": "clips/cv_002162.wav",
+      "reference": "個人認為就立即執行",
+      "output": "我們有主的的技情",
+      "seconds": 4.728
+    },
+    {
+      "audio": "clips/cv_001579.wav",
+      "reference": "堅持理念，逐漸站穩腳步",
+      "output": "這是的人地的上的的了",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_001378.wav",
+      "reference": "為什麼你選擇在你承受莫大壓力的時候",
+      "output": "上望是的是是上上的上是主要的有是論",
+      "seconds": 4.464
+    },
+    {
+      "audio": "clips/cv_002943.wav",
+      "reference": "大肚溪橋",
+      "output": "台北橋",
+      "seconds": 2.124
+    },
+    {
+      "audio": "clips/cv_005124.wav",
+      "reference": "有些人卻寧願到大都市去",
+      "output": "一且有是營有大大的技情",
+      "seconds": 4.572
+    },
+    {
+      "audio": "clips/cv_006482.wav",
+      "reference": "多年以後才植牙",
+      "output": "我們有進的",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_005363.wav",
+      "reference": "低品質勤奮",
+      "output": "一天體平線",
+      "seconds": 3.888
+    },
+    {
+      "audio": "clips/cv_003434.wav",
+      "reference": "皮卡丘，快閃開",
+      "output": "對有發到想票",
+      "seconds": 2.616
+    },
+    {
+      "audio": "clips/cv_004621.wav",
+      "reference": "願意花時間打出來",
+      "output": "也一高是出的呢用",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_003283.wav",
+      "reference": "洞悉市場的人",
+      "output": "高雄市小度",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_007311.wav",
+      "reference": "東西向快速公路",
+      "output": "高雄向的速公路",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_007293.wav",
+      "reference": "金瓜石線",
+      "output": "捷要支線",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_003489.wav",
+      "reference": "不再壁壘分明",
+      "output": "不這也的發度",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_005542.wav",
+      "reference": "其實每一年都有精進",
+      "output": "新是與與童有技間",
+      "seconds": 3.864
+    },
+    {
+      "audio": "clips/cv_006272.wav",
+      "reference": "豐原區中山路",
+      "output": "台北市的公路",
+      "seconds": 1.908
+    },
+    {
+      "audio": "clips/cv_007248.wav",
+      "reference": "臺中都會區三大交流道之一",
+      "output": "臺中的有是上的交的大之義",
+      "seconds": 4.176
+    },
+    {
+      "audio": "clips/cv_003531.wav",
+      "reference": "國際地區",
+      "output": "有且意是",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_007245.wav",
+      "reference": "鹽埕大路",
+      "output": "民興公路",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_004072.wav",
+      "reference": "堅定維護全球的經濟秩序",
+      "output": "只天我也有是社有經行事間",
+      "seconds": 4.344
+    },
+    {
+      "audio": "clips/cv_005724.wav",
+      "reference": "就各個議題組成工作小組",
+      "output": "在要立地的這的發法",
+      "seconds": 3.576
+    },
+    {
+      "audio": "clips/cv_004311.wav",
+      "reference": "北伐以後，抗戰之前",
+      "output": "一且一的中站技線",
+      "seconds": 3.384
+    },
+    {
+      "audio": "clips/cv_000628.wav",
+      "reference": "我們會有更堅強的實力",
+      "output": "我們還有就這上的之義",
+      "seconds": 3.984
+    },
+    {
+      "audio": "clips/cv_004119.wav",
+      "reference": "無論是勞工還是公務員",
+      "output": "我們是有的的是的民立",
+      "seconds": 3.672
+    },
+    {
+      "audio": "clips/cv_005754.wav",
+      "reference": "會持續需要人類的智慧灌進去",
+      "output": "有且是是要有人的是的的體制",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_005774.wav",
+      "reference": "感覺你們玩得很開心",
+      "output": "臺北有有的關心",
+      "seconds": 2.412
+    },
+    {
+      "audio": "clips/cv_001645.wav",
+      "reference": "才有車子來",
+      "output": "嘉北橋",
+      "seconds": 1.776
+    },
+    {
+      "audio": "clips/cv_001037.wav",
+      "reference": "蘆竹區聯合辦公大樓",
+      "output": "我山市義的的道路",
+      "seconds": 3.996
+    },
+    {
+      "audio": "clips/cv_001782.wav",
+      "reference": "我也一直好想喝紅豆紫米湯",
+      "output": "我們一是的上的的經地中",
+      "seconds": 5.04
+    },
+    {
+      "audio": "clips/cv_000762.wav",
+      "reference": "民權一路",
+      "output": "民心路",
+      "seconds": 2.052
+    },
+    {
+      "audio": "clips/cv_007225.wav",
+      "reference": "小南門線",
+      "output": "三義不線",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_001871.wav",
+      "reference": "找一堆人一起參選里長",
+      "output": "中有有與是上一場",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_006199.wav",
+      "reference": "深澳線",
+      "output": "下義線",
+      "seconds": 1.728
+    },
+    {
+      "audio": "clips/cv_004350.wav",
+      "reference": "興仁路",
+      "output": "新武路",
+      "seconds": 1.872
+    },
+    {
+      "audio": "clips/cv_006185.wav",
+      "reference": "鳳山區自由路",
+      "output": "我大速公路",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_003594.wav",
+      "reference": "會比特定標記來得更有效",
+      "output": "臺北可一的法",
+      "seconds": 3.768
+    },
+    {
+      "audio": "clips/cv_002933.wav",
+      "reference": "台北捷運木柵線",
+      "output": "台北捷運運中線",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_006115.wav",
+      "reference": "華翠大橋",
+      "output": "高是橋",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_003714.wav",
+      "reference": "對市府而言",
+      "output": "民且一立",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_002589.wav",
+      "reference": "鄭和對南洋地區發展的影響",
+      "output": "在要的到地是發的影側",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_000726.wav",
+      "reference": "新竹北門大街",
+      "output": "是望一的中區",
+      "seconds": 2.844
+    },
+    {
+      "audio": "clips/cv_006970.wav",
+      "reference": "久置後被吸收回去",
+      "output": "這天有的時上的事",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_001293.wav",
+      "reference": "恐懼心痛的時刻",
+      "output": "高雄是是的間",
+      "seconds": 2.424
+    },
+    {
+      "audio": "clips/cv_002716.wav",
+      "reference": "所以左邊到底可不可以站",
+      "output": "所以上一到的法一站",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_005590.wav",
+      "reference": "是不是叫做「咖啡牛奶」比較容易理解",
+      "output": "是天是在在在的的人的的的的問題",
+      "seconds": 4.296
+    },
+    {
+      "audio": "clips/cv_005235.wav",
+      "reference": "另一個觀察",
+      "output": "也該南場",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_005918.wav",
+      "reference": "喜劇",
+      "output": "新竹路",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_002459.wav",
+      "reference": "店員說",
+      "output": "一林",
+      "seconds": 2.328
+    },
+    {
+      "audio": "clips/cv_001361.wav",
+      "reference": "與其他的議事組安全組新聞組一樣",
+      "output": "中要",
+      "seconds": 4.368
+    },
+    {
+      "audio": "clips/cv_004526.wav",
+      "reference": "這樣可以防止貪污",
+      "output": "這會都就道話",
+      "seconds": 3.936
+    },
+    {
+      "audio": "clips/cv_007300.wav",
+      "reference": "建築構造層數最多的交流道",
+      "output": "這天公在中上的的的交流道",
+      "seconds": 4.356
+    },
+    {
+      "audio": "clips/cv_005602.wav",
+      "reference": "超級佩服",
+      "output": "嘉興路",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_001124.wav",
+      "reference": "召開第一次大陸會議",
+      "output": "在灣是到的而度",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_001860.wav",
+      "reference": "吉祥物與代言角色",
+      "output": "只天道的一場",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_004853.wav",
+      "reference": "飛天巨桃歷險記",
+      "output": "臺北道中區",
+      "seconds": 5.328
+    },
+    {
+      "audio": "clips/cv_005824.wav",
+      "reference": "杜先生，你先上來樓上",
+      "output": "一是一速有路程",
+      "seconds": 3.864
+    },
+    {
+      "audio": "clips/cv_002499.wav",
+      "reference": "到台北了嗎？",
+      "output": "中要",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_007091.wav",
+      "reference": "六萬人團隊",
+      "output": "林林海路",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_001263.wav",
+      "reference": "無論是對亞洲或是全球",
+      "output": "我們是的的家同的分法",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_004504.wav",
+      "reference": "天下文章一大抄，換個說法就可以嗎？",
+      "output": "新是的的的上的存的平地路",
+      "seconds": 6.096
+    },
+    {
+      "audio": "clips/cv_001095.wav",
+      "reference": "永和區地下水品質監測",
+      "output": "有有是地上學的停之間",
+      "seconds": 2.688
+    },
+    {
+      "audio": "clips/cv_001149.wav",
+      "reference": "台灣地區的平均風向大致為何？",
+      "output": "臺灣是的就是中上到速的了",
+      "seconds": 4.32
+    },
+    {
+      "audio": "clips/cv_000401.wav",
+      "reference": "一半的使用者",
+      "output": "一該山場",
+      "seconds": 2.832
+    },
+    {
+      "audio": "clips/cv_006110.wav",
+      "reference": "飛龍大橋",
+      "output": "中灣大橋",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_005344.wav",
+      "reference": "疫苗不是政府的管理工具",
+      "output": "也為有是的出的問地",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_002386.wav",
+      "reference": "一起來催生這個新模式",
+      "output": "一且的是的問題",
+      "seconds": 4.248
+    },
+    {
+      "audio": "clips/cv_006163.wav",
+      "reference": "大台南公車紅幹線",
+      "output": "臺北公有同的中",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_002308.wav",
+      "reference": "幾台機器掉下來",
+      "output": "今天機不分",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_002198.wav",
+      "reference": "付出的點數是票數的平方",
+      "output": "臺有的怎有怎的活動",
+      "seconds": 4.656
+    },
+    {
+      "audio": "clips/cv_003591.wav",
+      "reference": "新聞好像沒有著作權",
+      "output": "中要",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_004700.wav",
+      "reference": "是詐騙",
+      "output": "新場線",
+      "seconds": 3.312
+    },
+    {
+      "audio": "clips/cv_000291.wav",
+      "reference": "請問至少有一次",
+      "output": "是問的意事",
+      "seconds": 2.592
+    },
+    {
+      "audio": "clips/cv_003572.wav",
+      "reference": "像少女在花園裡奔跑的感覺",
+      "output": "在是一發大與的",
+      "seconds": 4.128
+    },
+    {
+      "audio": "clips/cv_001896.wav",
+      "reference": "上傳你喜歡的豬肉料理",
+      "output": "想是統人",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_000211.wav",
+      "reference": "高美大橋",
+      "output": "還有橋",
+      "seconds": 2.952
+    },
+    {
+      "audio": "clips/cv_003679.wav",
+      "reference": "列印有關之議題及可能之方案",
+      "output": "因為有的經與的西法的是發法",
+      "seconds": 4.968
+    },
+    {
+      "audio": "clips/cv_003549.wav",
+      "reference": "可以用無線的耳機方式來聽歌",
+      "output": "臺北有是的的是快是的嗎話",
+      "seconds": 4.992
+    },
+    {
+      "audio": "clips/cv_004787.wav",
+      "reference": "吃麵麵不加辣辣",
+      "output": "是問路嗎了",
+      "seconds": 3.576
+    },
+    {
+      "audio": "clips/cv_002835.wav",
+      "reference": "我還是用手抄一些比較好",
+      "output": "這個是有是到理的",
+      "seconds": 3.576
+    },
+    {
+      "audio": "clips/cv_004048.wav",
+      "reference": "積極參與自由貿易談判",
+      "output": "其是不是的要一車台",
+      "seconds": 3.936
+    },
+    {
+      "audio": "clips/cv_004427.wav",
+      "reference": "紅葉橋",
+      "output": "我林橋",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_005437.wav",
+      "reference": "你不需要富爸爸",
+      "output": "也一市有資大道",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_000349.wav",
+      "reference": "育賢段社會住宅",
+      "output": "一且的是的中片",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_005346.wav",
+      "reference": "五十句學術英文寫作句型",
+      "output": "民且經主的與是的體事",
+      "seconds": 4.32
+    },
+    {
+      "audio": "clips/cv_002306.wav",
+      "reference": "完全拋棄著作權",
+      "output": "有被有體地",
+      "seconds": 3.216
+    },
+    {
+      "audio": "clips/cv_001474.wav",
+      "reference": "只是需要再做改進",
+      "output": "這是這者關心",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_004269.wav",
+      "reference": "全國學人民解放軍",
+      "output": "在以成的與濟關片",
+      "seconds": 3.492
+    },
+    {
+      "audio": "clips/cv_000664.wav",
+      "reference": "感謝回報",
+      "output": "中中！",
+      "seconds": 2.16
+    },
+    {
+      "audio": "clips/cv_002831.wav",
+      "reference": "教了，不等於鼓勵",
+      "output": "中要意立",
+      "seconds": 3.384
+    },
+    {
+      "audio": "clips/cv_002917.wav",
+      "reference": "文山路",
+      "output": "我雄路",
+      "seconds": 2.304
+    },
+    {
+      "audio": "clips/cv_003713.wav",
+      "reference": "即可決定是否核准",
+      "output": "一天經地是的改分",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_002379.wav",
+      "reference": "關貿完全不改程式",
+      "output": "我們有區的的設息",
+      "seconds": 5.232
+    },
+    {
+      "audio": "clips/cv_002882.wav",
+      "reference": "用堅強的目光望向他",
+      "output": "一且成的童有下爭",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_003988.wav",
+      "reference": "小街道的部分",
+      "output": "在是道的不分",
+      "seconds": 3.204
+    },
+    {
+      "audio": "clips/cv_006025.wav",
+      "reference": "國道三甲",
+      "output": "我們橋",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_006434.wav",
+      "reference": "都得向洋人低頭",
+      "output": "我不上的有一的",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_005795.wav",
+      "reference": "北宜直鐵",
+      "output": "也有之間",
+      "seconds": 1.8
+    },
+    {
+      "audio": "clips/cv_005746.wav",
+      "reference": "我能反殺",
+      "output": "我們大橋",
+      "seconds": 2.04
+    },
+    {
+      "audio": "clips/cv_000790.wav",
+      "reference": "出國旅遊蔚成風氣",
+      "output": "捷要有路的關區",
+      "seconds": 5.868
+    },
+    {
+      "audio": "clips/cv_007219.wav",
+      "reference": "彩虹龍門關渡大橋",
+      "output": "在列公有公的南側",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_005790.wav",
+      "reference": "隸屬於新竹縣",
+      "output": "連是的新之線",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_000025.wav",
+      "reference": "淡金公路",
+      "output": "高雄公路",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_000624.wav",
+      "reference": "努力尋找正職機會",
+      "output": "我一是在政行機後",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_001613.wav",
+      "reference": "改善網路報稅軟體",
+      "output": "在是有到問題",
+      "seconds": 3.312
+    },
+    {
+      "audio": "clips/cv_004283.wav",
+      "reference": "反映的氣候環境",
+      "output": "在北的市的關心",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_002956.wav",
+      "reference": "台北市中正區的道路",
+      "output": "中北市中中市的道路",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_003213.wav",
+      "reference": "苗港公路",
+      "output": "南北公路",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_004371.wav",
+      "reference": "鹿港三線",
+      "output": "我有政線",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_005195.wav",
+      "reference": "中共占領中國大陸",
+      "output": "中北三民中道路",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_006504.wav",
+      "reference": "鹽水的折射率",
+      "output": "一且的正制度",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_002722.wav",
+      "reference": "藉著這些產業",
+      "output": "新是學是之面",
+      "seconds": 3.504
+    },
+    {
+      "audio": "clips/cv_003776.wav",
+      "reference": "頭份交流道聯絡道",
+      "output": "台中交公道聯流道",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_006122.wav",
+      "reference": "平鎮三交流道",
+      "output": "一天交流道",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_006783.wav",
+      "reference": "難怪會得到大眾親睞",
+      "output": "臺有被大的去的",
+      "seconds": 3.276
+    },
+    {
+      "audio": "clips/cv_003106.wav",
+      "reference": "原料豐富",
+      "output": "我來發線",
+      "seconds": 2.196
+    },
+    {
+      "audio": "clips/cv_003292.wav",
+      "reference": "三民主義",
+      "output": "嘉義之區",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_003870.wav",
+      "reference": "山線",
+      "output": "三興",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_001863.wav",
+      "reference": "各位國人同胞",
+      "output": "也該端",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_005138.wav",
+      "reference": "歌謠祭要開始了嗎",
+      "output": "臺有是有這嗎了",
+      "seconds": 3.204
+    },
+    {
+      "audio": "clips/cv_000334.wav",
+      "reference": "基隆海洋廣場",
+      "output": "新天到的國站",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_006018.wav",
+      "reference": "又讓人的價值找到新的定位",
+      "output": "我們有上是的是的一路",
+      "seconds": 3.912
+    },
+    {
+      "audio": "clips/cv_005527.wav",
+      "reference": "通常是一些趣味新聞的片段",
+      "output": "在是市一學是的是有的機後",
+      "seconds": 5.4
+    },
+    {
+      "audio": "clips/cv_001175.wav",
+      "reference": "其實我們都有做了",
+      "output": "其是有的有了",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_004696.wav",
+      "reference": "我曾與前政委會面",
+      "output": "我且一是的的之言",
+      "seconds": 4.608
+    },
+    {
+      "audio": "clips/cv_002412.wav",
+      "reference": "網路上都是假的，你們都被騙了",
+      "output": "我不上的是上的的的的嗎了",
+      "seconds": 3.864
+    },
+    {
+      "audio": "clips/cv_005686.wav",
+      "reference": "基本介紹範本",
+      "output": "新北市中三度",
+      "seconds": 3.312
+    },
+    {
+      "audio": "clips/cv_005086.wav",
+      "reference": "科學發展觀",
+      "output": "但是到三了",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_002380.wav",
+      "reference": "邀集使用者代表",
+      "output": "不且市有是不的",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_007282.wav",
+      "reference": "新中橫景觀公路",
+      "output": "中北",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_002490.wav",
+      "reference": "性別觀察家",
+      "output": "是人的發法",
+      "seconds": 1.848
+    },
+    {
+      "audio": "clips/cv_005569.wav",
+      "reference": "喔喔原來是政府的新聞稿才行",
+      "output": "還有有有的是上學的時的大山息",
+      "seconds": 4.728
+    },
+    {
+      "audio": "clips/cv_004145.wav",
+      "reference": "興達港立體停車場",
+      "output": "新要和與自停麼場",
+      "seconds": 4.32
+    },
+    {
+      "audio": "clips/cv_002154.wav",
+      "reference": "你自己作決定",
+      "output": "連且在分天",
+      "seconds": 1.512
+    },
+    {
+      "audio": "clips/cv_000186.wav",
+      "reference": "她還是拒絕了",
+      "output": "臺中之間",
+      "seconds": 2.304
+    },
+    {
+      "audio": "clips/cv_002970.wav",
+      "reference": "江子翠交流道",
+      "output": "這是交流道",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_005221.wav",
+      "reference": "突然下起大雨",
+      "output": "這要上發會",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_000321.wav",
+      "reference": "我一直在猜測自己是個什麼東西",
+      "output": "我且在學在經經是的這的問事",
+      "seconds": 3.672
+    },
+    {
+      "audio": "clips/cv_005612.wav",
+      "reference": "肉質更鮮美",
+      "output": "民且之區",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_005206.wav",
+      "reference": "暈針體質的台灣人",
+      "output": "也天體的的公園",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_000832.wav",
+      "reference": "隊伍能否通過",
+      "output": "有林路交公路",
+      "seconds": 3.06
+    },
+    {
+      "audio": "clips/cv_006971.wav",
+      "reference": "政府可自行授權發布命令",
+      "output": "不家的是是上是道的公路",
+      "seconds": 4.5
+    },
+    {
+      "audio": "clips/cv_005518.wav",
+      "reference": "也就是以此類推",
+      "output": "一且市年經一度",
+      "seconds": 3.792
+    },
+    {
+      "audio": "clips/cv_000716.wav",
+      "reference": "拉阿魯哇語",
+      "output": "要們而園",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_004730.wav",
+      "reference": "意境比實境重要",
+      "output": "一且市是嗎了",
+      "seconds": 4.392
+    },
+    {
+      "audio": "clips/cv_000647.wav",
+      "reference": "半夜中被移平",
+      "output": "臺北的地義",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_002799.wav",
+      "reference": "如果你也有看過這則謠言，現在已經知道是錯誤的了",
+      "output": "我們有的的的就在人與是就地長中分了",
+      "seconds": 5.064
+    },
+    {
+      "audio": "clips/cv_006820.wav",
+      "reference": "聯絡羅東林場與太平山林場",
+      "output": "也有有人可以的的上一側",
+      "seconds": 3.78
+    },
+    {
+      "audio": "clips/cv_000696.wav",
+      "reference": "優良的環境品質",
+      "output": "也有有的義之義",
+      "seconds": 2.904
+    },
+    {
+      "audio": "clips/cv_003045.wav",
+      "reference": "專業人員之比率",
+      "output": "在有有這言",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_007093.wav",
+      "reference": "白水湖交流道",
+      "output": "高雄路交流道",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_000481.wav",
+      "reference": "去花蓮騎腳踏車",
+      "output": "新要的市的發線",
+      "seconds": 4.296
+    },
+    {
+      "audio": "clips/cv_000514.wav",
+      "reference": "日月潭環湖公路的東段",
+      "output": "也為大公的公路的分會",
+      "seconds": 4.572
+    },
+    {
+      "audio": "clips/cv_002891.wav",
+      "reference": "工學北路",
+      "output": "台中北路",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_005425.wav",
+      "reference": "輕易拆散我們的家庭",
+      "output": "新問上上有有的發法",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_006209.wav",
+      "reference": "台南市的交流道",
+      "output": "臺有市的大道",
+      "seconds": 2.268
+    },
+    {
+      "audio": "clips/cv_001726.wav",
+      "reference": "想要開發一個",
+      "output": "下列道流道",
+      "seconds": 3.168
+    },
+    {
+      "audio": "clips/cv_001864.wav",
+      "reference": "這一點我不會忘記",
+      "output": "一為問區",
+      "seconds": 1.836
+    },
+    {
+      "audio": "clips/cv_005872.wav",
+      "reference": "我悲傷嗎？",
+      "output": "我個三了",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_003789.wav",
+      "reference": "國道三號甲線",
+      "output": "我大向罵山線",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_001013.wav",
+      "reference": "國立臺北教育大學",
+      "output": "我們法的同有成了",
+      "seconds": 3.492
+    },
+    {
+      "audio": "clips/cv_001176.wav",
+      "reference": "社遊是喬最多人的時間",
+      "output": "所列這在的有的之間",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_001984.wav",
+      "reference": "倘若我國文好",
+      "output": "臺灣有來",
+      "seconds": 3.888
+    },
+    {
+      "audio": "clips/cv_006456.wav",
+      "reference": "就事論事",
+      "output": "這是綠線",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_000343.wav",
+      "reference": "臺灣的省道",
+      "output": "臺有的車票",
+      "seconds": 2.376
+    },
+    {
+      "audio": "clips/cv_002398.wav",
+      "reference": "類似這樣的語言",
+      "output": "民興民路",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_002458.wav",
+      "reference": "這套運用開放源碼寫成的系統",
+      "output": "這在委有的到與的是的子的",
+      "seconds": 4.536
+    },
+    {
+      "audio": "clips/cv_000957.wav",
+      "reference": "同盟三路",
+      "output": "台北三路",
+      "seconds": 2.088
+    },
+    {
+      "audio": "clips/cv_005646.wav",
+      "reference": "只有天上掉下來的承諾",
+      "output": "新天上的之度",
+      "seconds": 4.464
+    },
+    {
+      "audio": "clips/cv_003442.wav",
+      "reference": "惡的循環就此展開",
+      "output": "我且要就是車票",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_001760.wav",
+      "reference": "臺中市的環狀快速公路",
+      "output": "臺北市中中中快速公路",
+      "seconds": 5.004
+    },
+    {
+      "audio": "clips/cv_000156.wav",
+      "reference": "或相關的圖片",
+      "output": "不且公的之題",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_000710.wav",
+      "reference": "間接地也用到他們的記憶體和螢幕",
+      "output": "這天以沒有的上的的是立是的一路",
+      "seconds": 4.704
+    },
+    {
+      "audio": "clips/cv_005268.wav",
+      "reference": "帶烤雞進醫院",
+      "output": "要大之度",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_002075.wav",
+      "reference": "車程比平常更漫長",
+      "output": "在是有天在的的作",
+      "seconds": 2.856
+    },
+    {
+      "audio": "clips/cv_004375.wav",
+      "reference": "高雄市公車燕巢學園快線",
+      "output": "高雄市的參與三生與公區",
+      "seconds": 3.672
+    },
+    {
+      "audio": "clips/cv_007277.wav",
+      "reference": "就不會有一直要記帳的問題",
+      "output": "北林路",
+      "seconds": 3.96
+    },
+    {
+      "audio": "clips/cv_002296.wav",
+      "reference": "但是現在的新聞",
+      "output": "民興西路",
+      "seconds": 2.976
+    },
+    {
+      "audio": "clips/cv_000902.wav",
+      "reference": "公車路線",
+      "output": "淡性來線",
+      "seconds": 3.852
+    },
+    {
+      "audio": "clips/cv_002519.wav",
+      "reference": "文言、白話不拘",
+      "output": "我們大的事",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_001092.wav",
+      "reference": "謝謝家豪媽媽",
+      "output": "其在了",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_001919.wav",
+      "reference": "順便告訴你",
+      "output": "中北大之立",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_000294.wav",
+      "reference": "推倒這堵牆！",
+      "output": "這個這不橋",
+      "seconds": 2.412
+    },
+    {
+      "audio": "clips/cv_005422.wav",
+      "reference": "亂世三國篇",
+      "output": "高雄公路",
+      "seconds": 2.34
+    },
+    {
+      "audio": "clips/cv_006852.wav",
+      "reference": "想請問你應該不是壞人吧",
+      "output": "像是與一的的速的的話",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_003835.wav",
+      "reference": "壞人的也不會告訴你",
+      "output": "臺灣的的的大權理",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_002187.wav",
+      "reference": "讓女人的家人滿意",
+      "output": "有有有的上而理",
+      "seconds": 4.896
+    },
+    {
+      "audio": "clips/cv_006094.wav",
+      "reference": "反貪腐民主大道",
+      "output": "中義捷路比大道",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_005013.wav",
+      "reference": "和尚端湯上塔",
+      "output": "中有",
+      "seconds": 2.592
+    },
+    {
+      "audio": "clips/cv_000887.wav",
+      "reference": "溫州大混飩這家連鎖店",
+      "output": "有個大有有的公理分言",
+      "seconds": 3.384
+    },
+    {
+      "audio": "clips/cv_000901.wav",
+      "reference": "到時候可以直接來這邊爬",
+      "output": "但是要到是是的出方法",
+      "seconds": 3.576
+    },
+    {
+      "audio": "clips/cv_003812.wav",
+      "reference": "玉里玉山段",
+      "output": "也有比承案",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_000604.wav",
+      "reference": "是希望多一個名額",
+      "output": "這興公公路",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_001231.wav",
+      "reference": "我都腿軟了",
+      "output": "我們聯嗎了",
+      "seconds": 2.544
+    },
+    {
+      "audio": "clips/cv_002493.wav",
+      "reference": "再將新的章程報請內政部核備",
+      "output": "在北是的在出的是的這的公度",
+      "seconds": 3.36
+    },
+    {
+      "audio": "clips/cv_004935.wav",
+      "reference": "四月是你的謊言，武漢是你的肺炎",
+      "output": "只為的的的是的人",
+      "seconds": 5.112
+    },
+    {
+      "audio": "clips/cv_004694.wav",
+      "reference": "想更多認識對方的感受",
+      "output": "下列有的成的發的大小",
+      "seconds": 5.712
+    },
+    {
+      "audio": "clips/cv_006394.wav",
+      "reference": "但已經變成是咖啡的名字",
+      "output": "臺灣這的中出大的的的民度",
+      "seconds": 4.224
+    },
+    {
+      "audio": "clips/cv_005820.wav",
+      "reference": "無論是奉子成婚",
+      "output": "我們市的是在而度",
+      "seconds": 3.864
+    },
+    {
+      "audio": "clips/cv_006226.wav",
+      "reference": "埔霧公路",
+      "output": "我們公路",
+      "seconds": 1.98
+    },
+    {
+      "audio": "clips/cv_001336.wav",
+      "reference": "收視率是顯著提升的",
+      "output": "上是的是是的是下的",
+      "seconds": 3.144
+    },
+    {
+      "audio": "clips/cv_003195.wav",
+      "reference": "蒐集各式各樣的預測",
+      "output": "在以的的的的一動",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_000597.wav",
+      "reference": "一旦法院判決",
+      "output": "我們道有而面",
+      "seconds": 2.184
+    },
+    {
+      "audio": "clips/cv_001041.wav",
+      "reference": "新編大藏全咒",
+      "output": "新問大中之中",
+      "seconds": 4.032
+    },
+    {
+      "audio": "clips/cv_004873.wav",
+      "reference": "台灣企業",
+      "output": "臺灣了",
+      "seconds": 3.636
+    },
+    {
+      "audio": "clips/cv_005365.wav",
+      "reference": "別再叫我加油好嗎？",
+      "output": "也為上有交有嗎了",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_002179.wav",
+      "reference": "五十九點一百二十",
+      "output": "我且語一導問區",
+      "seconds": 6.144
+    },
+    {
+      "audio": "clips/cv_002513.wav",
+      "reference": "調閱內容符合政府資訊公開法",
+      "output": "這義不就的的",
+      "seconds": 5.184
+    },
+    {
+      "audio": "clips/cv_004863.wav",
+      "reference": "升職創業的要領",
+      "output": "下以中有公園",
+      "seconds": 5.868
+    },
+    {
+      "audio": "clips/cv_003832.wav",
+      "reference": "臺灣北部的橫貫公路",
+      "output": "臺灣道的橫公路",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_003475.wav",
+      "reference": "請各位給予建議指導",
+      "output": "只要會意理計道",
+      "seconds": 3.276
+    },
+    {
+      "audio": "clips/cv_002112.wav",
+      "reference": "限制人民的自由",
+      "output": "其是的立的教度",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_002416.wav",
+      "reference": "最惋惜的是",
+      "output": "捷要市的事",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_003737.wav",
+      "reference": "於一百零六年七月起",
+      "output": "也為有有是問事",
+      "seconds": 3.336
+    },
+    {
+      "audio": "clips/cv_007019.wav",
+      "reference": "紅血球浸泡半小時之後的結果",
+      "output": "在是上是發的學經時的之的",
+      "seconds": 4.788
+    },
+    {
+      "audio": "clips/cv_002083.wav",
+      "reference": "讓我看見另一種可能",
+      "output": "我有的立一方人",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_006006.wav",
+      "reference": "似乎沒有特別強調使用鮮奶",
+      "output": "是人百有這要上資了",
+      "seconds": 3.528
+    },
+    {
+      "audio": "clips/cv_004306.wav",
+      "reference": "思想家與科學家",
+      "output": "新場一的支線",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_000465.wav",
+      "reference": "再請各位表達意見",
+      "output": "臺中道罵來法",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_006861.wav",
+      "reference": "臺東縣海端鄉境內",
+      "output": "臺北成在的上出一會",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_005179.wav",
+      "reference": "因為河水的密度愈來愈大",
+      "output": "也為就成的以的的一的一標",
+      "seconds": 4.392
+    },
+    {
+      "audio": "clips/cv_003111.wav",
+      "reference": "設為主軸目標",
+      "output": "所列有的還的話",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_005713.wav",
+      "reference": "會隨著波傳播出去",
+      "output": "不這中有中有地義",
+      "seconds": 3.888
+    },
+    {
+      "audio": "clips/cv_006793.wav",
+      "reference": "有一群年輕朋友說",
+      "output": "也為是地是的一家",
+      "seconds": 2.784
+    },
+    {
+      "audio": "clips/cv_004945.wav",
+      "reference": "鄧不利多，多不利鄧，鄧即是多，多即是鄧",
+      "output": "北",
+      "seconds": 5.568
+    },
+    {
+      "audio": "clips/cv_004101.wav",
+      "reference": "透過協商來團結所有人",
+      "output": "高雄了",
+      "seconds": 4.152
+    },
+    {
+      "audio": "clips/cv_007388.wav",
+      "reference": "嘉義市博愛游泳池",
+      "output": "下是有之題",
+      "seconds": 3.6
+    },
+    {
+      "audio": "clips/cv_003107.wav",
+      "reference": "睡覺的時候也吃一顆",
+      "output": "是不快書高體一台",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_006286.wav",
+      "reference": "臨海路",
+      "output": "林該路",
+      "seconds": 1.728
+    },
+    {
+      "audio": "clips/cv_000461.wav",
+      "reference": "若能參加相對論之旅",
+      "output": "我們在到大的分人",
+      "seconds": 3.384
+    },
+    {
+      "audio": "clips/cv_006882.wav",
+      "reference": "捷運新蘆線",
+      "output": "捷運園線",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_004321.wav",
+      "reference": "那些方程式的圖形",
+      "output": "而是在學時的技制",
+      "seconds": 3.024
+    },
+    {
+      "audio": "clips/cv_004725.wav",
+      "reference": "應該是說",
+      "output": "一該橋",
+      "seconds": 3.696
+    },
+    {
+      "audio": "clips/cv_004271.wav",
+      "reference": "能量愈用愈少",
+      "output": "我們運的影事",
+      "seconds": 2.844
+    },
+    {
+      "audio": "clips/cv_004820.wav",
+      "reference": "高雄科技大學旗津校區",
+      "output": "高是的是的經濟是中心",
+      "seconds": 5.868
+    },
+    {
+      "audio": "clips/cv_003074.wav",
+      "reference": "沒想到這藥局",
+      "output": "有這大向問心",
+      "seconds": 3.096
+    },
+    {
+      "audio": "clips/cv_002971.wav",
+      "reference": "新市交流道",
+      "output": "新實交流道",
+      "seconds": 2.556
+    },
+    {
+      "audio": "clips/cv_004046.wav",
+      "reference": "這個國家的擔子",
+      "output": "只要的上這中線",
+      "seconds": 2.976
+    },
+    {
+      "audio": "clips/cv_000247.wav",
+      "reference": "復興二路",
+      "output": "中中公路",
+      "seconds": 2.628
+    },
+    {
+      "audio": "clips/cv_004877.wav",
+      "reference": "是希望業者開發票",
+      "output": "其天有提台來方話",
+      "seconds": 6.12
+    },
+    {
+      "audio": "clips/cv_004556.wav",
+      "reference": "依照衛星廣播電視法",
+      "output": "有中的成有的有是的的了",
+      "seconds": 3.576
+    },
+    {
+      "audio": "clips/cv_000452.wav",
+      "reference": "竭力服務民眾而不擾民",
+      "output": "新北民道的公路",
+      "seconds": 4.356
+    },
+    {
+      "audio": "clips/cv_006028.wav",
+      "reference": "想知道是否有關連",
+      "output": "是是要是這的了",
+      "seconds": 2.808
+    },
+    {
+      "audio": "clips/cv_006043.wav",
+      "reference": "而且長年住在大陸工作",
+      "output": "而是上有這道的工中",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_003003.wav",
+      "reference": "上班好同事，下班不認識",
+      "output": "但這在要要道就大的了",
+      "seconds": 3.792
+    },
+    {
+      "audio": "clips/cv_003764.wav",
+      "reference": "進行全面整體規劃設計",
+      "output": "是是成有這這的的事間",
+      "seconds": 2.88
+    },
+    {
+      "audio": "clips/cv_004190.wav",
+      "reference": "永昌里兒一公園",
+      "output": "民且民公的公園",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_002345.wav",
+      "reference": "那家的女主人好有氣質",
+      "output": "不家會民捷有童的事時",
+      "seconds": 3.864
+    },
+    {
+      "audio": "clips/cv_002528.wav",
+      "reference": "變成語料",
+      "output": "比且一樣",
+      "seconds": 2.7
+    },
+    {
+      "audio": "clips/cv_002615.wav",
+      "reference": "給了自己好理由",
+      "output": "有為中",
+      "seconds": 1.548
+    },
+    {
+      "audio": "clips/cv_002421.wav",
+      "reference": "所以直升機拍攝",
+      "output": "新是機南線",
+      "seconds": 3.072
+    },
+    {
+      "audio": "clips/cv_005809.wav",
+      "reference": "香港警察",
+      "output": "中台廚場",
+      "seconds": 2.988
+    },
+    {
+      "audio": "clips/cv_003387.wav",
+      "reference": "桃園國際機場捷運",
+      "output": "臺灣有的市上興路",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_004588.wav",
+      "reference": "這個機器學徒",
+      "output": "人是話",
+      "seconds": 3.72
+    },
+    {
+      "audio": "clips/cv_004713.wav",
+      "reference": "警政署反詐騙諮詢專線",
+      "output": "只是是在上的學停中線",
+      "seconds": 5.76
+    },
+    {
+      "audio": "clips/cv_006853.wav",
+      "reference": "臺東海岸線",
+      "output": "臺北綠線",
+      "seconds": 2.736
+    },
+    {
+      "audio": "clips/cv_006157.wav",
+      "reference": "中華民國憲法規定",
+      "output": "因有有速的公路",
+      "seconds": 2.916
+    },
+    {
+      "audio": "clips/cv_000415.wav",
+      "reference": "消長已停止",
+      "output": "三台之計",
+      "seconds": 3.708
+    },
+    {
+      "audio": "clips/cv_001718.wav",
+      "reference": "就會哭著被徵收了",
+      "output": "在有有公有的嗎了",
+      "seconds": 3.348
+    },
+    {
+      "audio": "clips/cv_003452.wav",
+      "reference": "一定有什麼過人的地方",
+      "output": "一天有上的有有的一館",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_003096.wav",
+      "reference": "越貧越光榮！",
+      "output": "北北的公路",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_004662.wav",
+      "reference": "香港民眾",
+      "output": "下列來橋",
+      "seconds": 2.664
+    },
+    {
+      "audio": "clips/cv_005764.wav",
+      "reference": "謠言存活時間",
+      "output": "臺北中有之間",
+      "seconds": 2.448
+    },
+    {
+      "audio": "clips/cv_006775.wav",
+      "reference": "沒有春天",
+      "output": "中北",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_007273.wav",
+      "reference": "臺南都會區北外環道路",
+      "output": "北北",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_000425.wav",
+      "reference": "不過一個政府不能永遠在震驚",
+      "output": "我們的車的的的路的之間",
+      "seconds": 4.788
+    },
+    {
+      "audio": "clips/cv_006074.wav",
+      "reference": "永春南路",
+      "output": "南雄公路",
+      "seconds": 1.908
+    },
+    {
+      "audio": "clips/cv_000207.wav",
+      "reference": "東關路",
+      "output": "南南",
+      "seconds": 2.484
+    },
+    {
+      "audio": "clips/cv_004018.wav",
+      "reference": "我期許自己",
+      "output": "我且市時場",
+      "seconds": 2.856
+    },
+    {
+      "audio": "clips/cv_006346.wav",
+      "reference": "要求中天電視台在二十天內更正錯誤報導內容",
+      "output": "但是在的的是就是的的的的",
+      "seconds": 5.016
+    },
+    {
+      "audio": "clips/cv_003165.wav",
+      "reference": "三鶯線捷運系統",
+      "output": "社義捷的支線",
+      "seconds": 3.456
+    },
+    {
+      "audio": "clips/cv_005826.wav",
+      "reference": "系統已停止回應",
+      "output": "新望也一際問題",
+      "seconds": 2.904
+    },
+    {
+      "audio": "clips/cv_005321.wav",
+      "reference": "個人覺得",
+      "output": "北北街",
+      "seconds": 2.16
+    },
+    {
+      "audio": "clips/cv_005965.wav",
+      "reference": "吃喝玩樂交友",
+      "output": "希人有的嗎了",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_000336.wav",
+      "reference": "當時一張文宣海報",
+      "output": "但是以上的是方話",
+      "seconds": 3.276
+    },
+    {
+      "audio": "clips/cv_000293.wav",
+      "reference": "三稜鏡對各色光的折射率不同",
+      "output": "所以是的的是的的就成的活動",
+      "seconds": 3.816
+    },
+    {
+      "audio": "clips/cv_006255.wav",
+      "reference": "台北捷運中和線",
+      "output": "臺北捷運的車場",
+      "seconds": 3.24
+    },
+    {
+      "audio": "clips/cv_000534.wav",
+      "reference": "光合作用速率愈快",
+      "output": "臺灣這有處的一話",
+      "seconds": 3.42
+    },
+    {
+      "audio": "clips/cv_004374.wav",
+      "reference": "只是想預約個口罩",
+      "output": "其是可路路國家",
+      "seconds": 2.232
+    },
+    {
+      "audio": "clips/cv_001401.wav",
+      "reference": "她們可能忘了",
+      "output": "臺灣有的了",
+      "seconds": 2.544
+    },
+    {
+      "audio": "clips/cv_006993.wav",
+      "reference": "這麼大只能寄貨運",
+      "output": "台北",
+      "seconds": 2.52
+    },
+    {
+      "audio": "clips/cv_001595.wav",
+      "reference": "去年已經收到天災補助款",
+      "output": "新問以是上到就上的分的",
+      "seconds": 5.28
+    }
+  ],
+  "note": "held-out clips; no speaker_id grouping available"
+}

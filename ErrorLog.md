@@ -1,5 +1,11 @@
 # Error Log
 
+## 2026-12-03：QLoRA 環境使用 CPU 版 PyTorch
+
+使用者在 `yolo_track` 安裝 `bitsandbytes 0.50.2` 成功後啟動 QLoRA，程式因 `torch.cuda.is_available()` 為 False 停止。使用者環境回報 `torch 2.14.0+cpu`、`torch.version.cuda is None`、CUDA 裝置數 0；同一台主機的 `nvidia-smi` 可見 RTX 4060。原因是該 conda 環境安裝 CPU-only PyTorch，不是 GPU 缺席或 bitsandbytes 安裝失敗。
+
+`tranning/qlora.py` 已加上 CPU-only PyTorch 的明確錯誤提示；`tranning/QLORA.md` 補上 PyTorch 2.14.0 CUDA 13.2 wheel 安裝命令。2026-12-04 使用者回報已更新為 `torch 2.14.0+cu132`、CUDA 13.2、`torch.cuda.is_available() == True`，裝置為 NVIDIA GeForce RTX 4060，因此原本的 CPU-only 環境問題已排除。QLoRA 訓練尚未重跑，bitsandbytes 4-bit 載入及訓練流程仍待驗證。
+
 ## 2026-10-28：卷積／直方圖練習的公式與顯示紀錄
 
 使用者要求for迴圈影像卷積、禁用NumPy，並確認均衡化採獨立Lenna練習。初次只擷取Word一般文字時Filter2空白，核對OMML後確認為1/25乘5×5全1，沒有猜核。來源512×512、灰階參考850×846，保留來源尺寸，不將灰階轉換或尺寸差異當卷積結果。Filter1保留原係數，Sobel保留負值；原始JSON與clipped/minmax顯示分離，避免8位元圖片掩蓋運算值。
@@ -526,3 +532,11 @@ lib/img_nmist.py 的 test_img_dir 原為 Path(__file__)，指向程式本身，�
 ## 2026-12-01：人物熱力圖無法讀取含中文路徑的圖片
 
 使用者以 `people_heatmap.py` 載入含繁體中文檔名的 PNG 時，OpenCV `cv2.imread()` 將路徑字元轉碼錯誤，回報無法讀取圖片。改用 `Path.read_bytes()` 搭配 `np.frombuffer()`／`cv2.imdecode()` 載入；輸出改由Matplotlib儲存，避免中文路徑經OpenCV檔案API。另依既有型別修正慣例，為 `cv2.normalize()` 預先建立輸出矩陣。尚未執行程式或影像推論，需由使用者重跑確認。
+
+## 2026-12-05：繁中語音辨識 pilot 評估
+
+使用者授權以專案 Common Voice 繁中資料做一輪隔離式本機訓練。資料盤點為 train 6,654 筆、val 740 筆，音檔全數存在。沿用 `speech_ctc_pilot.py` 修正 CTC 長度／補零對齊的獨立訓練入口，抽取 2,048 筆訓練、完整 740 筆驗證，限制 1,500 updates／600 秒，GPU CUDA 執行；實際 1,500 updates、約 195 秒、峰值顯存 679 MB。新權重只寫到 `tranning/speech_pilot_runs/cv_2048_v2/`，正式 `speech_runs/` 三個基底檔 SHA256 前後相同。
+
+以完整 740 筆驗證集重算原始 greedy CER：基底 checkpoint 0.9599，pilot 0.9374；CTC val loss 6.8261 降至 6.0719，但仍有 64 種驗證字不在字表，不能視為可用語音輸入或接入 GUI。此 val 集每輪都用來觀察訓練，且資料沒有 speaker_id／未見說話者切分，所以不是獨立 test；沒有宣稱泛化能力通過。訓練指令的程序回報 exit code 1，但同時輸出 `ok:true`、status=`completed`，紀錄檔無 traceback，基底權重雜湊也一致；原因尚未釐清，需視為程序退出碼異常，不影響已保存 pilot 的狀態與評估結果。
+
+資料檢查時另有一次 PowerShell CP950 輸出編碼錯誤（`UnicodeEncodeError`，嘗試列印完整 Unicode 字元表）；只讀命令在輸出階段停止，沒有改動資料或權重，後續評估改只輸出數字與 ASCII JSON。
