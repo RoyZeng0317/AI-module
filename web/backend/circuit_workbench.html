@@ -1,0 +1,81 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI-module｜電路工作台</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0a1420;color:#e5f1f8}
+body{max-width:1120px;margin:0 auto;padding:32px 20px 50px}
+h1{font-size:clamp(1.9rem,4vw,2.8rem);margin:0 0 .3em}
+p{line-height:1.65;margin:.55rem 0 1.2rem;color:#b4c9da}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px}
+section{background:#122333;border:1px solid #2c485b;border-radius:16px;padding:18px}
+button,textarea,select{font:inherit;border:1px solid #456479;border-radius:8px;background:#0b1926;color:#ebf5fb;padding:.55rem .7rem}
+button{cursor:pointer} button:hover{background:#25495b} button:disabled{opacity:.5}
+button.primary{background:#8df4dc;color:#07221b;font-weight:700}
+textarea{display:block;width:100%;box-sizing:border-box;min-height:9rem;margin:12px 0;resize:vertical}
+img{width:100%;border-radius:10px}
+a{color:#a8e9fc} pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:.4rem 0}
+#message{min-height:1.6em;color:#ffd69b}
+#output[hidden],#promptOutput[hidden]{display:none}
+@media(max-width:750px){main{grid-template-columns:1fr}}
+</style>
+<body><header><h1>電路工作台</h1><p>AI-module 本機工具 · 先核對規格，再畫圖。</p></header><main>
+<section aria-labelledby="inputTitle"><h2 id="inputTitle">輸入電路需求</h2>
+<label for="example">試用範例</label>
+<select id="example">
+<option>RC 低通 160 Hz</option><option>RC 高通，R 10 kΩ，C 100 nF</option>
+<option>5 V 電阻分壓，上臂 10 kΩ，下臂 10 kΩ</option>
+<option>共集極</option><option>BC547 光感應</option><option>NE555 單穩態</option><option>NE555 無穩態</option>
+<option>JK 正反器</option><option>SR 鎖存器</option><option>Quartz 晶體振盪器</option>
+<option>7447</option><option>7442</option><option>7432</option><option>7404</option>
+</select>
+<label for="source">輸入方式</label>
+<select id="source"><option value="text">文字需求</option><option value="json">模型的 JSON 規格</option></select>
+<textarea id="content" aria-label="電路需求">RC 低通 160 Hz</textarea>
+<div class="toolbar"><button type="button" id="run" class="primary">檢查並繪製</button><button type="button" id="prompt">產生給本機模型的提示詞</button></div>
+<p id="message" role="status"></p><div id="promptOutput" hidden><h3>複製到本機模型，將得到的 JSON 貼回</h3><textarea id="promptText" aria-label="模型提示詞" readonly></textarea></div>
+</section>
+<section aria-labelledby="resultTitle"><h2 id="resultTitle">電路圖與核對結果</h2>
+<p id="empty">先選擇或輸入一個電路。圖不會取代實作驗證。</p>
+<div id="output" hidden><h3 id="name"></h3><div id="preview"></div>
+<p id="assumptions"></p><ul id="values"></ul>
+<div class="toolbar"><a id="svg" download="circuit.svg">下載 SVG</a>
+<a id="json" download="circuit.json">下載 JSON 接線資料</a>
+<a id="kicad" download="circuit.kicad_sch">下載 KiCad 原理圖</a><a id="project" download="circuit-kicad.zip">下載 KiCad 完整專案</a></div></div>
+</section></main>
+<script>
+'use strict';
+const get = id => document.getElementById(id), urls=[];
+function addText(list, s){const li=document.createElement('li');li.textContent=s;list.append(li)}
+function blob(text,type){const u=URL.createObjectURL(new Blob([text],{type}));urls.push(u);return u}
+function reset(){for(const u of urls)URL.revokeObjectURL(u);urls.length=0;get('output').hidden=true;get('empty').hidden=false;get('promptOutput').hidden=true}
+get('example').addEventListener('change',e=>{reset();get('message').textContent='';get('content').value=e.target.value;get('source').value='text'});
+async function submit(source){
+ reset();
+ get('message').textContent='處理中…';
+ get('run').disabled=get('prompt').disabled=true;
+ try{
+  const resp=await fetch(new URL('api/circuit',location.href),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,content:get('content').value})});
+  const body=await resp.json();
+  if(!resp.ok)throw new Error(typeof body.detail==='string'?body.detail:'輸入格式或長度不符。');
+  if(body.prompt){get('promptText').value=body.prompt;get('promptOutput').hidden=false;get('message').textContent='提示詞已準備好。';return}
+  const {result:r,svg,kicad,project_zip}=body;
+  get('name').textContent=r.title;get('assumptions').textContent=r.assumptions;
+  get('values').replaceChildren();
+  const labels={cutoff_hz:'截止頻率 (Hz)',tau_ms:'時間常數 (ms)',target_hz:'目標頻率 (Hz)',deviation_pct:'實際值偏差 (%)',vin_v:'輸入電壓 (V)',vout_v:'空載輸出 (V)',current_ma:'電流 (mA)',r1_power_w:'R1 功率 (W)',r2_power_w:'R2 功率 (W)',pulse_ms:'單穩態脈衝 (ms)',estimate_vout_v:'射極基極差近似的輸出 (V)',load_pf:'估計負載電容 (pF)'};
+  for(const [k,v] of Object.entries(r.metrics)){
+   if(Array.isArray(v)){for(const line of v)addText(get('values'),line)}
+   else if(typeof v==='number')addText(get('values'),(labels[k]||k)+'：'+Number(v.toPrecision(5)));
+  }
+  const u=blob(svg,'image/svg+xml'), img=new Image();img.alt=r.title;img.src=u;get('preview').replaceChildren(img);
+  get('svg').href=u;get('json').href=blob(JSON.stringify(r,null,2),'application/json');
+  get('kicad').hidden=!kicad;
+  if(kicad){get('kicad').href=blob(kicad,'application/octet-stream');get('kicad').download=r.kind+'.kicad_sch'}
+  const project=get('project');project.hidden=!project_zip;
+  if(project_zip){project.href=blob(Uint8Array.from(atob(project_zip),c=>c.charCodeAt(0)),'application/zip');project.download=r.kind+'-kicad.zip'}
+  get('output').hidden=false;get('empty').hidden=true;get('message').textContent='規格已通過工作台檢查。';
+ }catch(e){get('message').textContent=e.message}
+ finally{get('run').disabled=get('prompt').disabled=false}
+}
+get('run').onclick=()=>submit(get('source').value);get('prompt').onclick=()=>submit('prompt');
+</script></body></html>

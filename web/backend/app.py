@@ -9,6 +9,7 @@ Then open http://localhost:8080/
 
 import json, os, sys, time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -72,6 +73,10 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+sys.path.insert(0, str(PROJECT_ROOT_DIR))
+import gemma_web
 
 import auto_learn
 import conversation_store as convo_store
@@ -236,7 +241,15 @@ def _arg_suggestions(name: str) -> list[str] | None:
     return None
 
 
-app = FastAPI(title="AI-module camera object detection")
+@asynccontextmanager
+async def _lifespan(_app):
+    try:
+        yield
+    finally:
+        await run_in_threadpool(gemma_web.close)
+
+
+app = FastAPI(title="AI-module camera object detection", lifespan=_lifespan)
 app.state.region_assessments = deque(maxlen=200)
 router = APIRouter(prefix=MOUNT_PREFIX)
 
@@ -270,15 +283,19 @@ async def gpu_info_endpoint():
 
 
 @router.get("/api/commands")
-async def commands_endpoint():
+async def commands_endpoint(request: Request):
     """前端斜線指令自動完成的資料來源（打 "/" 跳清單、打「/指令 」後再跳
     引數選項），一次抓齊，不用每敲一個字就打一次 API。"""
     commands = _slash_commands()
     return {
         "commands": commands,
-        "arg_suggestions": {name: _arg_suggestions(name) for name in commands if _arg_suggestions(name)},
-        "model_modes": MODEL_MODES,
-        "model_labels": MODEL_LABELS,
+        "arg_suggestions": {
+            name: [*MODEL_MODES, gemma_web.MODE] if name == "model" and gemma_web.allowed(request)
+            else _arg_suggestions(name)
+            for name in commands if _arg_suggestions(name)
+        },
+        "model_modes": [*MODEL_MODES, gemma_web.MODE] if gemma_web.allowed(request) else MODEL_MODES,
+        "model_labels": {**MODEL_LABELS, gemma_web.MODE: gemma_web.LABEL} if gemma_web.allowed(request) else MODEL_LABELS,
     }
 
 
@@ -553,6 +570,13 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
 
+    use_gemma = payload.force_mode == gemma_web.MODE
+    if use_gemma:
+        if not gemma_web.allowed(request):
+            raise HTTPException(status_code=403, detail="Gemma 只能由本機 Web 啟動器開啟。")
+        if len(payload.message.strip()) > gemma_web.MAX_INPUT or "\x00" in payload.message:
+            raise HTTPException(status_code=400, detail=f"Gemma 每次可輸入 1 到 {gemma_web.MAX_INPUT} 個字，不可含空字元。")
+
     # 不採信body國別/IP或X-Forwarded-For；代理來源由ASGI部署設定決定。
     assessment = region_signals.assess_region(payload.message, payload.client_timezone, client_id)
     request.state.region_assessment = assessment
@@ -573,11 +597,11 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
         if convo_store.get_conversation(conversation_id, client_id) is None:
             raise HTTPException(status_code=404, detail="conversation not found")
 
-    if conversation_id is not None:
+    if conversation_id is not None and not use_gemma:
         convo_store.append_message(conversation_id, "user", payload.message)
 
     persona = payload.persona.strip() or DEFAULT_PERSONA
-    force_mode = payload.force_mode if payload.force_mode in MODEL_MODES else "auto"
+    force_mode = gemma_web.MODE if use_gemma else (payload.force_mode if payload.force_mode in MODEL_MODES else "auto")
     # 目前只有一個共用的 character_chat_runs（見 CLAUDE.md to-do #14），還沒
     # 做到「一個角色各自獨立聊天 checkpoint」——跟 cli.py 的 switch_character()
     # 同一個現況，sinco/預設人格才用 chat_runs，其餘角色一律共用同一個目錄。
@@ -589,9 +613,18 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
         reply = outcome[1]
     else:
         model_message = outcome[1] if outcome is not None else payload.message
-        history = _build_chat_history(conversation_id, client_id) if conversation_id and force_mode in ("auto", "sinco", "nvidia") else None
-        trace, reply = smart_reply_traced(model_message, out_dir=out_dir, force_mode=force_mode, history=history,
-                                      character=None if out_dir == DEFAULT_OUT_DIR else persona)
+        if use_gemma:
+            history = _build_chat_history(conversation_id, client_id)
+            try:
+                result = await run_in_threadpool(gemma_web.reply, model_message, history)
+            except (gemma_web.LocalError, ValueError) as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            reply = result.text
+            trace = gemma_web.usage_trace(result)
+        else:
+            history = _build_chat_history(conversation_id, client_id) if conversation_id and force_mode in ("auto", "sinco", "nvidia") else None
+            trace, reply = smart_reply_traced(model_message, out_dir=out_dir, force_mode=force_mode, history=history,
+                                          character=None if out_dir == DEFAULT_OUT_DIR else persona)
         # /open、app/command/*.md 提示詞指令這兩種才會真的問模型，比照 CLI
         # 的 ask_model()：只有「真的問過模型」的這一輪才落地到 session.json，
         # /memory、/learn、/resume 這種純本機指令不記錄（跟 CLI 行為一致，
@@ -603,6 +636,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     usage_store.add_usage(client_id, len(payload.message) + len(reply))
 
     if conversation_id is not None:
+        if use_gemma:
+            convo_store.append_message(conversation_id, "user", payload.message)
         convo_store.append_message(conversation_id, "assistant", reply)
 
     return {"reply": reply, "conversation_id": conversation_id, "trace": trace}
@@ -630,6 +665,12 @@ _NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
 @router.get("/")
 async def index():
     return FileResponse(FRONTEND_DIR / "index.html", headers=_NO_CACHE_HEADERS)
+
+
+# 電路工作台僅在本機明確開啟；接在通用靜態檔案路由之前。
+if os.environ.get("AI_MODULE_CIRCUIT") == "1":
+    from circuit_workbench import register as register_circuit
+    register_circuit(router)
 
 
 @router.get("/{filename}")

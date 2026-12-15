@@ -540,3 +540,12 @@ lib/img_nmist.py 的 test_img_dir 原為 Path(__file__)，指向程式本身，�
 以完整 740 筆驗證集重算原始 greedy CER：基底 checkpoint 0.9599，pilot 0.9374；CTC val loss 6.8261 降至 6.0719，但仍有 64 種驗證字不在字表，不能視為可用語音輸入或接入 GUI。此 val 集每輪都用來觀察訓練，且資料沒有 speaker_id／未見說話者切分，所以不是獨立 test；沒有宣稱泛化能力通過。訓練指令的程序回報 exit code 1，但同時輸出 `ok:true`、status=`completed`，紀錄檔無 traceback，基底權重雜湊也一致；原因尚未釐清，需視為程序退出碼異常，不影響已保存 pilot 的狀態與評估結果。
 
 資料檢查時另有一次 PowerShell CP950 輸出編碼錯誤（`UnicodeEncodeError`，嘗試列印完整 Unicode 字元表）；只讀命令在輸出階段停止，沒有改動資料或權重，後續評估改只輸出數字與 ASCII JSON。
+
+## 2026-12-09：VS Code 無法解析 `tensorflow.keras.utils`
+
+專案 `.venv`（TensorFlow 2.22.0-rc0）與 Anaconda（2.21.0）皆實測可匯入 `to_categorical` 並得到 `(2, 2)`。`.vscode/settings.json` 指定的 `yolo_track` 預設直譯器路徑已不存在，應在 VS Code 確認目前選用的直譯器。另在 `lib/MNIST/mnist_learning.py` 發現未寫完的 `tf.get_logging().`，會造成語法錯誤。此次只記錄診斷。
+
+同日使用者指定 `lib/MNIST/mnist_learning.py` 後，改從 `keras.utils` 直接匯入，並將已補齊但 API 名稱錯誤的 `tf.get_logging()` 修正為 `tf.get_logger()`。以專案 `.venv` 執行檔案並呼叫 `to_categorical([0, 1])` 成功。VS Code 目前選取的直譯器仍需在編輯器確認。
+
+## 2026-12-13 灰階顯示
+lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 example.png。改用專案企鵝照片或 --input，直接轉灰階。已測試灰階值點選、像素總數及純黑圖無角點情況，未驗證物件分類。

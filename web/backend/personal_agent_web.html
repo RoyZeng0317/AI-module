@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本機私人助理｜AI-module</title>
+<style>
+:root{color-scheme:dark;--ink:#edf7ff;--muted:#acbfd0;--paper:#122232;--stroke:#355066;--accent:#a1f4dc}
+*{box-sizing:border-box} body{margin:0;background:#0a1522;color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:clamp(22px,5vw,54px) 18px}
+header{margin-bottom:24px} h1{margin:.34em 0;font-size:clamp(2rem,5vw,3rem)} h2{font-size:1.2rem;margin:.1em 0 .85em}
+p{color:var(--muted);line-height:1.65;margin:.4em 0 1em}.chip{color:var(--accent);letter-spacing:.1em;font-size:.76rem}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.card{background:var(--paper);border:1px solid var(--stroke);border-radius:18px;padding:20px;min-width:0}
+label{display:block;margin-bottom:7px;font-weight:600} textarea,button{font:inherit}
+textarea{width:100%;padding:11px 13px;min-height:110px;resize:vertical;color:var(--ink);background:#0b1926;border:1px solid var(--stroke);border-radius:10px;line-height:1.5}
+.controls,.decide{display:flex;gap:8px;flex-wrap:wrap;margin:.8em 0} button{cursor:pointer;background:#172e41;color:#edf7ff;border:1px solid #4b6779;border-radius:9px;padding:.5em .75em}
+button:hover{background:#264960}.primary{background:var(--accent);border-color:var(--accent);color:#08241b;font-weight:700}.primary:hover{background:#c3ffe9}
+button:focus-visible,textarea:focus-visible{outline:2px solid #c8ffed;outline-offset:2px}
+.result{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1926;border:1px solid var(--stroke);border-radius:10px;padding:14px;min-height:92px;line-height:1.65}
+.result.empty{color:var(--muted)}.result.proposal{border-color:#e6bb71}.result.error{border-color:#e19691}
+code{color:#bee9f8;overflow-wrap:anywhere}.hint{font-size:.88rem;margin-top:12px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.card{padding:16px}}
+nav{display:flex;gap:14px;flex-wrap:wrap}nav a{color:#a1f4dc;text-underline-offset:.22em}</style></head>
+<body><main><header><span class="chip">AI-MODULE ・ 僅此電腦</span><h1>私人助理</h1><nav aria-label="工作台"><a href="/assistant" aria-current="page">私人助理</a><a href="/circuit">電路設計與 KiCad</a></nav><p>建立待辦、查看準備清單，或讀取你自己匯出的行事曆。資料不送到雲端。</p></header>
+<div class="grid">
+<section class="card"><h2>你想處理什麼？</h2>
+<form method="post"><input type="hidden" name="csrf" value="{{CSRF}}">
+<label for="request">輸入需求</label><textarea id="request" name="request" maxlength="500" placeholder="請理解：幫我記下明天 19:00 複習電路學">{{LAST}}</textarea>
+<div class="controls"><button class="primary" name="action" value="ask">處理需求</button><button name="action" value="today">今天待辦</button><button name="action" value="tasks">全部待辦</button><button name="action" value="prep">準備清單</button><button name="action" value="help">說明</button></div></form>
+<p class="hint">直接用 <code>新增待辦 明天 19:00 複習電路學</code> 不啟動模型。加上 <code>請理解：</code> 才會使用本機 Gemma。</p>
+<p class="hint">已放進 calendar_inbox 的匯出檔可用 <code>讀取行事曆 我的行程.ics</code>。此頁不登入 Google。</p></section>
+<section class="card"><h2>處理結果</h2><div class="result {{STYLE}}" role="status">{{RESULT}}</div>{{APPROVAL}}<p class="hint">新增和完成待辦需要確認；看清楚預覽再寫入。</p></section>
+</div></main></body></html>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI-module | 工程助理試用版</title>
+<link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script>
+</head>
+<body><main>
+<header><p class="eyebrow">AI-MODULE / 工程工作台</p><h1>先算得準，再交給模型解釋。</h1><p>這個試用版以確定性的公式計算，不會呼叫生成式模型。</p></header>
+<section aria-labelledby="calc"><h2 id="calc">電路計算</h2>
+<form id="calc-form"><label>計算項目<select id="tool"><option value="ohm">歐姆定律</option><option value="divider">無負載分壓</option><option value="rc">一階 RC 時間常數</option></select></label>
+<div id="fields" class="fields"></div><button id="solve-btn" type="submit">計算</button></form>
+<pre id="result" aria-live="polite">請選擇項目並輸入數值。</pre></section>
+<section aria-labelledby="notes"><h2 id="notes">專案筆記</h2><p>只儲存在目前瀏覽器與網站，不會上傳或跨裝置同步。不要記錄密鑰或機密資料。</p>
+<label>備忘<textarea id="note" maxlength="2000" rows="4"></textarea></label>
+<div class="buttons"><button id="save" type="button">儲存筆記</button><button id="clear" type="button" class="secondary">清除筆記</button></div><p id="note-status" aria-live="polite"></p></section>
+</main></body></html>

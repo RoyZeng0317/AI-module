@@ -895,8 +895,30 @@ def _append_trace(bubble, trace):
     if not isinstance(trace, (dict, str)) or not trace:
         return
     details = el("details", cls="reply-trace")
-    details.appendChild(el("summary", text="查看回答處理紀錄"))
-    details.appendChild(el("pre", text=trace if isinstance(trace, str) else _json.dumps(trace, ensure_ascii=False, indent=2)))
+    if isinstance(trace, dict) and trace.get("type") == "local_gemma_usage":
+        details.appendChild(el("summary", text="查看本輪 Token 用量"))
+
+        def count(key):
+            value = trace.get(key)
+            return f"{value:,}" if type(value) is int and value >= 0 else "未提供"
+
+        seconds = trace.get("seconds")
+        elapsed = f"{seconds:.2f} 秒" if type(seconds) in (int, float) and seconds >= 0 else "未提供"
+        speed = trace.get("tokens_per_second")
+        rate = f"{speed:.1f} token/s" if type(speed) in (int, float) and speed > 0 else "未提供"
+        lines = [
+            trace.get("model", "Gemma"),
+            f"輸入 Token（含系統提示與保留的前文）：{count('prompt_tokens')}",
+            f"輸出 Token（引擎計數）：{count('completion_tokens')}",
+            f"總 Token：{count('total_tokens')}",
+            f"思考 Token（僅限引擎單獨回報）：{count('reasoning_tokens')}",
+            f"本機請求耗時：{elapsed}",
+            f"生成速度（引擎回報）：{rate}",
+        ]
+        details.appendChild(el("pre", text="\n".join(lines)))
+    else:
+        details.appendChild(el("summary", text="查看回答處理紀錄"))
+        details.appendChild(el("pre", text=trace if isinstance(trace, str) else _json.dumps(trace, ensure_ascii=False, indent=2)))
     bubble.parentNode.appendChild(details)
 
 

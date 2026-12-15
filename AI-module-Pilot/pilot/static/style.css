@@ -1,0 +1,10 @@
+:root{font-family:system-ui,sans-serif;color:#f4f5f0;background:#17201e;color-scheme:dark;line-height:1.55}
+*{box-sizing:border-box}
+main{max-width:52rem;margin:auto;padding:3rem 1.25rem}h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.16;margin:.4rem 0 1rem}
+.eyebrow{color:#a9e9bf;font-size:.8rem;letter-spacing:.15em}
+section{background:#22302d;border:1px solid #526661;border-radius:1rem;padding:1.35rem;margin-top:1.25rem}
+h2{margin-top:0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem}
+label{display:block;margin-bottom:.75rem}input,select,textarea{color:inherit;font:inherit;padding:.55rem;background:#17201e;border:1px solid #788e85;border-radius:.4rem;width:100%;display:block;margin-top:.25rem}
+button{font:inherit;font-weight:700;padding:.55rem 1rem;border:1px solid #a9e9bf;border-radius:.4rem;background:#a9e9bf;color:#17201e;cursor:pointer}
+button.secondary{background:transparent;color:#a9e9bf}button:disabled{opacity:.6}.buttons{display:flex;flex-wrap:wrap;gap:.75rem}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#17201e;border-radius:.4rem;padding:.75rem}
