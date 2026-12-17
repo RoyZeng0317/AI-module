@@ -1,5 +1,11 @@
 # Error Log
 
+## 2026-12-17：VoiceRecorder 錄音接近靜音
+
+使用者回報錄音異常。預設輸入為 Realtek 立體聲混音，原程式沒有指定麥克風。既有 zh/voice_001.wav 長度 5 秒，16-bit 峰值只有 6，通過了原先的全零檢查。已加入輸入裝置選單和低音量檢查。
+
+使用者確認已能正常錄音，中文 100 題錄製完畢。核對中文訓練集 80 筆、驗證集 10 筆、測試集 10 筆，皆為 16 kHz、16-bit、單聲道、5 秒 WAV，通過低音量檢查，無完全重複檔案。
+
 ## 2026-12-03：QLoRA 環境使用 CPU 版 PyTorch
 
 使用者在 `yolo_track` 安裝 `bitsandbytes 0.50.2` 成功後啟動 QLoRA，程式因 `torch.cuda.is_available()` 為 False 停止。使用者環境回報 `torch 2.14.0+cpu`、`torch.version.cuda is None`、CUDA 裝置數 0；同一台主機的 `nvidia-smi` 可見 RTX 4060。原因是該 conda 環境安裝 CPU-only PyTorch，不是 GPU 缺席或 bitsandbytes 安裝失敗。
@@ -549,3 +555,6 @@ lib/img_nmist.py 的 test_img_dir 原為 Path(__file__)，指向程式本身，�
 
 ## 2026-12-13 灰階顯示
 lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 example.png。改用專案企鵝照片或 --input，直接轉灰階。已測試灰階值點選、像素總數及純黑圖無角點情況，未驗證物件分類。
+
+## 2026-12-16 EMNIST ByClass 下載遭拒
+`examples/vision/CNN-MNIST_Classification.py` 在 yolo-env 以 keras.utils.get_file 下載 NIST gzip.zip 時收到 HTTP 403，尚未開始訓練。相同網址加上 User-Agent 後回傳 HTTP 200。oneDNN 訊息與這次下載失敗無關。
