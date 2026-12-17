@@ -8,12 +8,12 @@ sklearn TF-IDF 抽每篇文章的關鍵字，轉成 chats.py 用的 prompt/reply
 {"prompt": "這篇新聞的關鍵字是什麼：\\n<原文>", "reply": "詞1、詞2、..."} 這種
 sinco 可以吃的格式，而不是只印出關鍵字。
 
-輸出預設是 data/pairs_news_keywords_draft.json —— draft 檔，等你人工看過關鍵字
-品質沒問題後，再自行合併進 data/pairs.json 重新訓練（跟 data/pairs_*_draft.json
+輸出預設是 data/drafts/pairs_news_keywords_draft.json —— draft 檔，等你人工看過關鍵字
+品質沒問題後，再自行合併進 data/dialogue/pairs.json 重新訓練（跟 data/drafts/pairs_*_draft.json
 既有慣例一樣，不會自動覆蓋主要訓練檔）。
 
 Usage:
-    python news_keyword_import.py --source C:\\news --out ../data/pairs_news_keywords_draft.json
+    python news_keyword_import.py --source C:\\news --out ../data/drafts/pairs_news_keywords_draft.json
     python news_keyword_import.py --source C:\\news --topk 8 --stopwords stopwords_zh.txt
 """
 
@@ -27,7 +27,7 @@ from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
 from dataset_import import write_manifest
 
 DEFAULT_STOPWORDS = Path(__file__).with_name("stopwords_zh.txt")
-DEFAULT_OUT = Path(__file__).resolve().parents[1] / "data" / "pairs_news_keywords_draft.json"
+DEFAULT_OUT = Path(__file__).resolve().parents[1] / "data" / "drafts" / "pairs_news_keywords_draft.json"
 
 
 def load_stopwords(path: Path) -> set[str]:

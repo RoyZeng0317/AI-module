@@ -2,7 +2,7 @@
 
 No model APIs or training are used. Chat pairs are English; CPED (converted
 with OpenCC) and GoEmotions are kept as separate classification label spaces.
-The existing data/pairs.json is read, never overwritten. See the data README.
+The existing data/dialogue/pairs.json is read, never overwritten. See the data README.
 """
 import argparse
 import csv
@@ -318,7 +318,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--legacy-data", type=Path, default=ROOT / "data" / "pairs.json")
+    parser.add_argument("--legacy-data", type=Path, default=ROOT / "data" / "dialogue" / "pairs.json")
     parser.add_argument("--tokenizer-dir", type=Path, default=None, help="optional existing BPE checkpoint for length/UNK checks")
     parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--seed", type=int, default=42)

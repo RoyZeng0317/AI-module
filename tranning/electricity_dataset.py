@@ -271,7 +271,7 @@ def group_splits(records, seed=43):
 
 def contamination_scan(records):
     matches, scanned = [], []
-    paths = sorted({*ROOT.glob("data/pairs*.json"), *ROOT.glob("data/*_pairs.json"), *ROOT.glob("data/corpus*.txt")})
+    paths = sorted({*ROOT.glob("data/dialogue/pairs*.json"), *ROOT.glob("data/drafts/pairs*.json"), *ROOT.glob("data/imported/pairs*.json"), *ROOT.glob("data/technical/*_pairs.json"), *ROOT.glob("data/corpus*.txt")})
     for path in paths:
         content = normalized(path.read_text(encoding="utf-8", errors="replace"))
         scanned.append({"file": path.relative_to(ROOT).as_posix(), "sha256": file_hash(path)})

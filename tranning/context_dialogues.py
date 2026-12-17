@@ -120,7 +120,7 @@ def make_dataset(folder=DEFAULT_FOLDER, seed=42, tokenizer_dir=ROOT / "tranning/
         raise ValueError(f"資料含{unknown}個UNK；請先調整實體／模板，不能用未知字測試記憶。")
     if max_reply > RESPONSE_BUDGET:
         raise ValueError("回答超過共同response_budget。")
-    pairs = json.loads((ROOT / "data/pairs.json").read_text(encoding="utf-8"))
+    pairs = json.loads((ROOT / "data/dialogue/pairs.json").read_text(encoding="utf-8"))
     regression = [dict(row, history=[], task="legacy_regression", dialogue_id=f"legacy:{i}") for i, row in enumerate(pairs[:20])]
     replay = [dict(row, history=[], task="legacy_replay", dialogue_id=f"legacy:{i+20}") for i, row in enumerate(pairs[20:])]
     heldout_inputs = {row["prompt"] for row in regression}

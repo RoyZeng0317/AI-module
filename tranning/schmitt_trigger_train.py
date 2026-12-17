@@ -17,7 +17,7 @@ against the generator).
 Same two-stage recipe as transformer_chat.py: pretrain() teaches the model
 the .kicad_sch S-expression syntax itself (unsupervised, over the raw
 generated corpus), finetune() teaches "given this Chinese design request,
-produce this circuit" (supervised, data/schmitt_trigger_pairs.json). Both
+produce this circuit" (supervised, data/technical/schmitt_trigger_pairs.json). Both
 stages just call transformer_chat.py's existing, already-tested functions --
 this file only supplies domain-specific hyperparameters and paths, and a
 design()/check_design() convenience wrapper that runs the output straight
@@ -102,7 +102,7 @@ def fill_values(text: str, prompt: str) -> str:
 
 HERE = Path(__file__).resolve().parent
 CORPUS_PATH = HERE / "data" / "schmitt_trigger_corpus.txt"
-PAIRS_PATH = HERE.parent / "data" / "schmitt_trigger_pairs.json"
+PAIRS_PATH = HERE.parent / "data" / "technical" / "schmitt_trigger_pairs.json"
 PRETRAIN_DIR = HERE / "schmitt_pretrain_runs"
 FINETUNE_DIR = HERE / "schmitt_chat_runs"
 

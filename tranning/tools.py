@@ -52,7 +52,7 @@ explicit calculus quiz/solve request (e.g. "出一題微積分", "解題",
 "3x^2 的微分"), or an explicit image-recognition request (e.g. "辨識圖片
 <路徑或網址>"). As a last resort before giving up, it also catches a few
 implicit "do you know about X" phrasings (e.g. "你會微積分嗎", "什麼是
-微積分") that don't already have a trained reply in data/pairs.json — same
+微積分") that don't already have a trained reply in data/dialogue/pairs.json — same
 DuckDuckGo lookup, and the result gets stashed as an auto_learn.py candidate
 for you to review with `/learn` rather than silently retraining anything.
 Anything else still returns None so the caller (see chats.py smart_reply())
@@ -104,7 +104,7 @@ if getattr(sys, "frozen", False):
     _PROJECT_ROOT = Path(sys.executable).resolve().parent
 else:
     _PROJECT_ROOT = Path(__file__).resolve().parent.parent
-_PAIRS_PATH = _PROJECT_ROOT / "data" / "pairs.json"
+_PAIRS_PATH = _PROJECT_ROOT / "data" / "dialogue" / "pairs.json"
 _WEB_BACKEND_DIR = _PROJECT_ROOT / "web" / "backend"
 _LIB_DIR = _PROJECT_ROOT / "lib"
 
@@ -168,7 +168,7 @@ _SELF_REFERENCE = {"你", "妳", "你們", "sinco", "the", "you"}
 # 幾種常見的「問 sinco 知不知道/懂不懂 X」問法，一樣呼叫上面 web_search()
 # 同一個 DuckDuckGo 資料源（不是新的資料來源，只是多幾種句型觸發它），並把
 # 查到的結果存成候選訓練資料（auto_learn.py），之後由你在 /learn 指令審核、
-# 確認後才會真的進到 data/pairs.json、由你手動重訓——不會自動學習。
+# 確認後才會真的進到 data/dialogue/pairs.json、由你手動重訓——不會自動學習。
 #
 # 獨立於 _SEARCH_PATTERNS 之外（不合併進同一個清單），因為這裡多了一個
 # _SEARCH_PATTERNS 沒有的守門機制：_is_known_trained_prompt()。理由是這批
@@ -196,7 +196,7 @@ def _normalize_search_request(message: str) -> str:
 
 
 def _is_known_trained_prompt(message: str) -> bool:
-    """True if `message`（trim/lower 後）跟 data/pairs.json 裡某一筆訓練
+    """True if `message`（trim/lower 後）跟 data/dialogue/pairs.json 裡某一筆訓練
     資料的 prompt 完全一致——代表 sinco 已經有專門訓練過的回覆，不該被下面
     的知識詢問句型搶走去查網路。不快取，每次重新讀檔：`/learn approve` 可能
     在同一次執行過程中把新的 prompt 加進 pairs.json，快取住的話當次執行

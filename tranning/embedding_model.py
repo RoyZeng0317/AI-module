@@ -154,12 +154,12 @@ def _split_sentences(text: str) -> list[str]:
 
 
 def _collect_default_sentences(max_sentences: int) -> list[str]:
-    """Pulls training sentences from data/pairs.json + data/corpus_*.txt --
+    """Pulls training sentences from data/dialogue/pairs.json + data/corpus_*.txt --
     no separate labeled dataset needed, since SimCSE's contrastive loss is
     unsupervised (see module docstring)."""
     sentences: list[str] = []
 
-    pairs_path = _DATA_DIR / "pairs.json"
+    pairs_path = _DATA_DIR / "dialogue" / "pairs.json"
     if pairs_path.exists():
         pairs = json.loads(pairs_path.read_text(encoding="utf-8"))
         for pair in pairs:
@@ -313,7 +313,7 @@ def main():
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_train = sub.add_parser("train", help="train on data/pairs.json + data/corpus_*.txt sentences")
+    p_train = sub.add_parser("train", help="train on data/dialogue/pairs.json + data/corpus_*.txt sentences")
     p_train.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     p_train.add_argument("--epochs", type=int, default=10)
     p_train.add_argument("--batch-size", type=int, default=64)

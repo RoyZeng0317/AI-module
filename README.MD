@@ -117,9 +117,13 @@ AI-module/
 ├── baisc/                          # Python 基礎學習練習 (ch1 / ch2 / ch9/temp)
 ├── check_GUI/check_errors_gui.py   # 錯誤檢查 GUI
 ├── data/                           # 訓練資料
-│   ├── pairs.json  code_pairs.json  technical_pairs.json  schmitt_trigger_pairs.json
-│   ├── pairs_*_draft.json          # 草稿資料 (context / emotion / negation_contrast)
-│   ├── pairs_imported_train/val.json  character*.json  auto_learn_candidates.json
+│   ├── dialogue/                      # 日常對話（2 個 JSON）
+│   ├── drafts/                        # 對話草稿（4 個 JSON）
+│   ├── imported/                      # 匯入對話（2 個 JSON）
+│   ├── characters/                    # 角色設定（3 個 JSON）
+│   ├── technical/                     # 程式與技術（3 個 JSON）
+│   ├── general_learning/              # 通用學習（2 個 JSON）
+│   ├── evaluation/                    # 聊天評估（2 個 JSON）
 │   ├── corpus_*.txt                # 語料 (code_fullstack / code_html_css / zh_starter)
 │   ├── mental.csv  mental.xlsx     # 情緒資料
 │   └── dataset/{train,val}/class_a~d/   # 影像分類資料 (共 2400 張，不列)
@@ -191,6 +195,36 @@ AI-module/
 └── 人工智慧模型-Sinco研發報告.docx  result.png  torch_install.log  .csv
 ```
 
+### data 目錄的 JSON 索引
+
+根目錄原有的 18 個 JSON 已依用途分成 7 類。表內檔名可直接開啟。
+
+| 類別 | 檔案 | 用途 |
+|---|---|---|
+| [日常對話](data/dialogue/) | [pairs.json](data/dialogue/pairs.json)、[auto_learn_candidates.json](data/dialogue/auto_learn_candidates.json) | 已核准問答、待審核候選 |
+| [對話草稿](data/drafts/) | [pairs_context_draft.json](data/drafts/pairs_context_draft.json)、[pairs_emotion_draft.json](data/drafts/pairs_emotion_draft.json)、[pairs_english_smalltalk_draft.json](data/drafts/pairs_english_smalltalk_draft.json)、[pairs_negation_contrast_draft.json](data/drafts/pairs_negation_contrast_draft.json) | 上下文、情緒、英文閒聊、否定對照 |
+| [匯入對話](data/imported/) | [pairs_imported_train.json](data/imported/pairs_imported_train.json)、[pairs_imported_val.json](data/imported/pairs_imported_val.json) | 訓練集、驗證集 |
+| [角色設定](data/characters/) | [character.json](data/characters/character.json)、[character_traits_train.json](data/characters/character_traits_train.json)、[character_traits_val.json](data/characters/character_traits_val.json) | 共用範例、特質訓練集與驗證集 |
+| [程式與技術](data/technical/) | [code_pairs.json](data/technical/code_pairs.json)、[technical_pairs.json](data/technical/technical_pairs.json)、[schmitt_trigger_pairs.json](data/technical/schmitt_trigger_pairs.json) | 程式碼、技術問答、施密特觸發器 |
+| [通用學習](data/general_learning/) | [general_learning_v1.json](data/general_learning/general_learning_v1.json)、[general_learning_overrides.json](data/general_learning/general_learning_overrides.json) | 原始資料與覆寫規則 |
+| [聊天評估](data/evaluation/) | [chat_eval_cases.json](data/evaluation/chat_eval_cases.json)、[chat_learning_eval_v1.json](data/evaluation/chat_learning_eval_v1.json) | 獨立評估案例，與訓練資料分開 |
+
+#### 既有專題資料
+
+下表保留各專題原本的版本與目錄結構。標註與回收區資料會隨本機操作變動。
+
+| 目錄 | 內容 |
+|---|---|
+| [context_dialogues](data/context_dialogues/) | 多輪對話、課程、回放與回歸測試 |
+| [general_learning_prepared_v1](data/general_learning_prepared_v1/) | 通用學習切分、清單與稽核報告 |
+| [word_sense](data/word_sense/) | 詞義辨識、向量與各版預處理結果 |
+| [Emotion_datasets](data/Emotion_datasets/) | 情緒對話切分、匯入及驗證報告 |
+| [basic_electricity/v1](data/basic_electricity/v1/) | 基礎電學來源、題庫、擷取結果及檢查報告 |
+| [electricity_open](data/electricity_open/) | 開放電學各版資料清單 |
+| [imagegen_shapes/v1](data/imagegen_shapes/v1/) | 圖形生成規格與訓練、開發、測試資料 |
+| [character_detection](data/character_detection/) | 字元標註與回收區 |
+| [object_detection](data/object_detection/) | 物件標註與回收區 |
+
 ## 核心元件
 
 ### 1. sinco 聊天模型 — `tranning/chats.py`
@@ -207,8 +241,8 @@ AI-module/
 
 | Checkpoint | 資料來源 | 用途 |
 |---|---|---|
-| `tranning/chat_runs/` | `data/pairs.json` | 日常對話、身份問答（"你是誰"、打招呼、道謝…） |
-| `tranning/code_runs/` | `data/code_pairs.json` | "寫一個 XXX 的函式" 這類程式碼片段請求 |
+| `tranning/chat_runs/` | `data/dialogue/pairs.json` | 日常對話、身份問答（"你是誰"、打招呼、道謝…） |
+| `tranning/code_runs/` | `data/technical/code_pairs.json` | "寫一個 XXX 的函式" 這類程式碼片段請求 |
 
 **即時資料查詢**（`tranning/tools.py`）：天氣（wttr.in）、簡易搜尋（DuckDuckGo Instant Answer API），都是免金鑰的純資料 API，不是 AI，最終組句仍是 sinco 自己的路由邏輯在做，符合「禁用外部 AI」的規則。
 
@@ -218,10 +252,10 @@ AI-module/
 
 ```bash
 # 訓練聊天模型
-python tranning/chats.py --data data/pairs.json --epochs 1500
+python tranning/chats.py --data data/dialogue/pairs.json --epochs 1500
 
 # 訓練程式碼模型（序列較長，需要更大 --max-len 和獨立的 --out-dir）
-python tranning/chats.py --data data/code_pairs.json --out-dir tranning/code_runs \
+python tranning/chats.py --data data/technical/code_pairs.json --out-dir tranning/code_runs \
     --hidden-size 256 --max-len 210 --teacher-forcing-ratio 0.9 --epochs 6000
 
 # 互動測試
@@ -362,7 +396,7 @@ RAG／交叉熵的精確定義題有中英文已審核本機詞條，附來源�
 
 #### 中英文品質驗收
 
-`data/chat_eval_cases.json` 含 24 筆日常、知識、主體、否定及追問案例，獨立於訓練 pairs。記錄輸出供人工審查，不產生虛假的語意準確率：
+`data/evaluation/chat_eval_cases.json` 含 24 筆日常、知識、主體、否定及追問案例，獨立於訓練 pairs。記錄輸出供人工審查，不產生虛假的語意準確率：
 
 ```powershell
 .\.venv\Scripts\python.exe tranning/evaluate_chat.py --run --output output/chat_eval_offline.jsonl

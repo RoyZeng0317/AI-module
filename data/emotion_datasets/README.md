@@ -1,6 +1,6 @@
 # Sinco 情緒訓練資料匯入
 
-2026-10-08 已實際下載、轉換並產生以下訓練資料。原本 `data/pairs.json` 保留，新的資料可直接由 `transformer_chat.py finetune --data ... --val-data ...` 讀取。沒有啟動模型訓練。
+2026-10-08 已實際下載、轉換並產生以下訓練資料。原本 `data/dialogue/pairs.json` 保留，新的資料可直接由 `transformer_chat.py finetune --data ... --val-data ...` 讀取。沒有啟動模型訓練。
 
 | 用途／來源 | train | val | test |
 | --- | ---: | ---: | ---: |

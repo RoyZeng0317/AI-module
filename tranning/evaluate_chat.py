@@ -33,7 +33,7 @@ def evaluate_cases(cases: list[dict], engine, allow_network: bool = False):
 def main(argv=None, engine=None):
     parser = argparse.ArgumentParser(description="Record outputs for manual semantic review; no automatic quality score")
     root = Path(__file__).resolve().parents[1]
-    parser.add_argument("--cases", type=Path, default=root / "data/chat_eval_cases.json")
+    parser.add_argument("--cases", type=Path, default=root / "data/evaluation/chat_eval_cases.json")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--run", action="store_true", help="explicitly start local model inference")
     parser.add_argument("--allow-network", action="store_true", help="enable tools and network cases; default is offline")

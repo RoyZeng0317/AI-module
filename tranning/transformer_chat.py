@@ -21,7 +21,7 @@ stages, and that is what's implemented here —
      token"). This is the stage that actually teaches the model grammar,
      common word/phrase shapes, and some world knowledge if the corpus
      contains it. chats.py's GRU never had this stage.
-  2. finetune() — supervised fine-tuning on data/pairs.json's existing
+  2. finetune() — supervised fine-tuning on data/dialogue/pairs.json's existing
      {"prompt", "reply"} format, continuing from the pretrained weights,
      with the loss masked over the prompt tokens (see ChatSFTDataset) so
      the model is only scored on producing the reply, not on reproducing
@@ -60,8 +60,8 @@ chat branch now calls this module's reply() instead of chats.py's own GRU
 chat_reply()/mc_chat_reply() — the "swap once actually validated better"
 step this docstring used to say hadn't happened yet. Validated by comparing
 the same set of emotional-support test messages across both models after
-retraining on the expanded data/pairs.json (589 pairs, see
-data/pairs_emotion_draft.json) with a repetition_penalty fix, a lower
+retraining on the expanded data/dialogue/pairs.json (589 pairs, see
+data/drafts/pairs_emotion_draft.json) with a repetition_penalty fix, a lower
 finetune lr/higher weight_decay, and 3x oversampling the original 297
 pairs so identity/capability answers ("你是誰"/"你可以做什麼") didn't get
 diluted by the larger emotion-support set. chats.py's GRU functions
@@ -105,7 +105,7 @@ gpt_chat_runs is still needed before switching production over.
 
 Usage:
     python transformer_chat.py pretrain --corpus path/to/corpus.txt --epochs 20
-    python transformer_chat.py finetune --data ../data/pairs.json --epochs 50
+    python transformer_chat.py finetune --data ../data/dialogue/pairs.json --epochs 50
     python transformer_chat.py chat                      # REPL against the fine-tuned checkpoint
 """
 
@@ -424,11 +424,11 @@ class LMChunkDataset(Dataset):
         return x, y
 
 
-# --- fine-tuning data: data/pairs.json -> prompt-masked chunks ---------
+# --- fine-tuning data: data/dialogue/pairs.json -> prompt-masked chunks ---------
 
 class ChatSFTDataset(Dataset):
     """Builds `prompt_tokens + <sep> + reply_tokens + <eos>` sequences from
-    data/pairs.json's existing {"prompt", "reply"} format, then masks the
+    data/dialogue/pairs.json's existing {"prompt", "reply"} format, then masks the
     loss over every position that predicts a prompt/<sep> token — only
     "given this prompt, produce this reply" should be scored, not "predict
     the user's own words back" (same masking idea chats.py already used for

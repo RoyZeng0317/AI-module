@@ -9,8 +9,8 @@ MIN_SCORE, MAX_SCORE = 1, 10
 DEFAULT_TAGS = ["溫柔", "體貼", "寵溺", "俏皮", "深情", "保護慾"]
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
-DEFAULT_TRAIN_PATH = DATA_DIR / "character_traits_train.json"
-DEFAULT_VAL_PATH = DATA_DIR / "character_traits_val.json"
+DEFAULT_TRAIN_PATH = DATA_DIR / "characters" / "character_traits_train.json"
+DEFAULT_VAL_PATH = DATA_DIR / "characters" / "character_traits_val.json"
 
 window = tk.Tk()
 window.title("character trait edit tool")

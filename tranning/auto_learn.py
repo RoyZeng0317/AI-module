@@ -5,11 +5,11 @@ Rule 06 boundary: this module never calls another AI model. tools.py's
 web_search() already does the only network call (DuckDuckGo's Instant
 Answer API, a plain data API) — this module just stores what it found as
 {"prompt", "reply", "topic"} candidates, the same shape chats.py's
-data/pairs.json already uses. Sinco does NOT learn from these
+data/dialogue/pairs.json already uses. Sinco does NOT learn from these
 automatically: they sit in a review queue (list_candidates()) until a human
-approves one (approve_candidate()), which appends it to data/pairs.json —
+approves one (approve_candidate()), which appends it to data/dialogue/pairs.json —
 retraining itself still only happens when you run
-`python chats.py --data data/pairs.json --epochs N` yourself. No automatic
+`python chats.py --data data/dialogue/pairs.json --epochs N` yourself. No automatic
 retraining on approve: the current checkpoint already converged (see
 CLAUDE.md 修正日誌 — 1500 epoch, loss 0.0011), and quietly retraining on
 every approval risks silently degrading it before anyone notices.
@@ -27,8 +27,8 @@ if getattr(sys, "frozen", False):
     DATA_DIR = Path(sys.executable).resolve().parent / "data"
 else:
     DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-CANDIDATES_PATH = DATA_DIR / "auto_learn_candidates.json"
-PAIRS_PATH = DATA_DIR / "pairs.json"
+CANDIDATES_PATH = DATA_DIR / "dialogue" / "auto_learn_candidates.json"
+PAIRS_PATH = DATA_DIR / "dialogue" / "pairs.json"
 
 
 def _load(path: Path) -> list[dict]:
@@ -77,7 +77,7 @@ def list_candidates(path: Path | None = None) -> list[dict]:
 
 def approve_candidate(candidate_id: str, candidates_path: Path | None = None,
                        pairs_path: Path | None = None) -> bool:
-    """Move a candidate into the real training set (data/pairs.json) and
+    """Move a candidate into the real training set (data/dialogue/pairs.json) and
     drop it from the review queue. Does NOT retrain — that stays a manual
     `python chats.py --data ...` step you run whenever you're ready.
     """

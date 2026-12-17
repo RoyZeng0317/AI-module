@@ -110,7 +110,7 @@ def train(dataset=DATA, base=BASE, output=OUT, epochs=3):
         return [dict(prompt=q['question'],reply=keys[q['id']]) for q in read_jsonl(dataset/f'{split}.questions.jsonl')]
     training, validation = pairs('train'), pairs('dev')
     tok = gpt.BPETokenizer.load(base)
-    replay = json.loads((ROOT/'data/pairs.json').read_text(encoding='utf-8'))
+    replay = json.loads((ROOT/'data/dialogue/pairs.json').read_text(encoding='utf-8'))
     forbidden = ('歐姆','电阻','電阻','電流','电流','電壓','电压','網目','节点','節點','ohm','100Ω','20V')
     heldout = {q['question'] for split in ('dev','test') for q in read_jsonl(dataset/f'{split}.questions.jsonl')}
     replay = [p for p in replay if set(p) >= {'prompt','reply'} and p['prompt'] not in heldout and not any(t.casefold() in (p['prompt']+p['reply']).casefold() for t in forbidden) and 3 not in tok.encode(p['prompt']+p['reply']) and len(tok.encode(p['prompt']))+len(tok.encode(p['reply']))+2 <= 513]
@@ -135,7 +135,7 @@ def train(dataset=DATA, base=BASE, output=OUT, epochs=3):
     finally: gpt._run_epochs = original
     history=json.loads((output/'history.json').read_text(encoding='utf-8'))
     best=min(history,key=lambda r:r['val_loss'])
-    write_json(output/'run.json', dict(seed=SEED, epochs=epochs, updates=updates, preflight=report, replay_count=len(replay), replay_source_sha256=file_hash(ROOT/'data/pairs.json'), checkpoint_sha256=file_hash(output/'model.pt'), base_sha256=file_hash(base/'model.pt'), best_epoch=best['epoch'], best_metrics=best, quality='尚須未見開放題與聊天回歸評估'))
+    write_json(output/'run.json', dict(seed=SEED, epochs=epochs, updates=updates, preflight=report, replay_count=len(replay), replay_source_sha256=file_hash(ROOT/'data/dialogue/pairs.json'), checkpoint_sha256=file_hash(output/'model.pt'), base_sha256=file_hash(base/'model.pt'), best_epoch=best['epoch'], best_metrics=best, quality='尚須未見開放題與聊天回歸評估'))
 
 
 if __name__ == '__main__':

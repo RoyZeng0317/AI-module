@@ -1,5 +1,5 @@
 """Generates microcontroller code_pairs.json entries (Arduino/ESP32/Pi
-Pico/STM32) and appends them to the existing data/code_pairs.json used by
+Pico/STM32) and appends them to the existing data/technical/code_pairs.json used by
 tranning/chats.py's code checkpoint (CODE_OUT_DIR) -- same "extend the
 existing model, don't build a new pipeline" choice you made for this task,
 unlike the Schmitt-trigger/OPA circuit work which got its own pipeline
@@ -28,7 +28,7 @@ import ast
 import json
 from pathlib import Path
 
-CODE_PAIRS_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "code_pairs.json"
+CODE_PAIRS_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "technical" / "code_pairs.json"
 
 _ARDUINO = {
     "digital_io": (

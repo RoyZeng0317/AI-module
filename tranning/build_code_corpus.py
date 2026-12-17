@@ -13,7 +13,7 @@ changes — it already takes any plain UTF-8 .txt file via --corpus, code or
 prose makes no difference to next-token prediction.
 
 Why pretrain (unsupervised) and not more {"prompt", "reply"} pairs like
-code_snippet_import.py produces for data/code_pairs.json: that pipeline is
+code_snippet_import.py produces for data/technical/code_pairs.json: that pipeline is
 retrieve-or-memorize by design (see code_retrieval.py's docstring) — good
 for reproducing an exact known snippet, but "不能死記硬背" (must not just
 rote-memorize) needs the model to have internalized generalizable code

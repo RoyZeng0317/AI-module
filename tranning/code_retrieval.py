@@ -1,4 +1,4 @@
-"""code_retrieval.py — 檢索式程式碼助手：先從 data/code_pairs.json 找語意最
+"""code_retrieval.py — 檢索式程式碼助手：先從 data/technical/code_pairs.json 找語意最
 接近的既有範例，接近到一定程度就直接回傳那筆範例的 reply，而不是靠
 sinco-code（資料量小的字元級 seq2seq）憑空生成。這是「像 Claude Code 一樣
 寫程式」的務實版本——Claude Code 的高成功率來自幾千億參數的預訓練模型，
@@ -32,7 +32,7 @@ if getattr(sys, "frozen", False):
 else:
     _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-CODE_PAIRS_PATH = _PROJECT_ROOT / "data" / "code_pairs.json"
+CODE_PAIRS_PATH = _PROJECT_ROOT / "data" / "technical" / "code_pairs.json"
 
 DEFAULT_THRESHOLD = 0.6
 

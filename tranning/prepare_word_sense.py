@@ -10,7 +10,7 @@ from bpe_tokenizer import BPETokenizer, UNK
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', type=Path, required=True)
-    parser.add_argument('--replay', type=Path, default=ROOT / 'data/pairs.json')
+    parser.add_argument('--replay', type=Path, default=ROOT / 'data/dialogue/pairs.json')
     parser.add_argument('--out-dir', type=Path, default=ROOT / 'data/word_sense/prepared')
     args = parser.parse_args()
     base = args.base.resolve()

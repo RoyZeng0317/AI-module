@@ -250,13 +250,13 @@ def _video_import_fields() -> list[Field]:
 # ---------------------------------------------------------------------------
 # code_snippet_import.py 的欄位——手上是一批 GitHub 專案的原始碼檔案
 # （.py/.c/.h/.cpp/.cc/.cxx/.hpp/.cs），不是現成的 {prompt, reply} JSON。
-# extract 跟 pairs 兩步驟預設都指向同一個 data/code_pairs.json，pairs 內部
+# extract 跟 pairs 兩步驟預設都指向同一個 data/technical/code_pairs.json，pairs 內部
 # 走 dataset_import.write_manifest() 合併去重，重複匯入同一批來源不會
 # 產生重複條目，所以直接把兩邊「輸出/資料」欄位的預設值指到同一個檔案是
 # 安全的（不像 _pairs_import_fields 那樣預設一個中繼檔名要求手動複製貼上）。
 # ---------------------------------------------------------------------------
 
-_CODE_PAIRS_JSON_DEFAULT = "../data/code_pairs.json"
+_CODE_PAIRS_JSON_DEFAULT = "../data/technical/code_pairs.json"
 
 
 def _code_extract_fields() -> list[Field]:
@@ -276,7 +276,7 @@ def _code_pairs_fields() -> list[Field]:
               required=True),
         Field("out", "追加寫入的訓練資料路徑", "save", "--out", required=True,
               default=_CODE_PAIRS_JSON_DEFAULT, filetypes=JSON_FT,
-              hint="預設直接指到下方「開始訓練」用的同一個 data/code_pairs.json，"
+              hint="預設直接指到下方「開始訓練」用的同一個 data/technical/code_pairs.json，"
                    "合併時會自動去重，可以重複執行不會產生重複條目。"),
         Field("val_ratio", "驗證集比例（0 = 不切分，只寫一個檔案）", "float", "--val-ratio", default=0.0),
     ]
@@ -906,7 +906,7 @@ class TrainGUI:
         step_typo = tk.LabelFrame(outer, text=" 步驟一：錯字擴增 (typo_augment.py，選用) ",
                                    bg=PANEL_BG, fg=FG, bd=1)
         step_typo.pack(fill="x", padx=10, pady=(0, 10))
-        chat_typo_fields = _typo_augment_fields("../data/pairs.json")
+        chat_typo_fields = _typo_augment_fields("../data/dialogue/pairs.json")
         build_form(step_typo, chat_typo_fields)
         typo_btn = ttk.Button(
             step_typo, text="產生錯字擴增資料",
@@ -932,7 +932,7 @@ class TrainGUI:
             "（例如「用 C++ 寫一個氣泡排序法」）讓模型自己學會依語言分辨，不是每個語言"
             "各自一個模型。手上是一批 GitHub 專案的原始碼檔案、不是現成的 "
             '{"prompt", "reply"} JSON 的話，先用「步驟零」把原始碼掃描成 markdown（人工'
-            "看過確認函式沒被切壞），再用「步驟一」轉成訓練配對追加進 data/code_pairs.json。",
+            "看過確認函式沒被切壞），再用「步驟一」轉成訓練配對追加進 data/technical/code_pairs.json。",
         )
 
         step0 = tk.LabelFrame(outer, text=" 步驟零：原始碼掃描成 markdown (code_snippet_import.py extract，選用) ",

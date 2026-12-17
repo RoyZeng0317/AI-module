@@ -51,7 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tranning/ (for c
 from circuit_rule_check import check_schematic  # noqa: E402
 
 OUT_CORPUS = Path(__file__).resolve().parent / "schmitt_trigger_corpus.txt"
-OUT_PAIRS = Path(__file__).resolve().parent.parent.parent / "data" / "schmitt_trigger_pairs.json"
+OUT_PAIRS = Path(__file__).resolve().parent.parent.parent / "data" / "technical" / "schmitt_trigger_pairs.json"
 
 # Deliberately stripped of every (name ...)/(effects (font ...)) clause a
 # real KiCad file would carry: circuit_rule_check.py's parser only ever reads

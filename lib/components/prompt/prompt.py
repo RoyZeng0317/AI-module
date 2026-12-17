@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 # 匯出成為 json 檔案
-DEFAULT_PAIRS_PATH = Path(__file__).resolve().parents[3] / "data" / "pairs.json"
+DEFAULT_PAIRS_PATH = Path(__file__).resolve().parents[3] / "data" / "dialogue" / "pairs.json"
 current_path = DEFAULT_PAIRS_PATH
 
 window = tk.Tk()

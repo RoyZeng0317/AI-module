@@ -8,7 +8,7 @@ mode / memory_store.py 的 JSON / 目標資料夾的 CLAUDE.md)，模型本身�
 會看到它們的內容。`/character`（需求 #02）只負責開啟一個獨立視窗
 （character_browser.py），角色瀏覽/切換邏輯都在那支檔案裡，這裡只是入口。
 `/learn` 審核 tools.py 自動網路查詢存下的候選訓練資料（auto_learn.py）——
-核准只會把它寫進 data/pairs.json，不會自動重訓，重訓永遠是你自己手動下
+核准只會把它寫進 data/dialogue/pairs.json，不會自動重訓，重訓永遠是你自己手動下
 `python chats.py --data ...` 的動作。`/chat` 把 session_store.py 記錄的
 對話下載成 Markdown 檔案，`/resume` 還原對話時會附上 session_store.py
 現算出來的主旨（見該檔案 session_subject()）。
@@ -357,7 +357,7 @@ class CommandPalette:
 
     # /learn [list | approve <id> | reject <id>]：審核 tools.py 自動網路查詢
     # 存下的候選訓練資料（auto_learn.py）。approve 只會把它寫進
-    # data/pairs.json，不會自動重訓——重訓永遠是你自己另外手動下
+    # data/dialogue/pairs.json，不會自動重訓——重訓永遠是你自己另外手動下
     # `python chats.py --data ...` 的動作，避免在你沒注意到的情況下，用
     # 品質不明的網路摘要悄悄動到已經收斂好的 checkpoint。
     def _run_learn(self, arg: str):
@@ -370,7 +370,7 @@ class CommandPalette:
 
         if sub == "approve":
             if auto_learn.approve_candidate(rest):
-                self._system_message(f"已核准並寫入 data/pairs.json：[{rest}]（尚未重訓，記得之後手動執行 chats.py）")
+                self._system_message(f"已核准並寫入 data/dialogue/pairs.json：[{rest}]（尚未重訓，記得之後手動執行 chats.py）")
             else:
                 self._system_message(f"找不到候選 id：{rest}")
             return
@@ -385,7 +385,7 @@ class CommandPalette:
         self._system_message(
             "用法：\n"
             "  /learn                 列出目前待審核的候選學習內容\n"
-            "  /learn approve <id>    核准，寫入 data/pairs.json（不會自動重訓）\n"
+            "  /learn approve <id>    核准，寫入 data/dialogue/pairs.json（不會自動重訓）\n"
             "  /learn reject <id>     捨棄"
         )
 

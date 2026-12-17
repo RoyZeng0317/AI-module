@@ -25,7 +25,7 @@ def prepare(base, extra, out_dir, seed=42, val_ratio=.15, overrides=None, eval_p
     sources = [local_path(base), local_path(extra)]
     override_path = local_path(overrides) if overrides else None
     eval_paths = list(eval_path) if isinstance(eval_path, (list, tuple)) else [eval_path] if eval_path else []
-    default_eval = ROOT / 'data/chat_eval_cases.json'
+    default_eval = ROOT / 'data/evaluation/chat_eval_cases.json'
     if default_eval.exists():
         eval_paths.append(default_eval)
     protected_paths = list(dict.fromkeys(local_path(path) for path in eval_paths))

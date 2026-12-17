@@ -437,7 +437,7 @@ def _run_learn_command(arg: str) -> str:
 
     if sub == "approve":
         if auto_learn.approve_candidate(rest):
-            return f"已核准並寫入 data/pairs.json：[{rest}]（尚未重訓，記得之後手動執行 chats.py）"
+            return f"已核准並寫入 data/dialogue/pairs.json：[{rest}]（尚未重訓，記得之後手動執行 chats.py）"
         return f"找不到候選 id：{rest}"
 
     if sub == "reject":
@@ -448,7 +448,7 @@ def _run_learn_command(arg: str) -> str:
     return (
         "用法：\n"
         "  /learn                 列出目前待審核的候選學習內容\n"
-        "  /learn approve <id>    核准並寫入 data/pairs.json\n"
+        "  /learn approve <id>    核准並寫入 data/dialogue/pairs.json\n"
         "  /learn reject <id>     捨棄候選"
     )
 

@@ -21,7 +21,7 @@ foreach ($d in $dirs) {
 # 單檔複製（保留相對路徑）
 $files = "tranning\*.py", "web\backend\*.py", "web\backend\requirements.txt", "shape-vision\requirements.txt",
          "app\install\install_check.exe", "app\install\install_check.py", "install\install.ps1",
-         "data\pairs.json", "data\code_pairs.json", "data\mental.csv", "data\character*.json", "data\auto_learn_candidates.json",
+         "data\dialogue\pairs.json", "data\technical\code_pairs.json", "data\mental.csv", "data\characters\character*.json", "data\dialogue\auto_learn_candidates.json",
          "yolo11n.pt", "yolo26n.pt", "*.task", "model_icon.ico"
 foreach ($f in $files) {
     $dst = "$Stage\$(Split-Path $f -Parent)"; New-Item -ItemType Directory -Force $dst | Out-Null

@@ -22,9 +22,9 @@ seq2seq 從零訓練、資料量只有幾十到幾百筆等級，做不到 GPT/G
            詞典資源）
 
 Usage:
-    python typo_augment.py --data data/pairs.json --out data/pairs.json --variants 2 --rate 0.15
-    python typo_augment.py --data data/code_pairs.json --out data/code_pairs.json --variants 2 --rate 0.1
-    python typo_augment.py --data data/pairs.json --out data/pairs_aug.json --variants 3 --rate 0.2 --val-ratio 0.2
+    python typo_augment.py --data data/dialogue/pairs.json --out data/dialogue/pairs.json --variants 2 --rate 0.15
+    python typo_augment.py --data data/technical/code_pairs.json --out data/technical/code_pairs.json --variants 2 --rate 0.1
+    python typo_augment.py --data data/dialogue/pairs.json --out data/pairs_aug.json --variants 3 --rate 0.2 --val-ratio 0.2
 """
 
 import argparse

@@ -11,7 +11,7 @@
 
 這裡的做法（不呼叫任何外部 AI/API，符合 Rule 06；不用重新訓練就能生效）：
   (a) **角色範例優先**：使用者自己寫的角色對話（角色卡的 "prompt" 欄位、
-      "examples" 欄位、或 data/character.json）用字面相似度比對，夠接近就
+      "examples" 欄位、或 data/characters/character.json）用字面相似度比對，夠接近就
       直接回使用者寫的原句——那是最像「真人」的答案，模型生不出更好的。
       比對前會先把角色名字/暱稱拿掉（「柯宇在幹嘛呢?」≈「你在幹嘛」）。
   (b) **沒有範例時**：請 sinco 一般模型取樣產生多個候選回覆，用角色的
@@ -57,7 +57,7 @@ else:
     _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 CHARACTERS_DIR = _PROJECT_ROOT / "tranning" / "characters"
-LEGACY_EXAMPLES_PATH = _PROJECT_ROOT / "data" / "character.json"
+LEGACY_EXAMPLES_PATH = _PROJECT_ROOT / "data" / "characters" / "character.json"
 
 RETRIEVAL_THRESHOLD = 0.7
 DEFAULT_CANDIDATES = 6
@@ -188,7 +188,7 @@ def card_examples(card: dict, legacy_path: Path = LEGACY_EXAMPLES_PATH) -> list[
     """[(使用者說的話, [可用的角色回覆...])]。空字串回覆（使用者還沒寫完的草稿）略過。"""
     raw: list[tuple[str, object]] = list((card.get("prompt") or {}).items())
     raw += [(e.get("prompt", ""), e.get("reply", "")) for e in card.get("examples") or []]
-    # data/character.json 是 to-do #14 時期的共用範例檔（沒有標記屬於哪個角色）——
+    # data/characters/character.json 是 to-do #14 時期的共用範例檔（沒有標記屬於哪個角色）——
     # 只有裡面真的提到這個角色的名字/暱稱時才當成它的範例，避免新角色
     # 被套上別人的台詞。
     if legacy_path.exists():

@@ -1,9 +1,9 @@
 """code_snippet_import.py — 把手上一批 GitHub 專案的原始碼檔案（.py/.c/.h/.cpp/
 .cc/.cxx/.hpp/.cs）轉換成 chats.py 程式碼 checkpoint（tranning/code_runs/，資料來源
-data/code_pairs.json）能吃的 {"prompt": ..., "reply": ...} 訓練配對。
+data/technical/code_pairs.json）能吃的 {"prompt": ..., "reply": ...} 訓練配對。
 
 沿用單一 code_runs checkpoint，不新增每語言獨立 checkpoint：Python/C/C++/C# 混在
-同一份 data/code_pairs.json，靠 prompt 裡的語言字樣（例如「用 C++ 寫一個 XXX」）
+同一份 data/technical/code_pairs.json，靠 prompt 裡的語言字樣（例如「用 C++ 寫一個 XXX」）
 讓 chats.py 現有的 seq2seq 模型自己學會依語言分辨，不用改訓練程式碼或新增第二個
 checkpoint 路徑。
 
@@ -26,7 +26,7 @@ checkpoint 路徑。
 
   pairs     <source>/**/*.md（extract 產出的、或使用者自己手動整理好的，
             格式只要是「## 標題」後面接一個 fenced code block」都吃）
-            -> 追加進 data/code_pairs.json 的 {"prompt": ..., "reply": ...}。
+            -> 追加進 data/technical/code_pairs.json 的 {"prompt": ..., "reply": ...}。
             prompt 用「用 <語言> 寫一個 <標題>」模板組出來（標題本身已經是
             中文語句就不重複套模板）；reply 是 fenced code block 原文。
             合併既有檔案／去重／可選的 train-val 切分直接重用
@@ -36,8 +36,8 @@ checkpoint 路徑。
 Usage:
     python code_snippet_import.py extract --source <GitHub專案資料夾> --out <markdown輸出資料夾>
     # ...人工看一眼／修改 <markdown輸出資料夾> 底下的 .md...
-    python code_snippet_import.py pairs --source <markdown輸出資料夾> --out ../data/code_pairs.json
-    python code_snippet_import.py pairs --source <markdown輸出資料夾> --out ../data/code_pairs.json --val-ratio 0.2
+    python code_snippet_import.py pairs --source <markdown輸出資料夾> --out ../data/technical/code_pairs.json
+    python code_snippet_import.py pairs --source <markdown輸出資料夾> --out ../data/technical/code_pairs.json --val-ratio 0.2
 """
 
 import argparse
