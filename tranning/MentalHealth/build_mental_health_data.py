@@ -1,4 +1,4 @@
-"""把 data/pairs_emotion_draft.json 的 prompt 轉成 Overfitting.py 需要的
+"""把 data/drafts/pairs_emotion_draft.json 的 prompt 轉成 Overfitting.py 需要的
 {"prompt", "score"} 格式。score 借用 action.py 已訓練好的 0~5 情緒迴歸模型
 (emotion_runs/) 自動標記，不用手動逐筆標籤。
 """
@@ -12,7 +12,7 @@ if str(_MODULE_DIR) not in sys.path:
 
 from action import predict_emotion  # noqa: E402
 
-SRC = _PROJECT_ROOT / "data" / "pairs_emotion_draft.json"
+SRC = _PROJECT_ROOT / "data" / "drafts" / "pairs_emotion_draft.json"
 DST = _MODULE_DIR / "mental_health_data.json"
 
 pairs = json.loads(SRC.read_text(encoding="utf-8"))

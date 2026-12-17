@@ -10,7 +10,7 @@
 
 用法：
     # 訓練 adapter（並順手輸出可直接被 transformer_chat.reply() 載入的合併 checkpoint）
-    python tranning/lora.py train --data data/pairs.json --pretrain-dir tranning/gpt_pretrain_runs_v2 \
+    python tranning/lora.py train --data data/dialogue/pairs.json --pretrain-dir tranning/gpt_pretrain_runs_v2 \
         --out-dir tranning/gpt_lora_runs --rank 8 --epochs 30
 
     # 把已存的 adapter 合併進底模，輸出完整 checkpoint
