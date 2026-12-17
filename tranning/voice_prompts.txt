@@ -1,0 +1,100 @@
+你好，今天過得怎麼樣？|Hello, how are you today?
+今天下午好像會下雨。|It might rain this afternoon.
+請問現在幾點了？|Excuse me, what time is it?
+我今天早餐吃了兩顆蛋。|I had two eggs for breakfast.
+這條圍巾多少錢？|How much is this scarf?
+我每天搭公車去學校。|I take the bus to school every day.
+我今天還有很多事情要做。|I have a lot of work to do today.
+我今天真的非常開心。|I am really happy today.
+我不太喜歡這個顏色。|I don't really like this color.
+請幫我打開電腦。|Please turn on my computer.
+今天總共花了五百元。|I spent five hundred dollars today.
+明天是十二月十八日。|Tomorrow is December eighteenth.
+我的電腦需要重新啟動。|I need to restart my computer.
+我正在學習怎麼寫程式。|I am learning how to write code.
+為什麼會發生這種事情？|Why did this happen?
+可以再說一次嗎？|Could you say that again?
+昨天晚上我睡得很晚。|I went to bed late last night.
+下個星期我打算去旅行。|I plan to travel next week.
+這個地方真的好漂亮！|This place is so beautiful!
+等一下，我先想想看。|Wait a minute. Let me think.
+你平常幾點起床？|What time do you usually get up?
+鬧鐘響了，我還想再睡一下。|My alarm rang, but I'm still sleepy.
+窗外有一隻小鳥在唱歌。|A little bird is singing outside.
+出門以前記得帶鑰匙。|Remember your keys before you leave.
+我把眼鏡放在哪裡了？|Where did I put my glasses?
+這件襯衫有點太大了。|This shirt is a little too big.
+麻煩把窗戶關起來。|Could you close the window, please?
+洗好的衣服已經乾了。|The clothes are dry now.
+客廳的燈怎麼還亮著？|Why is the living room light still on?
+晚安，祝你有個好夢。|Good night and sweet dreams.
+你想喝茶還是咖啡？|Would you like tea or coffee?
+這碗湯有一點鹹。|This soup is a bit salty.
+麻煩給我一杯溫開水。|May I have some warm water?
+冰箱裡還有牛奶嗎？|Is there any milk in the fridge?
+先把洋蔥切成小塊。|Cut the onion into small pieces first.
+我喜歡吃剛出爐的麵包。|I love fresh bread from the oven.
+我們一起分這塊蛋糕吧。|Let's share this piece of cake.
+這家店的水餃很好吃。|The dumplings here are delicious.
+我的飲料不要加冰塊。|No ice in my drink, please.
+吃完飯我來洗碗。|I'll wash the dishes after dinner.
+最近的車站在哪裡？|Where is the nearest station?
+過了紅綠燈再往右轉。|Turn right after the traffic lights.
+這班火車會停幾站？|How many stops does this train make?
+我們約在大門口見面。|Let's meet at the main gate.
+前面塞車，可能會晚一點。|Traffic is heavy. I might be late.
+往海邊走大概要多久？|How long is the walk to the beach?
+我想買一張來回票。|I'd like a round-trip ticket.
+那座橋的另一邊是公園。|There's a park across the bridge.
+請問這個位子有人坐嗎？|Excuse me, is this seat taken?
+到家以後打電話給我。|Call me when you get home.
+今天的會議改到三點。|Today's meeting has moved to three.
+請把這份文件寄給我。|Please send me this document.
+這道數學題要怎麼算？|How do I solve this math problem?
+我終於找到問題了！|I finally found the problem!
+這本書可以借多久？|How long can I keep this book?
+老師在黑板上畫了一個圓。|The teacher drew a circle on the board.
+我們先休息十分鐘吧。|Let's take a ten-minute break.
+別忘了明天要交作業。|Remember to hand in your homework tomorrow.
+我還有兩頁就看完了。|I have two pages left to read.
+你能教我怎麼用這個嗎？|Can you show me how to use this?
+手機只剩下百分之十的電。|My phone is at ten percent.
+網路突然斷線了。|The internet stopped working.
+這張照片拍得很清楚。|This photo looks very clear.
+你聽得到我的聲音嗎？|Can you hear me clearly?
+請把音量調小一點。|Please turn the volume down a little.
+我找不到充電線。|I can't find my charging cable.
+這台印表機又沒紙了。|The printer is out of paper again.
+先把檔案存起來。|Save the file first.
+電池裝反了，難怪沒反應。|The battery is in the wrong way.
+螢幕上出現了一條藍線。|A blue line appeared on the screen.
+週末要不要一起去爬山？|Want to go hiking this weekend?
+我最近開始練習游泳。|I started swimming recently.
+這首歌讓我想起小時候。|This song reminds me of my childhood.
+電影結束得比我想像中早。|The movie ended earlier than I expected.
+你最喜歡哪一支球隊？|Which team do you like best?
+我每週跑步三次。|I go running three times a week.
+我們在草地上野餐吧。|Let's have a picnic on the grass.
+這幅畫是我妹妹畫的。|My little sister painted this picture.
+小狗跑去追球了。|The puppy ran after the ball.
+今晚的月亮又大又圓。|The moon is big and round tonight.
+不好意思，讓你久等了。|Sorry to keep you waiting.
+謝謝你特地跑來幫忙。|Thanks for coming over to help.
+我有點緊張，手都在抖。|I'm nervous. My hands are shaking.
+太好了，我們趕上了！|Great, we made it in time!
+真可惜，今天沒有開門。|What a shame! It's closed today.
+別擔心，我會陪你去。|Don't worry. I'll go with you.
+這個消息讓我很驚訝。|I was surprised by the news.
+你說得太快了，我沒聽懂。|You spoke too fast for me.
+好久不見，最近還好嗎？|It's been a while. How are you?
+沒關係，我們再試一次。|It's okay. Let's try again.
+這雙鞋有小一號的嗎？|Do you have these shoes in a smaller size?
+我想用現金付款。|I'd like to pay in cash.
+今天買兩件可以打八折。|Buy two today and save twenty percent.
+請問洗手間在哪一層樓？|Which floor is the bathroom on?
+外面的風越來越大了。|The wind is getting stronger outside.
+雨停了，我們出去走走吧。|The rain stopped. Let's go for a walk.
+桌上那把雨傘是誰的？|Whose umbrella is on the table?
+我剛剛差點忘了這件事。|I almost forgot about that.
+如果有空，歡迎來我家玩。|Come over if you have time.
+今天就到這裡，明天見。|That's all for today. See you tomorrow.
