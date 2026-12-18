@@ -558,3 +558,5 @@ lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 exam
 
 ## 2026-12-16 EMNIST ByClass 下載遭拒
 `examples/vision/CNN-MNIST_Classification.py` 在 yolo-env 以 keras.utils.get_file 下載 NIST gzip.zip 時收到 HTTP 403，尚未開始訓練。相同網址加上 User-Agent 後回傳 HTTP 200。oneDNN 訊息與這次下載失敗無關。
+
+- 2026-12-18 股票資料讀取：.venv 缺 openpyxl，改用 zipfile 與 ElementTree 讀取兩份既有 XLSX。終端 CP950 無法顯示 XML 的 BOM，檢查時使用 Python -X utf8。
