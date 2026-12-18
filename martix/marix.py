@@ -1,0 +1,1 @@
+﻿import os, math, numpy as npmartixA = [    [1, 2, 0],    [1, -1, 0],    [2, 0, 1]]martixB = [    ]# file of pathpath = os.path.dirname(os.path.normpath(""))
