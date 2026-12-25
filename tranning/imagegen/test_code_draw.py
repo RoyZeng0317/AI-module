@@ -19,7 +19,24 @@ def _objects(prompt):
     ("兩朵粉紅色的花和一隻貓", [("粉紅", "花", 2), ("橙", "貓", 1)]),
     ("three big red stars and a blue square", [("紅", "星星", 3), ("藍", "正方形", 1)]),
     ("橢圓形", [("藍", "橢圓形", 1)]),
-    ("雲", [("灰", "雲", 1)]),  # 白雲在白底會看不見
+    ("画三颗绿色的星星", [("綠", "星星", 3)]),
+    ("紅色和藍色的圓形", [("紅", "圓形", 1), ("藍", "圓形", 1)]),
+    ("一個紅色和兩個藍色的圓形", [("紅", "圓形", 1), ("藍", "圓形", 2)]),
+    ("畫一個圓形，顏色是紅色", [("紅", "圓形", 1)]),
+    ("左右各一棵樹", [("綠", "樹", 1)] * 2),
+    ("四個角落各一顆星星", [("黃", "星星", 1)] * 4),
+    ("星星和月亮各三個", [("黃", "星星", 3), ("黃", "月亮", 3)]),
+    ("樹在房子的左邊，花在房子的右邊", [("紅", "房子", 1), ("綠", "樹", 1), ("粉紅", "花", 1)]),
+    ("貓和愛心，愛心在右上角", [("橙", "貓", 1), ("紅", "愛心", 1)]),
+    ("圓形和方形，方形是紅色的", [("藍", "圓形", 1), ("紅", "正方形", 1)]),
+    ("a circle and a square, the square is red", [("藍", "圓形", 1), ("紅", "正方形", 1)]),
+    ("一個圓形和一個方形，圓形在方形左邊", [("藍", "正方形", 1), ("藍", "圓形", 1)]),
+    ("紅色圓形，藍色圓形", [("紅", "圓形", 1), ("藍", "圓形", 1)]),
+    ("畫十二個圓", [("藍", "圓形", 12)]),
+    ("twelve stars", [("黃", "星星", 12)]),
+    ("a couple of hearts", [("紅", "愛心", 2)]),
+    ("一個金黃色的星星", [("金", "星星", 1)]),
+    ("圓圓的月亮", [("黃", "月亮", 1)]),
 ])
 def test_parse(prompt, expected):
     assert _objects(prompt) == expected
@@ -27,8 +44,11 @@ def test_parse(prompt, expected):
 
 @pytest.mark.parametrize("prompt", [
     "", "   ", "不要紅色圓形", "a circle without color", "藍色背景", "一台車", "13個圓形", "0個圓形", "十五個圓形",
-    "紅色藍色圓形", "圓形正方形", "紅" * 501, "7個圓形，7個正方形", "白色圓形", "紅色圓形在紅色正方形裡面",
-    "兩個圓形在正方形上面",
+    "紅色藍色圓形", "圓形正方形", "紅" * 501, "7個圓形，7個正方形", "白色背景，白色圓形", "左邊圓形，左邊星星", "畫一百顆星星", "many hearts",
+    "畫-3個圓", "畫2.5個圓", "畫第2個圓", "100x100 的正方形", "三圓形", "一朵紫色的花，花蕊是黃色的",
+    "紅色和藍色的三個圓形", "彩色背景，圓形", "紅色圓形在紅色正方形裡面",
+    "圓形在兩個正方形上面", "三個紅色和藍色的圓形", "一大一小兩個圓形", "圓形別用紅色",
+    "綠色草地上有三朵花",
 ])
 def test_unclear_prompts_are_refused(prompt):
     with pytest.raises(cd.PromptError):
@@ -36,7 +56,23 @@ def test_unclear_prompts_are_refused(prompt):
 
 
 def test_unknown_words_are_reported():
-    assert cd.write_code("畫一隻戴帽子的貓")[1] == ["戴帽子"]
+    assert cd.write_code("畫一隻戴帽子的貓")[1] == ["沒看懂、已略過：戴帽子"]
+    assert cd.write_code("請幫我畫一個比較大的紅色圓形")[1] == []
+    assert cd.write_code("I want a red circle please")[1] == []
+
+
+@pytest.mark.parametrize("prompt,background", [
+    ("畫一個紅色圓形，背景黃色", "黃"), ("一個黑色背景的愛心", "黑"), ("three yellow stars on a black background", "黑"),
+    ("黑色的夜空中有一個月亮和三顆星星", "黑"), ("天空是藍色的，有一朵白雲", "藍"), ("夜空，月亮", "深藍"),
+    ("白雲", "天藍"), ("黑夜中的星星", "深藍"), ("藍天白雲", "天藍"), ("藍藍的天空上有白雲", "藍"),
+    ("黑底白色星星", "黑"), ("a white star on black", "黑"), ("a blue sky with two white clouds", "藍"), ("白色圓形", "天藍"), ("紅色圓形", "白"),
+])
+def test_background(prompt, background):
+    assert cd.parse(prompt)["background"] == background
+
+
+def test_white_background_change_is_reported():
+    assert cd.parse("白雲")["notes"] and not cd.parse("藍色背景，白雲")["notes"]
 
 
 def test_prompt_text_never_enters_the_program():
@@ -48,6 +84,7 @@ def test_prompt_text_never_enters_the_program():
 @pytest.mark.parametrize("prompt,axis,sign", [
     ("紅色圓形在藍色正方形上面", 1, -1), ("紅色圓形在藍色正方形下面", 1, 1),
     ("a red circle to the left of a blue square", 0, -1), ("紅色圓形在藍色正方形的右邊", 0, 1),
+    ("藍色正方形上面有一個紅色圓形", 1, -1), ("藍色正方形左邊的紅色圓形", 0, -1),
 ])
 def test_relative_position(tmp_path, prompt, axis, sign):
     image = Image.open(cd.draw(prompt, tmp_path / "x")[0]).convert("RGB")
@@ -56,6 +93,38 @@ def test_relative_position(tmp_path, prompt, axis, sign):
         spots = [(x, y) for x in range(0, 512, 4) for y in range(0, 512, 4) if image.getpixel((x, y)) == cd.COLORS[name]]
         centre[name] = sum(p[axis] for p in spots) / len(spots)
     assert (centre["紅"] - centre["藍"]) * sign > 50
+
+
+def _centres(prompt):
+    return {o["shape"]: [(x, y) for x, y, _ in spots] for o, spots in cd._layout(cd.parse(prompt)["objects"])}
+
+
+def test_several_relations_share_one_anchor():
+    for prompt in ("樹在房子的左邊，花在房子的右邊", "房子左邊有一棵樹，右邊有一朵花"):
+        c = _centres(prompt)
+        assert c["樹"][0][0] < c["房子"][0][0] < c["花"][0][0] and c["樹"][0][1] == c["花"][0][1]
+    c = _centres("紅色圓形上面有藍色星星和黃色月亮")
+    assert c["星星"][0][1] == c["月亮"][0][1] < c["圓形"][0][1]
+    c = _centres("圓形上面有星星，星星上面有月亮")
+    assert c["月亮"][0][1] < c["星星"][0][1] < c["圓形"][0][1]
+    c = _centres("房子上方有兩朵雲")
+    assert len(c["雲"]) == 2 and max(y for _, y in c["雲"]) < c["房子"][0][1]
+    c = _centres("a blue square with a red circle on top")
+    assert c["圓形"][0][1] < c["正方形"][0][1] and c["圓形"][0][0] == c["正方形"][0][0]
+
+
+def test_things_on_both_sides():
+    for prompt, side, middle in (("房子左右各一朵花", "花", "房子"), ("太陽左右兩邊各有一棵樹", "樹", "太陽"),
+                                 ("畫兩棵樹，中間有一棟房子", "樹", "房子")):
+        parsed = cd._layout(cd.parse(prompt)["objects"])
+        xs = sorted(x for o, spots in parsed if o["shape"] == side for x, _, _ in spots)
+        mid = [x for o, spots in parsed if o["shape"] == middle for x, _, _ in spots]
+        assert len(xs) == 2 and len(mid) == 1 and xs[0] < mid[0] < xs[1]
+
+
+def test_two_canvas_places_in_one_clause():
+    c = _centres("左邊一個圓形右邊一個正方形")
+    assert c["圓形"][0][0] < 400 and c["正方形"][0][0] > 624
 
 
 def test_every_shape_and_colour_draws_inside_the_canvas(tmp_path):

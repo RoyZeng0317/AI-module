@@ -28,9 +28,9 @@ def run_image(arg: str) -> tuple[str, Path | None]:
     try:
         from tranning.imagegen import code_draw
         if mode == "code":
-            picture, script, unknown = code_draw.draw(prompt)
+            picture, script, notes = code_draw.draw(prompt)
             text = f"已用 Python 程式畫好：{picture}\n程式（可以自己改）：{script}"
-            return text + (f"\n沒看懂、已略過：{'、'.join(unknown)}" if unknown else ""), picture
+            return "\n".join([text, *notes]), picture
         from tranning.imagegen import direct_draw
         if not direct_draw.is_trained():
             return "直接生圖模型還沒有訓練好的版本。可以先用 /image <描述>，由程式畫圖。", None

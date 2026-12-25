@@ -57,6 +57,15 @@ def test_cached_painting_matches_full_forward():
     assert torch.equal(painter(text, ids).argmax(-1), ids)
 
 
+def test_tokenizer_trains_under_mixed_precision():
+    """RTX 4060 上會用 bfloat16；CPU 也能重現同樣的型別問題。"""
+    tokenizer = dd.ImageTokenizer(TINY).train()
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        loss = tokenizer.loss(torch.rand(4, 3, 16, 16))
+    loss.backward()
+    assert torch.isfinite(loss) and tokenizer.codebook.weight.dtype == torch.float32
+
+
 def test_painter_cannot_see_future_tokens():
     painter = dd.PromptPainter(TINY, 10).eval()
     text, ids = torch.zeros(1, TINY["max_text"], dtype=torch.long), torch.zeros(1, 16, dtype=torch.long)

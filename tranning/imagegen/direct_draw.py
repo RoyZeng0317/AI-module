@@ -87,7 +87,10 @@ class Codebook(nn.Module):
             self.count[dead] = 1.0
         self.weight.copy_(self.total / self.count[:, None])
 
+    @torch.autocast("cuda", enabled=False)
+    @torch.autocast("cpu", enabled=False)
     def forward(self, z):
+        z = z.float()  # 混合精度訓練時特徵是 bfloat16；統計量必須用 float32 累加
         b, c, h, w = z.shape
         flat = z.permute(0, 2, 3, 1).reshape(-1, c)
         if self.training:
