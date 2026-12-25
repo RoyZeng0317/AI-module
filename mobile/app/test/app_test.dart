@@ -43,6 +43,8 @@ MockClient server({Future<http.Response> Function(Map body)? chat, List<String>?
           return r.method == 'POST'
               ? reply({'id': 'c1', 'title': '新對話', 'updated_at': '2026-12-25T00:00:00+00:00'})
               : reply([{'id': 'old', 'title': '舊對話', 'updated_at': '2026-12-25T00:00:00+00:00'}]);
+        case '/api/conversations/c1/clear':
+          return reply({'id': 'c1'});
         case '/api/conversations/old':
           await hold;
           return reply({'messages': [{'role': 'user', 'content': '舊問題'}, {'role': 'assistant', 'content': '舊答案'}]});
@@ -140,7 +142,7 @@ void main() {
     expect(chat.thinking, isFalse);
   });
 
-  test('讀取舊對話時先送出訊息就不會被蓋掉；/clear 只清畫面', () async {
+  test('讀取舊對話時先送出訊息就不會被蓋掉；/clear 保留同一段對話', () async {
     final gate = Completer<void>();
     final app = await state(server(hold: gate.future));
     final chat = ChatController(app);
@@ -149,6 +151,14 @@ void main() {
     gate.complete();
     await opening;
     expect(chat.messages.map((m) => m.text), ['新問題', '收到：新問題']);
+    final again = Completer<void>();
+    final slow = ChatController(await state(server(hold: again.future)));
+    await slow.send('嗨');
+    final pending = slow.open(const ConversationSummary('old', '舊對話', null));
+    await slow.open(const ConversationSummary('c1', '嗨', null)); // 又點回目前的對話
+    again.complete();
+    await pending;
+    expect(slow.conversationId, 'c1');
     await chat.send('/clear');
     expect(chat.messages, isEmpty);
     expect(chat.conversationId, 'c1');

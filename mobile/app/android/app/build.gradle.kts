@@ -29,6 +29,12 @@ android {
         versionName = flutter.versionName
     }
 
+    // AGP 9.3.1 的 lint 在分析 image_picker_android 時自己當掉（NoSuchMethodError），
+    // 會讓 release 打包失敗。程式碼檢查由 flutter analyze 負責。
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

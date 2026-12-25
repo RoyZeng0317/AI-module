@@ -175,6 +175,7 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
     }
 
     public Task Rename(string id, string title) => Send<JsonElement>(HttpMethod.Patch, $"/api/conversations/{id}", Body(new { Title = title }));
+    public Task ClearMessages(string id) => Send<JsonElement>(HttpMethod.Post, $"/api/conversations/{id}/clear");
     public Task Delete(string id) => Send<JsonElement>(HttpMethod.Delete, $"/api/conversations/{id}");
 
     public async Task<DetectionResult> Detect(byte[] image, double conf = .15)

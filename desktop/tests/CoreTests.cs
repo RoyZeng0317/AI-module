@@ -147,9 +147,33 @@ public class CoreTests
         server.Hold.SetResult();
         await opening;
         Assert.Equal(["新問題", "收到"], chat.Messages.Select(m => m.Text));
+        // 讀到一半又點回目前的對話：留在目前的對話
+        server.Hold = new();
+        opening = chat.Open(new Conversation("old", "舊對話"));
+        await chat.Open(new Conversation("c1", "新問題"));
+        server.Hold.SetResult();
+        await opening;
+        Assert.Equal("c1", chat.ConversationId);
+    }
+
+    [Fact]
+    public async Task 清除對話會連伺服器一起清()
+    {
+        using var temp = new Temp();
+        var server = new FakeServer { ClearStatus = 500 };
+        var chat = new ChatSession(temp.State(server));
+        await chat.Send("嗨");
         await chat.Send("/clear");
+        Assert.Equal(3, chat.Messages.Count); // 失敗就保留內容並說明
+        Assert.Contains("沒有清除成功", chat.Messages[^1].Text);
+        server.ClearStatus = 200;
+        await chat.Send("/clear");
+        Assert.Equal(1, server.Cleared);
         Assert.Empty(chat.Messages);
-        Assert.Equal("c1", chat.ConversationId); // 只清畫面，仍是同一段對話
+        Assert.Equal("c1", chat.ConversationId); // 仍是同一段對話
+        server.ClearStatus = 404;
+        await chat.Send("/clear");
+        Assert.Null(chat.ConversationId); // 已在別處刪除，下一句會另開對話
     }
 
     [Fact]

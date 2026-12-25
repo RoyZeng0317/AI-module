@@ -61,6 +61,7 @@ class ChatController extends ChangeNotifier {
     final text = raw.trim();
     if (text.isEmpty || thinking) return;
     _activity++;
+    if (text.toLowerCase() == '/clear') return _clear();
     if (_runLocal(text)) return;
     messages.add(ChatMessage(Sender.user, text));
     await _ask(text);
@@ -129,14 +130,33 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> open(ConversationSummary conversation) async {
+    final activity = ++_activity; // 先加一：點回目前的對話，也代表不要剛才還在讀的那一段
     if (conversation.id == conversationId && messages.isNotEmpty) return; // 已經開著，別打斷正在進行的回答
-    final activity = ++_activity;
     final loaded = await app.api!.messages(conversation.id);
     if (activity != _activity) return;
     newConversation();
     conversationId = conversation.id;
     title = conversation.title;
     messages.addAll([for (final m in loaded) ChatMessage(m.fromUser ? Sender.user : Sender.sinco, m.text)]);
+    notifyListeners();
+  }
+
+  /// 使用者關掉歷史清單：還在讀的舊對話就不要再跳出來。
+  void cancelOpen() => _activity++;
+
+  /// 和網頁版的「清除對話」一樣：伺服器上的訊息也刪掉，但仍是同一段對話。
+  Future<void> _clear() async {
+    final activity = _activity;
+    final id = conversationId;
+    try {
+      if (id != null) await app.api?.clearConversation(id);
+    } on ApiException catch (e) {
+      if (activity != _activity) return;
+      if (e.status != 404) return _notice('沒有清除成功：${e.message}');
+      conversationId = null; // 對話已在別處刪除
+    }
+    if (activity != _activity) return;
+    messages.clear();
     notifyListeners();
   }
 
@@ -153,9 +173,6 @@ class ChatController extends ChangeNotifier {
     final name = (space < 0 ? text : text.substring(0, space)).toLowerCase();
     final arg = space < 0 ? '' : text.substring(space + 1).trim();
     switch (name) {
-      case '/clear': // 和網頁版一樣：只清畫面，仍是同一段對話
-        messages.clear();
-        notifyListeners();
       case '/model':
         if (app.commands.modes.contains(arg)) {
           app.setMode(arg);

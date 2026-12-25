@@ -483,3 +483,9 @@
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
+
+55. [ ] 原生 GUI：電腦版（C#／Avalonia，`desktop/`）與手機版（Flutter，`mobile/app/`）（2026-12-25）
+    - [x] 聊天、影像辨識、設定；電腦版另有一鍵啟動後端與電腦操作頁；`GET /api/features` 讓新功能自動解鎖
+    - [x] 另一個模型獨立測試兩輪並修正，紀錄見 [Agent/ErrorLog/2026-12-25-native-gui.md](Agent/ErrorLog/2026-12-25-native-gui.md)
+    - [ ] 你在真的 Windows 與手機上實測（注音輸入、拍照、拖放圖片）
+    - [ ] 即時影像問答、語音、電腦操作合併後接上並重測

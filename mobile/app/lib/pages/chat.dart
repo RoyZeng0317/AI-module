@@ -439,6 +439,12 @@ class _HistorySheetState extends State<_HistorySheet> {
   }
 
   @override
+  void dispose() {
+    widget.chat.cancelOpen();
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
     _load();

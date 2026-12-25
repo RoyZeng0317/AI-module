@@ -89,6 +89,14 @@ public class ViewTests
         w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await Settle(40);
         Assert.Equal("code", w.State.Settings.Mode);
+
+        // 沒選引數就按 Enter：列出可用的模型，不會偷換成第一個
+        w.KeyTextInput("/model ");
+        await Settle(40);
+        w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(40);
+        Assert.Equal("", input.Text);
+        Assert.Equal("code", w.State.Settings.Mode);
         w.Close();
     }
 

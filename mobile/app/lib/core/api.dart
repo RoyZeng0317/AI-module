@@ -232,6 +232,8 @@ class SincoApi {
   Future<void> renameConversation(String id, String title) =>
       _json('PATCH', '/api/conversations/$id', body: {'title': title});
 
+  Future<void> clearConversation(String id) => _json('POST', '/api/conversations/$id/clear');
+
   Future<void> deleteConversation(String id) => _json('DELETE', '/api/conversations/$id');
 
   static ConversationSummary _summary(Map c) =>

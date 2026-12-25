@@ -24,6 +24,7 @@ sealed class FakeServer : HttpMessageHandler
     public string Title = "舊對話";
     public bool Down;
     public int ChatCalls;
+    public int Cleared, ClearStatus = 200;
     public TaskCompletionSource? Hold; // 讓讀取舊對話停在半路
 
     public static HttpResponseMessage Json(string body, int status = 200) =>
@@ -48,6 +49,9 @@ sealed class FakeServer : HttpMessageHandler
             case "/api/conversations/old":
                 if (Hold is not null) await Hold.Task;
                 return Json("""{"title":"舊對話","messages":[{"role":"user","content":"舊問題"},{"role":"assistant","content":"舊答案"}]}""");
+            case "/api/conversations/c1/clear":
+                if (ClearStatus == 200) Cleared++;
+                return Json(ClearStatus == 200 ? "{}" : "{\"detail\":\"壞了\"}", ClearStatus);
             case "/api/detect": return Json(Detections);
             case "/api/chat":
                 ChatCalls++;

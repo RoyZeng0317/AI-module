@@ -251,6 +251,8 @@ public partial class ChatView : UserControl
 
     // ── 輸入與指令候選 ────────────────────────────────────
 
+    bool _picking; // 使用者用上下鍵選過候選
+
     void OnInputKey(object? sender, KeyEventArgs e)
     {
         if (SuggestBox.IsVisible)
@@ -261,10 +263,13 @@ public partial class ChatView : UserControl
                     var n = Suggest.ItemCount;
                     Suggest.SelectedIndex = (Suggest.SelectedIndex + (e.Key == Key.Down ? 1 : n - 1)) % n;
                     Suggest.ScrollIntoView(Suggest.SelectedIndex);
+                    _picking = true;
                     e.Handled = true;
                     return;
                 case Key.Tab:
-                case Key.Enter when Suggest.SelectedItem is string pick && pick.TrimEnd() != Input.Text:
+                // 指令打完、還沒選引數時，Enter 直接送出，不替使用者挑第一個
+                case Key.Enter when Suggest.SelectedItem is string pick && pick.TrimEnd() != Input.Text
+                    && (_picking || Input.Text?.EndsWith(' ') != true):
                     Accept();
                     e.Handled = true;
                     return;
@@ -284,6 +289,7 @@ public partial class ChatView : UserControl
     {
         var options = ChatSession.Suggest(_main.State.Commands, Input.Text ?? "");
         Suggest.ItemsSource = options;
+        _picking = false;
         Suggest.SelectedIndex = options.Length > 0 ? 0 : -1;
         SuggestBox.IsVisible = options.Length > 0;
     }

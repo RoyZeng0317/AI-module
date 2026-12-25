@@ -29,6 +29,11 @@ public sealed class ChatSession(AppState app)
         var text = raw.Trim();
         if (text.Length == 0 || Thinking) return;
         _activity++;
+        if (text.Equals("/clear", StringComparison.OrdinalIgnoreCase))
+        {
+            await Clear();
+            return;
+        }
         if (RunLocal(text)) return;
         Messages.Add(new(Sender.User, text));
         await Ask(text);
@@ -92,13 +97,35 @@ public sealed class ChatSession(AppState app)
 
     public async Task Open(Conversation conversation)
     {
+        var activity = ++_activity; // 先加一：點回目前的對話，也代表不要剛才還在讀的那一段
         if (conversation.Id == ConversationId && Messages.Count > 0) return; // 已經開著，別打斷正在進行的回答
-        var activity = ++_activity;
         var loaded = await app.Api.LoadMessages(conversation.Id);
         if (activity != _activity) return;
         New();
         (ConversationId, Title) = (conversation.Id, conversation.Title);
         foreach (var m in loaded) Messages.Add(new(m.Role == "user" ? Sender.User : Sender.Sinco, m.Content));
+        Changed?.Invoke();
+    }
+
+    /// <summary>和網頁版的「清除對話」一樣：伺服器上的訊息也刪掉，但仍是同一段對話。</summary>
+    async Task Clear()
+    {
+        var activity = _activity;
+        try
+        {
+            if (ConversationId is not null) await app.Api.ClearMessages(ConversationId);
+        }
+        catch (ApiException e) when (e.Status == 404)
+        {
+            if (activity == _activity) ConversationId = null; // 對話已在別處刪除
+        }
+        catch (ApiException e)
+        {
+            if (activity == _activity) Note($"沒有清除成功：{e.Message}");
+            return;
+        }
+        if (activity != _activity) return;
+        Messages.Clear();
         Changed?.Invoke();
     }
 
@@ -122,10 +149,6 @@ public sealed class ChatSession(AppState app)
         var arg = split.Length > 1 ? split[1].Trim() : "";
         switch (split[0].ToLowerInvariant())
         {
-            case "/clear": // 和網頁版一樣：只清畫面，仍是同一段對話
-                Messages.Clear();
-                Changed?.Invoke();
-                break;
             case "/model" when app.Commands.ModelModes.Contains(arg):
                 app.Update(s => s.Mode = arg);
                 Note($"已切換模型：{arg}");
