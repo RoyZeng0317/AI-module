@@ -62,6 +62,7 @@ lib/ltxvideo_checkpoints/
 # 的第三方內容，不是本專案自己的程式碼/訓練產物，不進版控
 lib/index-tts/
 lib/indextts2_checkpoints/
+lib/kokoro_checkpoints/
 
 # nova 指令的 PyInstaller 打包產物（可用 pyinstaller 重新產生，機器相依、體積大，不進版控）
 /nova.exe

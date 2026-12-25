@@ -805,8 +805,9 @@ def _load_image_bgr(source: str, lang: str = "zh"):
     圖片本身的 bytes 交給本機的 YOLO 模型判讀，不是把圖片丟給任何雲端視覺
     API，一樣符合 Rule 06。
     """
-    import cv2
-    import numpy as np
+    if str(_WEB_BACKEND_DIR) not in sys.path:
+        sys.path.insert(0, str(_WEB_BACKEND_DIR))
+    from detector import load_image
 
     if source.lower().startswith(("http://", "https://")):
         try:
@@ -814,12 +815,12 @@ def _load_image_bgr(source: str, lang: str = "zh"):
             resp.raise_for_status()
         except requests.RequestException as exc:
             return None, _bilingual(lang, f"圖片下載失敗：{exc}", f"Failed to download the image: {exc}")
-        image = cv2.imdecode(np.frombuffer(resp.content, dtype=np.uint8), cv2.IMREAD_COLOR)
+        image = load_image(resp.content)
     else:
         path = Path(source).expanduser()
         if not path.is_file():
             return None, _bilingual(lang, f"找不到圖片檔案：{source}", f"Image file not found: {source}")
-        image = cv2.imread(str(path))
+        image = load_image(path)
 
     if image is None:
         return None, _bilingual(
@@ -840,7 +841,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     """
     if str(_WEB_BACKEND_DIR) not in sys.path:
         sys.path.insert(0, str(_WEB_BACKEND_DIR))
-    from detector import detect
+    from detector import detect_photo
 
     image, error = _load_image_bgr(source, lang=lang)
     if error is not None:
@@ -848,7 +849,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     assert image is not None  # _load_image_bgr 的合約：error 是 None 時 image 一定不是 None
 
     try:
-        detections = detect(image, conf=0.35)
+        detections = detect_photo(image, conf=0.35)
     except Exception as exc:  # ultralytics/模型端任何未預期錯誤都要看得到原因
         return _bilingual(lang, f"圖片辨識失敗：{exc}", f"Image recognition failed: {exc}")
 

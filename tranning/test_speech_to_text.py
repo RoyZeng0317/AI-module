@@ -9,14 +9,17 @@ each Chinese label gets its own fixed tone pattern (one tone per syllable),
 so the mapping is deterministic but is not real speech.
 """
 
+import io
 import json
 import wave
 from pathlib import Path
 
 import numpy as np
+import pytest
 
-from speech_to_text import (SAMPLE_RATE, recognize, recognize_waveform, remove_fillers, subsampled_length,
-                            train, waveform_to_logmel)
+import speech_to_text as stt
+from speech_to_text import (SAMPLE_RATE, add_noise, beam_search, lm_decode, load_waveform, recognize, recognize_waveform, remove_fillers,
+                            subsampled_length, train, trim_silence, waveform_to_logmel)
 
 TEXTS = ["你好", "謝謝", "再見"]
 TONES = {"你好": (220.0, 330.0), "謝謝": (440.0, 440.0), "再見": (550.0, 660.0)}
@@ -110,3 +113,84 @@ def test_remove_fillers_strips_english_filler_words():
 def test_remove_fillers_leaves_clean_text_unchanged():
     assert remove_fillers("我覺得這樣可以") == "我覺得這樣可以"
     assert remove_fillers("this works fine") == "this works fine"
+
+
+def _log(rows):
+    return np.log(np.array(rows, dtype=np.float64) + 1e-12)
+
+
+def test_beam_search_sums_paths_that_greedy_misses():
+    # greedy picks blank, blank (0.36), but "a" can be spelled three ways: 0.24 + 0.24 + 0.16 = 0.64
+    beams = beam_search(_log([[0.6, 0.4], [0.6, 0.4]]))
+    assert beams[0][0] == (1,)
+    assert np.exp(beams[0][1]) == pytest.approx(0.64)
+
+
+def test_beam_search_needs_a_blank_between_repeated_syllables():
+    together = dict(beam_search(_log([[0.0, 1.0], [0.0, 1.0]])))
+    assert max(together, key=together.get) == (1,)
+    apart = dict(beam_search(_log([[0.0, 1.0], [1.0, 0.0], [0.0, 1.0]])))
+    assert max(apart, key=apart.get) == (1, 1)
+
+
+def test_language_model_settles_a_near_tie():
+    class LM:
+        def decode_scored(self, sylls):
+            return "/".join(sylls), {"ni hao": -1.0}.get(" ".join(sylls), -20.0)
+    # the sound slightly prefers "li hao", the language model knows "ni hao"
+    log_probs = _log([[0.0, 0.45, 0.55, 0.0], [0.05, 0.0, 0.0, 0.95]])
+    assert lm_decode(log_probs, {1: "ni", 2: "li", 3: "hao"}, LM())[1] == ["ni", "hao"]
+
+
+def test_trim_silence_keeps_the_sentence_only():
+    speech = _make_tone("你好")
+    room = add_noise(np.zeros(SAMPLE_RATE * 2, dtype=np.float32) + 1e-4, snr_db=0, seed=1)
+    clip = np.concatenate([room, speech, room])
+    assert len(speech) <= len(trim_silence(clip)) <= len(speech) + 0.5 * SAMPLE_RATE
+    assert trim_silence(np.zeros(SAMPLE_RATE, dtype=np.float32)).size == 0
+    assert trim_silence(np.zeros(3, dtype=np.float32)).size == 0
+
+
+def test_add_noise_has_the_requested_level():
+    tone = _make_tone("你好")
+    noise = add_noise(tone, snr_db=10, color=1.0, seed=0) - tone
+    assert 10 * np.log10(np.mean(tone ** 2) / np.mean(noise ** 2)) == pytest.approx(10, abs=0.1)
+
+
+@pytest.fixture
+def tiny_model(tmp_path):
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps(_make_manifest(tmp_path, "t", repeats=2)), encoding="utf-8")
+    args = dict(train_manifest=manifest, val_manifest=manifest, audio_root=None, out_dir=tmp_path / "runs",
+                batch_size=4, hidden_size=16, num_layers=1, device="cpu")
+    return args
+
+
+def test_unusable_recordings_give_empty_text_not_a_crash(tiny_model):
+    train(epochs=1, **tiny_model)
+    for bad in ([], [0.0] * 50, np.zeros(SAMPLE_RATE), np.full(SAMPLE_RATE, np.nan), np.full(SAMPLE_RATE, 0.5)):
+        assert recognize_waveform(np.array(bad, dtype=np.float32), out_dir=tiny_model["out_dir"]) == ""
+
+
+def test_interrupted_training_resumes(tiny_model, monkeypatch):
+    # stop after the first of three epochs the way a crash would
+    real, saves = stt.EarlyStopper.step, []
+
+    def crash_in_second_epoch(self, *a):
+        saves.append(1)
+        if len(saves) == 2:
+            raise KeyboardInterrupt
+        return real(self, *a)
+    monkeypatch.setattr(stt.EarlyStopper, "step", crash_in_second_epoch)
+    with pytest.raises(KeyboardInterrupt):
+        train(epochs=3, schedule="onecycle", **tiny_model)
+    assert (tiny_model["out_dir"] / "best_model.pt").exists()          # usable even now
+    monkeypatch.setattr(stt.EarlyStopper, "step", real)
+    _, _, history = train(epochs=3, schedule="onecycle", resume=True, **tiny_model)
+    assert [h["epoch"] for h in history] == [1, 2, 3]
+
+
+def test_load_waveform_accepts_an_uploaded_file(tmp_path):
+    _write_wav(tmp_path / "a.wav", _make_tone("你好"))
+    from_path = load_waveform(tmp_path / "a.wav")
+    np.testing.assert_array_equal(load_waveform(io.BytesIO((tmp_path / "a.wav").read_bytes())), from_path)
