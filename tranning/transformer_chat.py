@@ -437,8 +437,10 @@ class ChatSFTDataset(Dataset):
     """
 
     def __init__(self, pairs: list[dict], tokenizer: BPETokenizer, block_size: int,
-                 typo_prob: float = 0.0):
+                 typo_prob: float = 0.0, confusion=None):
         self.block_size = block_size
+        # confusion: typo_corrector 的同音／形近字函式（可選），讓訓練噪聲像真實錯字
+        self.confusion = confusion
         self.tokenizer = tokenizer
         # typo_prob: chance a prompt gets re-noised on each __getitem__ (so a
         # different typo variant every epoch, same idea as chats.py's
@@ -464,7 +466,8 @@ class ChatSFTDataset(Dataset):
         seq, prompt_len = self.examples[idx]
         if self.typo_prob > 0 and self.typo_char_pool and self._rng.random() < self.typo_prob:
             pair = self.pairs[idx]
-            noisy = inject_typos(pair["prompt"], _TYPO_CHAR_RATE, self._rng, self.typo_char_pool)
+            noisy = inject_typos(pair["prompt"], _TYPO_CHAR_RATE, self._rng, self.typo_char_pool,
+                                 confusion=self.confusion)
             seq, prompt_len = self._build(noisy, self.tokenizer.encode(pair["reply"]))
         seq = seq + [PAD] * (self.block_size + 1 - len(seq))
         x = torch.tensor(seq[:-1], dtype=torch.long)
@@ -661,12 +664,20 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
              n_head: int = 6, dropout: float = 0.1, lr: float = 3e-4, weight_decay: float = 0.01,
              vocab_size: int = 8000, val_split: float = 0.1, patience: int = 5,
              device: str | None = None, gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION,
-             checkpoint_every: int = 0):
+             checkpoint_every: int = 0, segmenter_dir: Path | None = None):
+    """segmenter_dir（可選，2026-12-25）：fine_segmenter 的模型資料夾（例如
+    tranning/segmenter_runs）。給了就讓 BPE 先依詞斷開再合併（見 bpe_tokenizer
+    docstring），斷詞器與錯字統計會一起存進 out_dir/segmenter/，之後 finetune()
+    會用它產生「像真實錯字」的訓練噪聲、reply() 會在推論前先糾正錯字。"""
     device = _resolve_device(device)
     _cap_gpu_memory(device, gpu_mem_fraction)
     text = Path(corpus_path).read_text(encoding="utf-8")
 
-    tokenizer = BPETokenizer.train([text], vocab_size=vocab_size)
+    segmenter = None
+    if segmenter_dir is not None:
+        from fine_segmenter import Segmenter
+        segmenter = Segmenter.load(segmenter_dir)
+    tokenizer = BPETokenizer.train([text], vocab_size=vocab_size, segmenter=segmenter)
     ids = tokenizer.encode(text)
 
     split = int(len(ids) * (1 - val_split))
@@ -754,7 +765,8 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
     print(f"[finetune] trainable params: {n_trainable:,} / {n_total:,} "
           f"({n_trainable / max(n_total, 1):.0%})", flush=True)
 
-    train_dataset: Dataset = ChatSFTDataset(train_pairs, tokenizer, block_size, typo_prob=typo_noise_prob)
+    train_dataset: Dataset = ChatSFTDataset(train_pairs, tokenizer, block_size, typo_prob=typo_noise_prob,
+                                            confusion=_typo_confusion(pretrain_dir, tokenizer))
     if lm_corpus is not None and lm_mix_ratio > 0:
         lm_ids = tokenizer.encode(Path(lm_corpus).read_text(encoding="utf-8"))
         rehearsal = _RehearsalDataset(LMChunkDataset(lm_ids, block_size),
@@ -825,6 +837,34 @@ def context_enabled(out_dir: Path = DEFAULT_FINETUNE_DIR) -> bool:
     return path.is_file() and json.loads(path.read_text(encoding="utf-8")).get("context_format") == FORMAT_VERSION
 
 
+def _load_corrector(model_dir: Path, tokenizer: BPETokenizer):
+    """model_dir/segmenter/ 有錯字統計時回傳 TypoCorrector，否則 None（舊 checkpoint
+    沒有這個資料夾，行為跟以前完全一樣）。"""
+    seg_dir = Path(model_dir) / "segmenter"
+    key = str(seg_dir.resolve())
+    if key not in _loaded_correctors:
+        corrector = None
+        try:
+            from typo_corrector import TypoCorrector
+            if TypoCorrector.available(seg_dir):
+                corrector = TypoCorrector.load(seg_dir, tokenizer.segmenter)
+        except (ImportError, OSError, ValueError, KeyError) as exc:
+            # 缺套件或錯字統計檔壞掉（破壞測試：把 typo_stats.json 截斷）時只停用糾錯，
+            # 不要讓整個聊天掛掉
+            print(f"[transformer_chat] 錯字糾正停用：{exc!r}", flush=True)
+            corrector = None
+        _loaded_correctors[key] = corrector
+    return _loaded_correctors[key]
+
+
+_loaded_correctors: dict[str, Any] = {}
+
+
+def _typo_confusion(model_dir: Path, tokenizer: BPETokenizer):
+    corrector = _load_corrector(model_dir, tokenizer)
+    return corrector.confusion_fn() if corrector is not None else None
+
+
 def _load_gpt(out_dir: Path, device: str | None = None):
     device = _resolve_device(device)
     key = (str(out_dir), device)
@@ -856,7 +896,8 @@ def _load_gpt(out_dir: Path, device: str | None = None):
 def reply(message: str, out_dir: Path = DEFAULT_FINETUNE_DIR, max_new_tokens: int = 60,
           temperature: float = 0.7, top_k: int = 30, top_p: float = 0.85,
           repetition_penalty: float = 1.3, device: str | None = None, *,
-          history: list[tuple[str, str]] | None = None, context_format: str | None = None) -> str:
+          history: list[tuple[str, str]] | None = None, context_format: str | None = None,
+          correct_typos: bool = True) -> str:
     """Generate a reply from the fine-tuned GPT checkpoint at out_dir (expects
     prompt+<sep>+reply-structured training, i.e. a finetune() output).
 
@@ -868,6 +909,10 @@ def reply(message: str, out_dir: Path = DEFAULT_FINETUNE_DIR, max_new_tokens: in
         return "Transformer 模型尚未訓練，請先執行 `python transformer_chat.py pretrain --corpus ...`，再執行 `finetune`。"
 
     model, tokenizer, block_size, device = loaded
+    if correct_typos:
+        corrector = _load_corrector(Path(out_dir), tokenizer)
+        if corrector is not None:
+            message = corrector.correct(message).text
     config = json.loads((Path(out_dir) / "config.json").read_text(encoding="utf-8"))
     formatting = context_format or config.get("context_format")
     if formatting not in (None, "legacy", FORMAT_VERSION):
@@ -939,6 +984,9 @@ def main():
     p_pre.add_argument("--gpu-mem-fraction", type=float, default=DEFAULT_GPU_MEM_FRACTION,
                         help="cap this process to this fraction of total VRAM on CUDA devices "
                              "(see DEFAULT_GPU_MEM_FRACTION docstring); pass 0/negative to disable the cap")
+    p_pre.add_argument("--segmenter-dir", type=Path, default=None,
+                        help="fine_segmenter 模型資料夾（例如 tranning/segmenter_runs）：BPE 依詞斷開再合併，"
+                             "並啟用 finetune 的真實錯字噪聲與 reply 的推論前糾錯")
     p_pre.add_argument("--checkpoint-every", type=int, default=0,
                         help="also save weights to <out-dir>/checkpoint/ every N epochs (0 = off); "
                              "resume an interrupted run with --pretrain-dir/--out-dir pointed at it")
@@ -1006,7 +1054,8 @@ def main():
         pretrain(args.corpus, args.out_dir, args.epochs, args.batch_size, args.block_size,
                   args.n_layer, args.n_embd, args.n_head, args.dropout, args.lr,
                   args.weight_decay, args.vocab_size, args.val_split, args.patience,
-                  gpu_mem_fraction=gpu_mem_fraction, checkpoint_every=args.checkpoint_every)
+                  gpu_mem_fraction=gpu_mem_fraction, checkpoint_every=args.checkpoint_every,
+                  segmenter_dir=args.segmenter_dir)
     elif args.command == "finetune":
         gpu_mem_fraction = args.gpu_mem_fraction if args.gpu_mem_fraction > 0 else None
         finetune(args.data, args.pretrain_dir, args.out_dir, args.epochs, args.batch_size,

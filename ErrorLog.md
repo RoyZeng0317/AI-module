@@ -1,5 +1,28 @@
 # Error Log
 
+## 2026-12-25：細粒度斷詞＋錯字容錯（取代 jieba 的方向）——三步測試紀錄
+
+**做了什麼**：新增 `tranning/fine_segmenter.py`（詞典＋BMES 平均感知器，word／fine／char 三層顆粒度，繁簡逐字正規化共用統計）、`tranning/typo_corrector.py`（同音／近音／形近字＋英文編輯距離，用斷詞分數＋字雙連當語境）、`tranning/segmentation_data.py`（下載 SIGHAN 2005 icwb2 四份人工斷詞語料、訓練、評估）。接進 transformer：`bpe_tokenizer.py` 可選 `segmenter=`（BPE 只在詞內合併）、`transformer_chat.py pretrain --segmenter-dir`、finetune 的錯字噪聲改用真實易混字、`reply()` 推論前先糾錯。全部預設關閉，舊 checkpoint 行為不變。
+
+**第一步：整個跑起來**。下載約 1000 萬詞語料，CPU 訓練斷詞器約 7.5 分鐘；用 300KB 維基語料＋742 筆對話跑 pretrain→finetune→帶錯字 reply（CPU 小模型，只驗證流程，回答品質不代表任何東西）。斷詞器與錯字統計會整包複製進 checkpoint 的 `segmenter/`。
+
+**目標與結果（SIGHAN 測試集，依使用者規則三次未達標即停）**：
+- 斷詞 F1 目標 0.93。第 1 版 AS 0.890／CityU 0.926；第 2 版（修全形數字、單一 jackknife 模型）AS 0.911／CityU 0.938；第 3 版（標註器多用 AS 語料，650 萬字）AS 0.924／CityU 0.929／MSR 0.841／PKU 0.881。**未達標**，採用第 3 版。MSR／PKU 偏低主要是斷詞標準不同（例如 PKU 把「第一」拆開），不全是錯誤。
+- 錯字（每句換一個字：同音 70%／近音 15%／形近 15%）目標：改回率 ≥60%、乾淨句誤改 ≤5%。第 1 版改回 20~33%、誤改 44~70%；第 2 版（在訓練句上網格搜尋成本）AS 66%/4.2%、CityU 63%/12%；第 3 版（冷僻字保護、重複字保護）AS 64%/3.4%、CityU 62%/7.4%、MSR 75%/5.0%。**CityU（香港粵語新聞）誤改未達標**。斷詞 F1：帶錯字 0.865 → 糾正後 0.912（乾淨 0.928）。造錯字與糾錯用同一套易混字表，數字對表外錯字偏樂觀。
+
+**第二步：破壞測試，看到的錯誤與修法**：
+1. 漢字範圍寫錯：「豈」打成 U+8C48 而不是相容字 U+F900，範圍變成 U+8C48–U+FAFF，韓文、私用區都被當漢字。改用跳脫碼 `CJK_CLASS`，另把假名、韓文各自成一塊。已加回歸測試。
+2. 冷僻字被亂改：「鬱龘靐齉爩」被改成「鬱達並齉與」（沒見過的字斷詞分數很低，換成常用字就加分）。語料出現少於 5 次的字一律不動。
+3. 帶重音的英文被吃字：「naïve」camelCase 拆分把 ï 丟掉，`pretokenize` 拼不回原文。改成拆出來拼得回原字串才拆，拉丁擴充字母也算英文。
+4. 近音字進不了候選：「因該→應該」（yin/ying）沒改，因為同音字把 30 個候選名額用光。近音另給 15 個名額。**但修好候選後「因該」仍未被改**（近音成本 2.0＋先驗 6.0 大於語境增益 7.25），因已用完三次調參，保留為待辦。
+5. 錯字統計檔壞掉（截斷 JSON）會讓 `reply()` 整個丟例外。改成只停用糾錯並印警告。
+6. 細拆偏好高頻單字：「高鐵票」→「高／鐵票」、「中英文字」→「中／英文字」。四字以內改用 maximin 挑切法，變成「高鐵／票」「中英／文字」。
+其他破壞項目正常：空字串、純空白、emoji、程式碼、網址、2 萬字長文（約 9 秒，主要花在糾錯）、全形、連字、NUL／零寬字元、擴充 B 區漢字；`pretokenize` 接回去都等於原文。
+
+**測試**：`test_fine_segmenter.py` 18 項＋`test_bpe_tokenizer.py`＋`test_transformer_chat.py` 通過。`test_context_format.py::test_context_training_tiny_cpu_and_overlap_rejected`、`test_context_v2.py::test_make_dataset_has_no_unk_and_refuses_overwrite` 失敗，改動前就失敗（缺檔 FileNotFoundError），與本次無關。
+
+**還沒做**：真實 4060 上用 `--segmenter-dir` 重跑 pretrain／finetune 並跟現有 `gpt_chat_runs` 比回答；粵語用字的誤改；多字連錯（「窩門因該號號雪習」只改得動「學」）；漏字、多字。
+
 ## 2026-12-17：VoiceRecorder 錄音接近靜音
 
 使用者回報錄音異常。預設輸入為 Realtek 立體聲混音，原程式沒有指定麥克風。既有 zh/voice_001.wav 長度 5 秒，16-bit 峰值只有 6，通過了原先的全零檢查。已加入輸入裝置選單和低音量檢查。

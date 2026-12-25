@@ -59,9 +59,15 @@ def _build_char_pool(entries: list[dict], field: str) -> list[str]:
     return sorted(pool) or list(string.ascii_lowercase)
 
 
-def inject_typos(text: str, rate: float, rng: random.Random, char_pool: list[str]) -> str:
+def inject_typos(text: str, rate: float, rng: random.Random, char_pool: list[str],
+                 confusion=None) -> str:
     """回傳 text 的一個帶錯字版本。rate 是每個字元觸發噪聲的機率，char_pool
     是「替換」操作用的候選字元池（來自整份訓練資料的詞彙，涵蓋中英文）。
+
+    confusion（可選）：ch -> [可能打錯成的字, ...] 的函式（typo_corrector 的
+    同音／近音／形近字）。有給的話，漢字的「替換」改從這裡抽——真實的注音／
+    拼音輸入錯字大多是同音字，隨機抽字表跟真實錯字分佈差很多。沒給時行為
+    跟原本完全一樣。
     """
     chars = list(text)
     out: list[str] = []
@@ -85,9 +91,14 @@ def inject_typos(text: str, rate: float, rng: random.Random, char_pool: list[str
             i += 2
         else:
             lower = ch.lower()
+            similar = confusion(ch) if confusion is not None else None
             if lower in _KEYBOARD_NEIGHBORS:
                 repl = rng.choice(_KEYBOARD_NEIGHBORS[lower])
                 out.append(repl.upper() if ch.isupper() else repl)
+            elif similar:
+                # 前面的候選比較常見（同音、高頻），用遞減權重偏向它們
+                weights = [1.0 / (k + 1) for k in range(len(similar))]
+                out.append(rng.choices(similar, weights=weights)[0])
             else:
                 out.append(rng.choice(char_pool))
             i += 1

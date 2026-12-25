@@ -201,3 +201,7 @@ output/test_character_image_close_review.py
 # 施密特觸發器訓練的中途存檔點（--checkpoint-every，只用於中斷後接續訓練；正式模型在 run 目錄本身）
 tranning/schmitt_pretrain_runs/checkpoint/
 tranning/schmitt_chat_runs/checkpoint/
+
+# 斷詞訓練語料（segmentation_data.py --download 可重新下載）與訓練產物
+data/segmentation/icwb2/
+tranning/segmenter_runs/
