@@ -48,3 +48,7 @@ v2 L1用教材相對白底的差值作連續前景權重，逐張平均權重正
 ## 第二輪實跑狀態（2026-10-30）
 
 v2已個別核准並完成111epochs／1665updates，early stop後保留best81，候選目錄lib/img_runs/t2i_shapes/pilot_v2。可用同一generate介面／CLI指定該out-dir，但品質未驗收，嚴格seen0/24、dev0/6；confirm/test未開。藍色與格紋目視改善，邊界混色及未見組合形狀干擾仍需處理。詳見[第二輪結果](../data/imagegen_shapes/PILOT_V2_RESULT.md)。
+
+## 直接生圖（2026-12-25）
+
+新方向不用躁點，見 `tranning/imagegen/direct_draw.py`。v1／v2 的 CVAE 把提示詞做平均池化、把多種可能的圖平均成一張，這兩點推測是邊緣混色的原因；新模型保留字序，並用離散圖塊逐塊產生。是否真的改善，要等正式訓練後用同一支評分器比較。
