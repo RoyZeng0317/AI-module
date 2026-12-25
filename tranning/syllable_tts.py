@@ -37,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
-from pinyin_units import PAUSE, strip_tone, to_syllables
+from pinyin_units import PAUSE, read_numbers, strip_tone, to_syllables
 from speech_to_text import SAMPLE_RATE, load_waveform
 
 HERE = Path(__file__).resolve().parent
@@ -158,7 +158,7 @@ class SyllableVoice:
         syllables become a short silence so the rhythm stays intact."""
         pieces: list[np.ndarray] = []
         missing: list[str] = []
-        for syl in to_syllables(text, keep_pauses=True):
+        for syl in to_syllables(read_numbers(text), keep_pauses=True):
             if syl == PAUSE:
                 pieces.append(np.zeros(PAUSE_SAMPLES, dtype=np.float32))
                 continue

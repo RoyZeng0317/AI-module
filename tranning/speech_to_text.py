@@ -625,6 +625,39 @@ def recognize(audio_path: Path, out_dir: Path = DEFAULT_OUT_DIR) -> str:
     return recognize_waveform(load_waveform(Path(audio_path)), out_dir)
 
 
+def evaluate(manifest: Path, audio_root: Path | None = None, out_dir: Path = DEFAULT_OUT_DIR,
+             lm_dir: Path | None = None, limit: int | None = None, snr_db: float | None = None) -> dict:
+    """Error rates of the whole recognize_waveform() path on labelled clips
+    (use speakers and sentences the model was not trained on). Pooled over
+    all clips, so long sentences count for more. snr_db adds background noise."""
+    from pinyin_units import CJK_RE
+
+    records = json.loads(Path(manifest).read_text(encoding="utf-8"))
+    if limit and limit < len(records):
+        records = random.Random(0).sample(records, limit)
+    root = Path(audio_root) if audio_root else Path(manifest).resolve().parent
+    totals = {"clips": 0, "chars": 0, "char_errors": 0.0, "syllable_errors": 0.0, "exact": 0, "empty": 0}
+    for i, r in enumerate(records):
+        target = "".join(CJK_RE.findall(remove_fillers(r["text"])))
+        if not target:
+            continue
+        wave_ = load_waveform(root / r["audio"])
+        if snr_db is not None:
+            wave_ = add_noise(wave_, snr_db, color=1.0, seed=i)
+        text = "".join(CJK_RE.findall(recognize_waveform(wave_, out_dir, lm_dir)))
+        want, got = to_syllables(target, tones=False), to_syllables(text, tones=False)
+        totals["clips"] += 1
+        totals["chars"] += len(target)
+        totals["char_errors"] += char_error_rate(text, target) * len(target)
+        totals["syllable_errors"] += syllable_error_rate(got, want) * len(want)
+        totals["exact"] += text == target
+        totals["empty"] += not text
+    n, chars = max(totals["clips"], 1), max(totals["chars"], 1)
+    return {"clips": totals["clips"], "syllable_error_rate": totals["syllable_errors"] / chars,
+            "char_error_rate": totals["char_errors"] / chars, "exact_sentences": totals["exact"] / n,
+            "no_answer": totals["empty"] / n}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Train or run the from-scratch syllable CTC speech recognizer")
     parser.add_argument("--train-manifest", type=Path, help='JSON file of [{"audio": ..., "text": ...}, ...]')
@@ -650,8 +683,17 @@ def main():
     parser.add_argument("--resume", action="store_true", help="continue an interrupted run in --out-dir")
     parser.add_argument("--recognize", type=Path, default=None,
                         help="skip training; transcribe this WAV file with --out-dir's checkpoint")
+    parser.add_argument("--evaluate", type=Path, default=None,
+                        help="skip training; print the error rates on this manifest")
+    parser.add_argument("--limit", type=int, default=None, help="with --evaluate: only this many clips")
+    parser.add_argument("--noise-snr", type=float, default=None, help="with --evaluate: add noise this many dB below")
     args = parser.parse_args()
 
+    if args.evaluate:
+        for name, value in evaluate(args.evaluate, args.audio_root, args.out_dir, limit=args.limit,
+                                    snr_db=args.noise_snr).items():
+            print(f"{name}: {value:.3f}" if isinstance(value, float) else f"{name}: {value}")
+        return
     if args.recognize:
         print(recognize(args.recognize, out_dir=args.out_dir))
         return

@@ -104,7 +104,7 @@ def _to_simplified(text: str) -> str:
     return OpenCC("t2s").convert(text)
 
 
-_SAY_AS = {"sinco": "sing co", "pytorch": "pie torch"}          # 字典沒有的名字，用唸起來相近的英文字代替
+_SAY_AS = {"sinco": "sing co", "pytorch": "pie torch", "wifi": "why fie", "iphone": "eye phone"}          # 字典沒有的名字，用唸起來相近的英文字代替
 _english: set[str] | None = None
 
 
@@ -134,6 +134,14 @@ def _spell_english(text: str, known: set[str]) -> str:
     return re.sub(r"[A-Za-z]+(?:'[a-z]+)?", lambda m: f" {one(m.group())} ", text)
 
 
+def _read_numbers(text: str) -> str:
+    tranning = str(Path(__file__).resolve().parents[1] / "tranning")
+    if tranning not in sys.path:
+        sys.path.append(tranning)
+    from pinyin_units import read_numbers
+    return read_numbers(text)
+
+
 def speakable(text: str) -> str:
     """把聊天回覆變成適合唸的文字：程式碼、網址、Markdown 符號、表情符號不唸；
     英文字的處理見 _spell_english()。"""
@@ -142,7 +150,10 @@ def speakable(text: str) -> str:
     text = re.sub(r"https?://[^\s，。；、）)]+", "網址", text)
     text = re.sub(r"^\s*(?:[#>]+|[-*+])\s+", "", text, flags=re.M)
     text = re.sub(r"[*`~|]+", "", text)
-    text = "".join(c for c in text if c.isalnum() or c.isspace() or c in "，。！？、；：,.!?;:'%％+-=/°℃（）()「」《》")
+    text = re.sub(r"(?<![A-Za-z])C\+\+", "C 加加", text)
+    text = re.sub(r"(?<![A-Za-z])C#", "C sharp", text)
+    text = _read_numbers(text)
+    text = "".join(c for c in text if c.isalnum() or c.isspace() or c in "，。！？、；：,.!?;:'（）()「」《》")
     return re.sub(r"[ \t]+", " ", text).strip()
 
 

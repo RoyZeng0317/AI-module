@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import syllable_tts as tts
+from pinyin_units import read_numbers
 from speech_to_text import SAMPLE_RATE
 
 
@@ -124,3 +125,12 @@ def test_play_stream_stops_quickly_and_reports_synthesis_errors(monkeypatch):
         raise RuntimeError("no model")
     with pytest.raises(RuntimeError, match="no model"):
         tts.play_stream(broken())
+
+
+@pytest.mark.parametrize("written,said", [
+    ("電話0912345678", "電話零九一二三四五六七八"), ("1,250元", "一千二百五十元"), ("1,2,3", "一,二,三"),
+    ("14:30開會", "十四點三十分開會"), ("9:05", "九點零五分"), ("8:00", "八點"), ("20%的人", "百分之二十的人"),
+    ("-5°C", "零下五度"), ("攝氏-5°C", "攝氏零下五度"), ("氣溫18.5°C", "氣溫十八點五度"), ("2026年12月25日", "二零二六年十二月二十五日"),
+    ("2個人", "兩個人"), ("12個", "十二個"), ("3-5天", "三-五天"), ("A-2", "A-二"), ("沒有數字", "沒有數字")])
+def test_numbers_are_read_the_way_people_say_them(written, said):
+    assert read_numbers(written) == said

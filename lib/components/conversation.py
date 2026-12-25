@@ -11,7 +11,7 @@ record from the default microphone, then run the from-scratch STT model
 (tranning/speech_to_text.py: syllable CTC acoustic model + syllable_lm.py
 language model) to turn the recording into text. A reply to a spoken
 message is read aloud by tranning/syllable_tts.py (your own recorded
-syllables). No cloud speech API (Rule 06). Kept free of
+syllables, or the downloaded offline Kokoro voice). No cloud speech API (Rule 06). Kept free of
 any Tkinter drawing logic on purpose — home_screen.py owns the waveform
 canvas and decides how recording state gets shown; this module only knows
 about audio in/out and text.
@@ -39,7 +39,7 @@ from lib.components.markdown_view import insert_markdown  # noqa: E402
 import lib.components.conversation_store as convo_store  # noqa: E402
 from lib.components.session_store import record_turn  # noqa: E402
 from speech_to_text import SAMPLE_RATE, recognize_waveform  # noqa: E402
-from syllable_tts import speak_async  # noqa: E402
+from syllable_tts import speak_async, stop_speaking  # noqa: E402
 
 # shorter than this is almost certainly an accidental click, not real speech
 MIN_UTTERANCE_SECONDS = 0.2
@@ -65,6 +65,7 @@ def start_recording(on_level: Optional[Callable[[float], None]] = None) -> None:
     if _recording:
         return
 
+    stop_speaking()          # 開始說話就讓 sinco 閉嘴，才不會把它的聲音錄進去
     _frames = []
     _recording = True
 
