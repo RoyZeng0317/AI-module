@@ -79,11 +79,91 @@ def _word_counter(lines: list[str], max_len: int) -> Counter:
     return c
 
 
+def split_dev(lines: list[str], n: int, seed: int, dev_path: Path) -> list[str]:
+    """固定抽 n 句當驗證集寫到 dev_path，回傳剩下的訓練句。同一個 seed 每次抽到的都一樣。"""
+    if n <= 0:
+        return lines
+    idx = list(range(len(lines)))
+    random.Random(f"dev-{seed}-{dev_path.stem}").shuffle(idx)
+    dev_idx = set(idx[:n])
+    dev_path.write_text("\n".join(lines[i] for i in sorted(dev_idx)) + "\n", encoding="utf-8")
+    return [l for i, l in enumerate(lines) if i not in dev_idx]
+
+
+_STRIP_RE = None
+
+
+def sentence_key(line: str) -> str:
+    """重複句比對用的鍵：去空白（斷詞標記）、繁簡與全半形統一，再去掉標點與數字——
+    「同一句話只差標點或數字」也算重複。"""
+    global _STRIP_RE
+    import re
+    if _STRIP_RE is None:
+        from fine_segmenter import CJK_CLASS
+        _STRIP_RE = re.compile(f"[^{CJK_CLASS}A-Za-z]")
+    return _STRIP_RE.sub("", canonical("".join(line.split())))
+
+
+def check_leakage(data_dir: Path = DATA_DIR, min_len: int = 6, split: str = "test") -> dict:
+    """訓練檔 vs 測試檔（或 dev）的重複句檢查。兩種：
+      exact     去掉空白後一模一樣
+      normalized 繁簡、全半形、標點、數字都忽略後一樣
+    min_len：正規化後少於這麼多字的短句（「謝謝」「是的」）不算洩漏，自然語言本來就會重複。
+    回傳每份語料的統計和重複句清單，leaked_keys 給 evaluate 排除用。"""
+    report = {}
+    train_all_exact: Counter = Counter()
+    train_all_norm: Counter = Counter()
+    for n in ("as", "cityu", "msr", "pku"):
+        p = data_dir / f"{n}_training.utf8"
+        if p.exists():
+            for l in read_lines(p):
+                train_all_exact["".join(l.split())] += 1
+                train_all_norm[sentence_key(l)] += 1
+    if split == "dev":
+        # dev 是從訓練檔切出來的：先把 dev 句本身從計數扣掉一次，剩下的才是「訓練裡另外
+        # 還有一份一樣的句子」
+        for n in ("as", "cityu", "msr", "pku"):
+            p = data_dir / f"{n}_dev.utf8"
+            if p.exists():
+                for l in read_lines(p):
+                    train_all_exact["".join(l.split())] -= 1
+                    train_all_norm[sentence_key(l)] -= 1
+    for n in ("as", "cityu", "msr", "pku"):
+        p = data_dir / f"{n}_{split}.utf8"
+        if not p.exists():
+            continue
+        lines = read_lines(p)
+        exact = norm = 0
+        examples, leaked = [], []
+        for l in lines:
+            raw, key = "".join(l.split()), sentence_key(l)
+            if len(key) < min_len:
+                continue
+            if train_all_exact[raw] > 0:
+                exact += 1
+                leaked.append(key)
+                if len(examples) < 5:
+                    examples.append(raw[:40])
+            elif train_all_norm[key] > 0:
+                norm += 1
+                leaked.append(key)
+        report[n] = {"sentences": len(lines), "exact_dup": exact, "normalized_dup": norm,
+                     "dup_ratio": round((exact + norm) / max(len(lines), 1), 4),
+                     "examples": examples, "leaked_keys": leaked}
+        print(f"[leakage] {n}_{split}: {len(lines)} 句，完全重複 {exact}，正規化後重複 {norm}"
+              f"（{report[n]['dup_ratio']:.2%}） 例：{examples[:3]}", flush=True)
+    return report
+
+
 def build(out_dir: Path = DEFAULT_OUT, data_dir: Path = DATA_DIR, raw_corpus: Path | None = DEFAULT_RAW_CORPUS,
           tagger_chars: int = 4_000_000, epochs: int = 3, seed: int = 0,
-          prune: float = 0.05) -> Segmenter:
+          prune: float = 0.05, dev_lines: int = 2000) -> Segmenter:
     t0 = time.time()
     corpora = {n: read_lines(data_dir / f"{n}_training.utf8") for n in ("as", "cityu", "msr", "pku")}
+    # 驗證集：從每份訓練檔固定抽 dev_lines 句，完全不參與詞典、標註器、錯字統計，
+    # 只拿來挑版本／調參。測試集只在最後量一次（2026-12-25 改：之前是看測試分數挑版本）
+    corpora = {n: split_dev(lines, dev_lines, seed, data_dir / f"{n}_dev.utf8")
+               for n, lines in corpora.items()}
     seg = Segmenter()
     for n, lines in corpora.items():
         seg.add_segmented(lines)
@@ -128,26 +208,37 @@ def build(out_dir: Path = DEFAULT_OUT, data_dir: Path = DATA_DIR, raw_corpus: Pa
     corrector = TypoCorrector.train(seg, texts)
     corrector.save(out_dir)
     meta = {"sources": [n for n in FILES if n.endswith("_training")], "raw_corpus": str(raw_corpus) if raw_texts else None,
-            "tagger_chars": n_chars, "epochs": epochs, "seconds": round(time.time() - t0, 1),
+            "tagger_chars": n_chars, "epochs": epochs, "dev_lines_per_corpus": dev_lines, "seconds": round(time.time() - t0, 1),
             "lexicon_words": len(seg.word_counts), "tagger_features": len(seg.tagger.weights)}
     (Path(out_dir) / "build_info.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[build] 完成：{meta}", flush=True)
     return seg
 
 
-def run_evaluation(out_dir: Path = DEFAULT_OUT, data_dir: Path = DATA_DIR) -> dict:
+def run_evaluation(out_dir: Path = DEFAULT_OUT, data_dir: Path = DATA_DIR, split: str = "test",
+                   exclude_leaked: bool = True) -> dict:
+    """split="dev" 挑版本用；"test" 只在最後量一次。exclude_leaked：另外算一份
+    「排除跟訓練檔重複的句子」的分數。"""
     seg = Segmenter.load(out_dir)
+    leaks = check_leakage(data_dir, split=split) if exclude_leaked else {}
     results = {}
     for name in ("as", "cityu", "msr", "pku"):
-        path = data_dir / f"{name}_test.utf8"
-        if path.exists():
-            results[name] = evaluate(seg, read_lines(path))
-            print(name, results[name], flush=True)
+        path = data_dir / f"{name}_{split}.utf8"
+        if not path.exists():
+            continue
+        lines = read_lines(path)
+        results[name] = evaluate(seg, lines)
+        if name in leaks and leaks[name]["leaked_keys"]:
+            bad = set(leaks[name]["leaked_keys"])
+            clean = [l for l in lines if sentence_key(l) not in bad]
+            results[name]["f1_without_dups"] = evaluate(seg, clean)["f1"]
+            results[name]["sentences_without_dups"] = len(clean)
+        print(f"{name}_{split}", results[name], flush=True)
     return results
 
 
 def evaluate_typos(out_dir: Path = DEFAULT_OUT, data_dir: Path = DATA_DIR, n_sents: int = 1000,
-                   seed: int = 0, names=("as", "cityu", "msr")) -> dict:
+                   seed: int = 0, names=("as", "cityu", "msr"), split: str = "test") -> dict:
     """錯字容錯評估：在 SIGHAN 測試句上每句隨機換掉一個字（同音 70%、近音 15%、
     形近 15%，跟真實輸入法錯字的比例大致相近），量三件事：
       fixed            被改回原句的比例
@@ -160,7 +251,7 @@ def evaluate_typos(out_dir: Path = DEFAULT_OUT, data_dir: Path = DATA_DIR, n_sen
     corr = TypoCorrector.load(out_dir, seg)
     report = {}
     for name in names:
-        path = data_dir / f"{name}_test.utf8"
+        path = data_dir / f"{name}_{split}.utf8"
         if not path.exists():
             continue
         lines = [l for l in read_lines(path) if 8 <= len("".join(l.split())) <= 60]
@@ -224,6 +315,10 @@ def main():
     parser.add_argument("--evaluate", action="store_true")
     parser.add_argument("--evaluate-typos", action="store_true", help="錯字容錯評估（見 evaluate_typos）")
     parser.add_argument("--typo-sents", type=int, default=1000)
+    parser.add_argument("--split", choices=("dev", "test"), default="dev",
+                        help="評估用哪一份：dev 挑版本／調參用（預設），test 只在最後量一次")
+    parser.add_argument("--check-leakage", action="store_true", help="訓練檔 vs dev/test 重複句檢查")
+    parser.add_argument("--dev-lines", type=int, default=2000, help="每份訓練檔切出幾句當驗證集")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--raw-corpus", type=Path, default=DEFAULT_RAW_CORPUS,
@@ -234,11 +329,14 @@ def main():
     if args.download:
         download(args.data_dir)
     if args.build:
-        build(args.out, args.data_dir, args.raw_corpus, args.tagger_chars, args.epochs)
+        build(args.out, args.data_dir, args.raw_corpus, args.tagger_chars, args.epochs,
+              dev_lines=args.dev_lines)
+    if args.check_leakage:
+        check_leakage(args.data_dir, split=args.split)
     if args.evaluate:
-        run_evaluation(args.out, args.data_dir)
+        run_evaluation(args.out, args.data_dir, split=args.split)
     if args.evaluate_typos:
-        evaluate_typos(args.out, args.data_dir, args.typo_sents)
+        evaluate_typos(args.out, args.data_dir, args.typo_sents, split=args.split)
 
 
 if __name__ == "__main__":

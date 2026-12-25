@@ -1,5 +1,19 @@
 # Error Log
 
+## 2026-12-25（續）：斷詞評估的資料洩漏修正——驗證集挑版本＋重複句檢查
+
+使用者問各功能訓練有沒有用 k-fold 避免 data leakage。檢查結果：斷詞器、錯字糾正器、transformer 都是固定分割、沒有用 k-fold；測試句沒有進訓練，但有兩個漏洞：(1) 第 2、3 版斷詞器是看**測試集**分數挑的，測試集等於參與了選模型；(2) 沒檢查 SIGHAN 訓練檔與測試檔之間有沒有重複句。
+
+修正（`tranning/segmentation_data.py`）：
+- `split_dev()`：每份訓練檔固定抽 2000 句寫到 `data/segmentation/icwb2/<語料>_dev.utf8`，完全不進詞典、標註器、錯字統計。`--evaluate`／`--evaluate-typos` 預設改量 dev，`--split test` 才量測試集。
+- `check_leakage()`／`--check-leakage`：比對「去空白後完全相同」與「繁簡、全半形、標點、數字都忽略後相同」兩種重複，正規化後少於 6 字的短句不算。`--evaluate` 會另外報 `f1_without_dups`。
+- 重複句結果：測試集 AS 40 句（0.28%）、CityU 0、MSR 18（0.45%）、PKU 17（0.87%），多半是「（新華社記者某某攝）」「值得注意的是，」這類固定句。驗證集裡 AS 有 3.8% 在訓練檔別處另有一份（AS 語料本身有重複句）。
+
+重新挑版本：候選 A（標註器 400 萬字）、候選 B（650 萬字）都重訓，**只看驗證集**挑，標準是 AS＋CityU 驗證集 F1 平均：A 0.941、B 0.951，選 B。測試集只量一次：AS 0.925（排除重複 0.925）、CityU 0.927、MSR 0.841、PKU 0.882；錯字改回 AS 64%／CityU 62%／MSR 75%，誤改 3.4%／7.2%／4.8%。跟先前看測試集挑出來的數字（AS 0.924／CityU 0.929）幾乎一樣，表示先前的偏差很小，0.93 的目標仍未達到。驗證集 F1（0.95）高於測試集，因為驗證句和訓練句同一批來源，測試集是不同時期的新聞，所以對外報告以測試集為準。
+
+仍保留的限制：錯字糾正的成本參數（PRIOR=6 等）是先前在訓練句上調的，那些句子也在錯字統計裡，沒有重調；造錯字與糾錯共用同一套易混字表，修正率對表外錯字偏樂觀。transformer 本身這次沒動，微調照舊是依 prompt 分組切驗證集、沒有 k-fold。
+
+
 ## 2026-12-25：細粒度斷詞＋錯字容錯（取代 jieba 的方向）——三步測試紀錄
 
 **做了什麼**：新增 `tranning/fine_segmenter.py`（詞典＋BMES 平均感知器，word／fine／char 三層顆粒度，繁簡逐字正規化共用統計）、`tranning/typo_corrector.py`（同音／近音／形近字＋英文編輯距離，用斷詞分數＋字雙連當語境）、`tranning/segmentation_data.py`（下載 SIGHAN 2005 icwb2 四份人工斷詞語料、訓練、評估）。接進 transformer：`bpe_tokenizer.py` 可選 `segmenter=`（BPE 只在詞內合併）、`transformer_chat.py pretrain --segmenter-dir`、finetune 的錯字噪聲改用真實易混字、`reply()` 推論前先糾錯。全部預設關閉，舊 checkpoint 行為不變。
