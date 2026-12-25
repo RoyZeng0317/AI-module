@@ -30,7 +30,15 @@ public partial class App : Application
         {
             var state = new AppState();
             SetAccent(state.Settings.Accent);
-            desktop.MainWindow = new MainWindow(state);
+            var window = new MainWindow(state);
+            desktop.MainWindow = window;
+            // 最後一道防線：沒預料到的錯誤寫進紀錄檔並告訴使用者，不讓整個視窗消失
+            Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                e.Handled = true;
+                state.LogError(e.Exception);
+                window.Say("發生沒預料到的錯誤，已寫進 " + state.ErrorLogPath);
+            };
         }
         base.OnFrameworkInitializationCompleted();
     }

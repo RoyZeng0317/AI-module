@@ -128,11 +128,48 @@ public class CoreTests
         await chat.Send("思考中送出的會被忽略");
         chat.Stop();
         await sending;
-        Assert.Equal(["嗨", "已停止"], chat.Messages.Select(m => m.Text));
+        Assert.Equal(["嗨", "已停止等待，不過伺服器可能還是會把這題算完"], chat.Messages.Select(m => m.Text));
         server.Chat = (_, _) => Task.FromResult(FakeServer.Json("""{"reply":"ok"}"""));
         await chat.Retry(chat.Messages[^1]);
         Assert.Equal(["嗨", "ok"], chat.Messages.Select(m => m.Text));
         Assert.Contains("**你：** 嗨", chat.Markdown);
+    }
+
+    [Fact]
+    public async Task 讀取舊對話時先送出訊息就不會被蓋掉()
+    {
+        using var temp = new Temp();
+        var server = new FakeServer();
+        var chat = new ChatSession(temp.State(server));
+        server.Hold = new();
+        var opening = chat.Open(new Conversation("old", "舊對話"));
+        await chat.Send("新問題");
+        server.Hold.SetResult();
+        await opening;
+        Assert.Equal(["新問題", "收到"], chat.Messages.Select(m => m.Text));
+        await chat.Send("/clear");
+        Assert.Empty(chat.Messages);
+        Assert.Equal("c1", chat.ConversationId); // 只清畫面，仍是同一段對話
+    }
+
+    [Fact]
+    public async Task 停止指令沒反應時會結束操作程式()
+    {
+        using var temp = new Temp();
+        Project(temp, "import time; time.sleep(60)");
+        var control = new ScreenControl { StopGrace = TimeSpan.FromMilliseconds(200) };
+        var run = control.Run(temp.Dir, "x", false, _ => { });
+        await Task.Delay(300);
+        control.Stop();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(control.Running);
+    }
+
+    [Fact]
+    public async Task 辨識結果裡的壞資料會略過()
+    {
+        var server = new FakeServer { Detections = """{"detections":[null,{"label":"x","confidence":1,"box":[1]},{"label":"cat","confidence":1,"box":[1,2,3,4]}],"width":9,"height":9}""" };
+        Assert.Equal("cat", Assert.Single((await new SincoApi(new("http://x"), server).Detect([1])).Detections).Label);
     }
 
     [Theory]

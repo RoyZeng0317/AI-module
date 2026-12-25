@@ -612,7 +612,10 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
             raise HTTPException(status_code=404, detail="conversation not found")
 
     if conversation_id is not None and not use_gemma:
-        convo_store.append_message(conversation_id, "user", payload.message)
+        # 上一次問到一半失敗時，問題已經存進紀錄了；App 按「再試一次」不要再存一份。
+        previous = convo_store.get_conversation(conversation_id, client_id)["messages"][-1:]
+        if not previous or (previous[0]["role"], previous[0]["content"]) != ("user", payload.message):
+            convo_store.append_message(conversation_id, "user", payload.message)
 
     persona = payload.persona.strip() or DEFAULT_PERSONA
     force_mode = gemma_web.MODE if use_gemma else (payload.force_mode if payload.force_mode in MODEL_MODES else "auto")

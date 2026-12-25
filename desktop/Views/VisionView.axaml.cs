@@ -40,17 +40,24 @@ public partial class VisionView : UserControl
     public async void Paste()
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        if ((await clipboard.TryGetFilesAsync())?.OfType<IStorageFile>().FirstOrDefault() is { } file) await Load(file);
-        else if (await clipboard.TryGetBitmapAsync() is { } bitmap)
+        try
         {
-            using (bitmap)
-            using (var memory = new MemoryStream())
+            if ((await clipboard.TryGetFilesAsync())?.OfType<IStorageFile>().FirstOrDefault() is { } file) await Load(file);
+            else if (await clipboard.TryGetBitmapAsync() is { } bitmap)
             {
-                bitmap.Save(memory, new PngBitmapEncoderOptions());
-                await Analyze(memory.ToArray());
+                using (bitmap)
+                using (var memory = new MemoryStream())
+                {
+                    bitmap.Save(memory, new PngBitmapEncoderOptions());
+                    await Analyze(memory.ToArray());
+                }
             }
+            else _main.Say("剪貼簿裡沒有圖片");
         }
-        else _main.Say("剪貼簿裡沒有圖片");
+        catch (Exception)
+        {
+            _main.Say("剪貼簿正被其他程式使用，請再貼一次");
+        }
     }
 
     async void OnPick(object? sender, RoutedEventArgs e)
@@ -82,7 +89,7 @@ public partial class VisionView : UserControl
             await stream.CopyToAsync(memory);
             await Analyze(memory.ToArray());
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e)
         {
             Fail("讀不到這個檔案：" + e.Message, false);
         }
@@ -94,7 +101,7 @@ public partial class VisionView : UserControl
         Bitmap image;
         try
         {
-            image = new Bitmap(new MemoryStream(bytes));
+            image = ImageFile.Decode(bytes);
         }
         catch (Exception)
         {

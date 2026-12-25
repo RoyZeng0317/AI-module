@@ -300,3 +300,18 @@ def test_features_lists_api_and_websocket_routes_only():
     assert data["api_version"] == 1
     assert {"/api/chat", "/api/detect", "/ws/detect"} <= set(data["routes"])
     assert all(route.startswith(("/api/", "/ws/")) for route in data["routes"])
+
+
+def test_retry_after_failure_does_not_store_question_twice(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module.convo_store, "CONVERSATIONS_PATH", tmp_path / "conversations.json")
+    monkeypatch.setattr(app_module.session_store, "record_turn", lambda *a, **k: None)
+    quiet = TestClient(app, raise_server_exceptions=False)
+    conversation = quiet.post("/api/conversations").json()["id"]
+    body = {"message": "嗨", "conversation_id": conversation}
+    with patch.object(app_module, "smart_reply_traced", side_effect=RuntimeError("壞了")):
+        assert quiet.post("/api/chat", json=body).status_code == 500
+    with patch.object(app_module, "smart_reply_traced", return_value=("測試", "你好")):
+        assert quiet.post("/api/chat", json=body).status_code == 200
+        assert quiet.post("/api/chat", json=body).status_code == 200  # 有回答之後再問一次同樣的話，要照存
+    stored = quiet.get(f"/api/conversations/{conversation}").json()["messages"]
+    assert [m["content"] for m in stored] == ["嗨", "你好", "嗨", "你好"]

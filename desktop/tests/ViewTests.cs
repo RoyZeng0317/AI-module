@@ -80,7 +80,7 @@ public class ViewTests
         input.Focus();
         w.KeyTextInput("/mod");
         await Settle(40);
-        w.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); // 有候選時 Enter 也是補完，不會送出打到一半的字
         Assert.Equal("/model ", input.Text);
         await Settle(40);
         w.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
@@ -113,6 +113,47 @@ public class ViewTests
         await vision.Analyze(png);
         await Settle(40);
         Assert.True(Find<Button>(w, "Retry").IsVisible);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void 手機照片會依EXIF轉正()
+    {
+        // 左上角是紅色、其餘藍色的 40x20 圖，加上「順時針轉 90 度才是正的」標記
+        using var source = new SkiaSharp.SKBitmap(40, 20);
+        source.Erase(SkiaSharp.SKColors.Blue);
+        for (var x = 0; x < 16; x++) for (var y = 0; y < 8; y++) source.SetPixel(x, y, SkiaSharp.SKColors.Red);
+        var jpeg = source.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 100).ToArray();
+        byte[] exif = [0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*\0\0\0\b"u8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+        var bitmap = ImageFile.Decode([.. jpeg[..2], .. exif, .. jpeg[2..]]);
+        Assert.Equal((20, 40), (bitmap.PixelSize.Width, bitmap.PixelSize.Height));
+        using var memory = new MemoryStream();
+        bitmap.Save(memory, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        using var turned = SkiaSharp.SKBitmap.Decode(memory.ToArray());
+        Assert.True(turned.GetPixel(17, 3).Red > 200); // 紅色轉到右上角
+        Assert.True(turned.GetPixel(3, 3).Blue > 200);
+    }
+
+    [AvaloniaFact]
+    public async Task 換伺服器後舊對話清單會換掉_小視窗也看得到清單()
+    {
+        using var temp = new Temp();
+        var state = new AppState(temp.File("settings.json"), uri => new SincoApi(uri, new FakeServer { Title = uri.Host + "的對話" }));
+        App.SetAccent("薄荷");
+        var w = new MainWindow(state) { Width = 760, Height = 560 };
+        w.Show();
+        await Settle();
+        w.Go("Chat");
+        await Settle();
+        await state.Refresh();
+        await Settle();
+        Assert.Contains("localhost的對話", Texts(w));
+        await w.Chat.Send("嗨");
+        await state.Connect("pc:9");
+        await Settle();
+        Assert.Contains("pc的對話", Texts(w));
+        Assert.DoesNotContain("localhost的對話", Texts(w));
+        Assert.Null(w.Chat.ConversationId);
         w.Close();
     }
 

@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     public MainWindow(AppState state)
     {
         State = state;
+        _server = state.Api;
         Chat = new ChatSession(state);
         InitializeComponent();
         foreach (var (page, title, icon) in _nav)
@@ -98,8 +99,15 @@ public partial class MainWindow : Window
         }
     }
 
+    SincoApi _server;
+
     void OnState()
     {
+        if (_server != State.Api)
+        {
+            _server = State.Api;
+            Chat.New(); // 對話編號屬於原本那台伺服器
+        }
         Classes.Set("calm", Calm);
         Marker.Transitions = Calm ? null : [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(420), Easing = new BackEaseOut() }];
         Host.PageTransition = Calm ? null : new CrossFade(TimeSpan.FromMilliseconds(170));

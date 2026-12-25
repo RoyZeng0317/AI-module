@@ -13,6 +13,7 @@ public sealed class ChatSession(AppState app)
     public const string NewTitle = "新對話";
     CancellationTokenSource? _stop;
     int _session; // 每次切換對話就加一；晚到的回覆若屬於舊對話就丟棄
+    int _activity; // 每次送出或切換就加一；讀取舊對話時若使用者已經做了別的事，就不要蓋掉
 
     public ObservableCollection<ChatMessage> Messages { get; } = [];
     public string? ConversationId { get; private set; }
@@ -26,7 +27,9 @@ public sealed class ChatSession(AppState app)
     public async Task Send(string raw)
     {
         var text = raw.Trim();
-        if (text.Length == 0 || Thinking || RunLocal(text)) return;
+        if (text.Length == 0 || Thinking) return;
+        _activity++;
+        if (RunLocal(text)) return;
         Messages.Add(new(Sender.User, text));
         await Ask(text);
     }
@@ -34,6 +37,7 @@ public sealed class ChatSession(AppState app)
     public async Task Retry(ChatMessage failed)
     {
         if (Thinking || failed.Retry is null || !Messages.Remove(failed)) return;
+        _activity++;
         await Ask(failed.Retry);
     }
 
@@ -80,6 +84,7 @@ public sealed class ChatSession(AppState app)
     {
         Stop();
         _session++;
+        _activity++;
         Messages.Clear();
         (ConversationId, Title, Thinking) = (null, NewTitle, false);
         Changed?.Invoke();
@@ -87,16 +92,15 @@ public sealed class ChatSession(AppState app)
 
     public async Task Open(Conversation conversation)
     {
-        var requested = ++_opening;
+        if (conversation.Id == ConversationId && Messages.Count > 0) return; // 已經開著，別打斷正在進行的回答
+        var activity = ++_activity;
         var loaded = await app.Api.LoadMessages(conversation.Id);
-        if (requested != _opening) return; // 連點好幾個對話時，只開最後點的那個
+        if (activity != _activity) return;
         New();
         (ConversationId, Title) = (conversation.Id, conversation.Title);
         foreach (var m in loaded) Messages.Add(new(m.Role == "user" ? Sender.User : Sender.Sinco, m.Content));
         Changed?.Invoke();
     }
-
-    int _opening;
 
     public void SetTitle(string title)
     {
@@ -118,8 +122,9 @@ public sealed class ChatSession(AppState app)
         var arg = split.Length > 1 ? split[1].Trim() : "";
         switch (split[0].ToLowerInvariant())
         {
-            case "/clear":
-                New();
+            case "/clear": // 和網頁版一樣：只清畫面，仍是同一段對話
+                Messages.Clear();
+                Changed?.Invoke();
                 break;
             case "/model" when app.Commands.ModelModes.Contains(arg):
                 app.Update(s => s.Mode = arg);

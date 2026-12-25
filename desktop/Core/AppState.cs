@@ -85,9 +85,16 @@ public sealed class AppState
             next.Dispose();
             throw;
         }
-        var old = Api;
-        Api = next;
-        old.Dispose();
+        if (uri == Api.BaseUri)
+        {
+            next.Dispose(); // 同一台，不用換連線，也不會打斷正在進行的對話
+        }
+        else
+        {
+            var old = Api;
+            Api = next;
+            old.Dispose();
+        }
         Update(s => s.Server = uri.AbsoluteUri.TrimEnd('/'));
         await Refresh();
     }
@@ -122,6 +129,20 @@ public sealed class AppState
             Optional(api, api.Gpu(), v => Gpu = v),
             Optional(api, api.Notifications(), v => Notices = v));
         if (api == Api) Changed?.Invoke();
+    }
+
+    public string ErrorLogPath => Path.Combine(Path.GetDirectoryName(_path)!, "error.log");
+
+    public void LogError(Exception error)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            File.AppendAllText(ErrorLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{error}\n\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     async Task Optional<T>(SincoApi api, Task<T> task, Action<T> store)

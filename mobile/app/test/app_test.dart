@@ -16,7 +16,7 @@ import 'package:sinco_app/main.dart';
 http.Response reply(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 
 /// 假的後端；[chat] 決定 /api/chat 怎麼回。
-MockClient server({Future<http.Response> Function(Map body)? chat, List<String>? routes}) => MockClient((r) async {
+MockClient server({Future<http.Response> Function(Map body)? chat, List<String>? routes, Future<void>? hold}) => MockClient((r) async {
       switch (r.url.path) {
         case '/api/health':
           return reply({'status': 'ok'});
@@ -44,6 +44,7 @@ MockClient server({Future<http.Response> Function(Map body)? chat, List<String>?
               ? reply({'id': 'c1', 'title': '新對話', 'updated_at': '2026-12-25T00:00:00+00:00'})
               : reply([{'id': 'old', 'title': '舊對話', 'updated_at': '2026-12-25T00:00:00+00:00'}]);
         case '/api/conversations/old':
+          await hold;
           return reply({'messages': [{'role': 'user', 'content': '舊問題'}, {'role': 'assistant', 'content': '舊答案'}]});
         case '/api/chat':
           return (chat ?? (b) async => reply({'reply': '收到：${b['message']}', 'trace': '測試'}))(jsonDecode(r.body) as Map);
@@ -137,6 +138,45 @@ void main() {
     await sending;
     expect(chat.messages.map((m) => m.text), ['舊問題', '舊答案']);
     expect(chat.thinking, isFalse);
+  });
+
+  test('讀取舊對話時先送出訊息就不會被蓋掉；/clear 只清畫面', () async {
+    final gate = Completer<void>();
+    final app = await state(server(hold: gate.future));
+    final chat = ChatController(app);
+    final opening = chat.open(const ConversationSummary('old', '舊對話', null));
+    await chat.send('新問題');
+    gate.complete();
+    await opening;
+    expect(chat.messages.map((m) => m.text), ['新問題', '收到：新問題']);
+    await chat.send('/clear');
+    expect(chat.messages, isEmpty);
+    expect(chat.conversationId, 'c1');
+    await app.connect('other:1');
+    expect(chat.conversationId, isNull); // 換伺服器後，對話編號不能沿用
+  });
+
+  testWidgets('連點兩下歷史對話不會關掉主畫面', (tester) async {
+    final app = await state(server());
+    await tester.pumpWidget(SincoApp(state: app));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.bySemanticsLabel('對話').last);
+    await settle();
+    await tester.tap(find.byIcon(Icons.history_rounded));
+    await settle();
+    final item = find.text('舊對話');
+    await tester.tap(item);
+    await tester.tap(item);
+    await settle();
+    expect(find.text('舊答案'), findsOneWidget);
+    expect(find.bySemanticsLabel('首頁'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('失敗可以重試，而且不會重複使用者訊息', () async {

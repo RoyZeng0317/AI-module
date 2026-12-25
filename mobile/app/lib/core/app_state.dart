@@ -58,8 +58,12 @@ class AppState extends ChangeNotifier {
       next.close();
       rethrow;
     }
-    _api?.close();
-    _api = next;
+    if (uri == _api?.baseUri) {
+      next.close(); // 同一台，不用換連線，也不會打斷正在進行的對話
+    } else {
+      _api?.close();
+      _api = next;
+    }
     await _prefs.setString('server', uri.toString());
     await refresh();
   }

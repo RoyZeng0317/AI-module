@@ -84,7 +84,7 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         }
         catch (OperationCanceledException)
         {
-            throw new ApiException(stop.IsCancellationRequested ? "已停止" : "伺服器太久沒有回應，請稍後再試");
+            throw new ApiException(stop.IsCancellationRequested ? "已停止等待，不過伺服器可能還是會把這題算完" : "伺服器太久沒有回應，請稍後再試");
         }
         catch (Exception e) when (e is HttpRequestException or IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -183,7 +183,8 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         using var form = new MultipartFormDataContent { { file, "frame", "photo.jpg" } };
         var result = await Send<DetectionResult>(HttpMethod.Post, FormattableString.Invariant($"/api/detect?conf={conf}"), form, Long);
-        return result.Error is null ? result : throw new ApiException("這個檔案不是看得懂的圖片");
+        if (result.Error is not null) throw new ApiException("這個檔案不是看得懂的圖片");
+        return result with { Detections = [.. result.Detections.Where(d => d is { Box.Length: >= 4 })] };
     }
 
     public Task<Usage> Usage() => Send<Usage>(HttpMethod.Get, "/api/usage");

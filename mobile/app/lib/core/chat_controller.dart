@@ -22,7 +22,9 @@ class ChatMessage {
 
 /// 對話內容與斜線指令。放在分頁之上，切換分頁不會中斷回覆。
 class ChatController extends ChangeNotifier {
-  ChatController(this.app);
+  ChatController(this.app) : _server = app.api?.baseUri {
+    app.addListener(_onApp);
+  }
   final AppState app;
 
   final messages = <ChatMessage>[];
@@ -34,9 +36,31 @@ class ChatController extends ChangeNotifier {
   /// 每次切換對話就加一；晚到的回覆若屬於舊對話就丟棄。
   int _session = 0;
 
+  /// 每次送出或切換就加一；讀取舊對話時若使用者已經做了別的事，就不要蓋掉。
+  int _activity = 0;
+
+  Uri? _server;
+
+  void _onApp() {
+    final now = app.api?.baseUri;
+    if (now == _server) return;
+    final first = _server == null;
+    _server = now;
+    if (!first) newConversation(); // 對話編號屬於原本那台伺服器
+  }
+
+  @override
+  void dispose() {
+    app.removeListener(_onApp);
+    stop();
+    _session++;
+    super.dispose();
+  }
+
   Future<void> send(String raw) async {
     final text = raw.trim();
     if (text.isEmpty || thinking) return;
+    _activity++;
     if (_runLocal(text)) return;
     messages.add(ChatMessage(Sender.user, text));
     await _ask(text);
@@ -44,6 +68,7 @@ class ChatController extends ChangeNotifier {
 
   Future<void> retry(ChatMessage failed) async {
     if (thinking || !messages.remove(failed)) return;
+    _activity++;
     await _ask(failed.retry!);
   }
 
@@ -74,7 +99,7 @@ class ChatController extends ChangeNotifier {
     } on ApiException catch (e) {
       if (session != _session) return;
       if (e.status == 404) conversationId = null; // 對話已在別處刪除，重試時另開一個
-      messages.add(ChatMessage(Sender.error, abort.isCompleted ? '已停止' : e.message, retry: text));
+      messages.add(ChatMessage(Sender.error, e.message, retry: text));
     } finally {
       if (session == _session) {
         thinking = false;
@@ -95,6 +120,7 @@ class ChatController extends ChangeNotifier {
   void newConversation() {
     stop();
     _session++;
+    _activity++;
     messages.clear();
     conversationId = null;
     title = '新對話';
@@ -103,7 +129,10 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> open(ConversationSummary conversation) async {
+    if (conversation.id == conversationId && messages.isNotEmpty) return; // 已經開著，別打斷正在進行的回答
+    final activity = ++_activity;
     final loaded = await app.api!.messages(conversation.id);
+    if (activity != _activity) return;
     newConversation();
     conversationId = conversation.id;
     title = conversation.title;
@@ -124,8 +153,9 @@ class ChatController extends ChangeNotifier {
     final name = (space < 0 ? text : text.substring(0, space)).toLowerCase();
     final arg = space < 0 ? '' : text.substring(space + 1).trim();
     switch (name) {
-      case '/clear':
-        newConversation();
+      case '/clear': // 和網頁版一樣：只清畫面，仍是同一段對話
+        messages.clear();
+        notifyListeners();
       case '/model':
         if (app.commands.modes.contains(arg)) {
           app.setMode(arg);

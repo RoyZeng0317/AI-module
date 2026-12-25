@@ -48,7 +48,7 @@ public partial class ChatView : UserControl
         _chat.Changed += Show;
         _chat.ListChanged += () => _ = LoadList();
         _main.State.Changed += OnState;
-        SizeChanged += (_, e) => Side.IsVisible = e.NewSize.Width > 720;
+        SizeChanged += (_, e) => Side.IsVisible = e.NewSize.Width > 600;
         AttachedToVisualTree += (_, _) =>
         {
             _ = LoadList();
@@ -59,9 +59,19 @@ public partial class ChatView : UserControl
     }
 
     LinkState _seen = LinkState.Connecting;
+    SincoApi? _server;
 
     void OnState()
     {
+        if (_server != _main.State.Api)
+        {
+            if (_server is not null)
+            {
+                _conversations = []; // 換了一台伺服器，舊清單不能再點
+                ShowList();
+            }
+            (_server, _seen) = (_main.State.Api, LinkState.Connecting);
+        }
         if (_main.State.Link == LinkState.Online && _seen != LinkState.Online) _ = LoadList();
         _seen = _main.State.Link;
         Show();
@@ -173,8 +183,15 @@ public partial class ChatView : UserControl
 
     async void Copy(string text, string done)
     {
-        await this.Copy(text);
-        _main.Say(done);
+        try
+        {
+            await this.Copy(text);
+            _main.Say(done);
+        }
+        catch (Exception)
+        {
+            _main.Say("剪貼簿正被其他程式使用，請再按一次");
+        }
     }
 
     /// <summary>剛收到的回覆逐字出現；點一下就直接顯示全文。</summary>
@@ -247,6 +264,7 @@ public partial class ChatView : UserControl
                     e.Handled = true;
                     return;
                 case Key.Tab:
+                case Key.Enter when Suggest.SelectedItem is string pick && pick.TrimEnd() != Input.Text:
                     Accept();
                     e.Handled = true;
                     return;
@@ -438,10 +456,11 @@ public partial class ChatView : UserControl
     async void OnExport(object? sender, RoutedEventArgs e)
     {
         var name = string.Concat(_chat.Title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        if (new StringInfo(name) is { LengthInTextElements: > 30 } full) name = full.SubstringByTextElements(0, 30);
         var markdown = _chat.Markdown;
         var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "匯出對話", SuggestedFileName = name.Length > 40 ? name[..40] : name, DefaultExtension = "md",
+            Title = "匯出對話", SuggestedFileName = name, DefaultExtension = "md",
             FileTypeChoices = [new FilePickerFileType("Markdown") { Patterns = ["*.md"] }],
         });
         if (file is null) return;

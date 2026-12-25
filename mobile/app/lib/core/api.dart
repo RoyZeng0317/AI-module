@@ -133,7 +133,7 @@ class SincoApi {
     } on TimeoutException {
       throw const ApiException('伺服器太久沒有回應，請稍後再試');
     } on http.RequestAbortedException {
-      throw const ApiException('已停止');
+      throw const ApiException('已停止等待，不過伺服器可能還是會把這題算完');
     } catch (_) {
       throw const ApiException('連不上伺服器，請確認電腦上的 Sinco 有開，而且手機連得到它');
     }

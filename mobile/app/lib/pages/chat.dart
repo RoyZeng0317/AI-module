@@ -426,6 +426,17 @@ class _HistorySheetState extends State<_HistorySheet> {
   late final SincoApi _api = widget.chat.app.api!;
   List<ConversationSummary>? _items;
   String? _error;
+  bool _opening = false;
+
+  Future<void> _open(ConversationSummary c) async {
+    if (_opening) return; // 連點兩下時只關一次，不然會把主畫面也關掉
+    _opening = true;
+    await _guard(() async {
+      await widget.chat.open(c);
+      if (mounted && ModalRoute.of(context)!.isCurrent) Navigator.pop(context);
+    });
+    _opening = false;
+  }
 
   @override
   void initState() {
@@ -524,10 +535,7 @@ class _HistorySheetState extends State<_HistorySheet> {
                             selectedTileColor: Hue.raised,
                             title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text(timeAgo(c.updatedAt), style: Theme.of(context).textTheme.bodySmall),
-                            onTap: () => _guard(() async {
-                              await widget.chat.open(c);
-                              if (context.mounted) Navigator.pop(context);
-                            }),
+                            onTap: () => _open(c),
                             trailing: PopupMenuButton<VoidCallback>(
                               tooltip: '更多',
                               onSelected: (run) => run(),

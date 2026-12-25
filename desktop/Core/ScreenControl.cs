@@ -66,7 +66,28 @@ public sealed class ScreenControl
 
     public void Answer(int id, bool allow) => Write(new { type = "confirm", id, allow });
 
-    public void Stop() => Write(new { type = "stop" });
+    /// <summary>請對方停止；五秒內沒有停下來，就直接結束它。</summary>
+    public async void Stop()
+    {
+        Process? target;
+        lock (_gate) target = _process;
+        Write(new { type = "stop" });
+        await Task.Delay(StopGrace);
+        lock (_gate)
+        {
+            if (target is null || target != _process) return;
+            try
+            {
+                target.Kill(entireProcessTree: true);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // 剛好在這時自己結束了
+            }
+        }
+    }
+
+    internal TimeSpan StopGrace { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>關閉 App 時用：關掉輸入，對方會自己安全停止。</summary>
     public void Abandon()
