@@ -475,3 +475,16 @@
     - [x] 測試 15 項新增，連同既有 CLI／chats／網頁共 97 項通過；用專案真實資料產出報告，發現 `data/mental.csv` 有 45 列重複，score 類別相差 190 倍。完整紀錄：[output/data_analysis/README.md](output/data_analysis/README.md)。
     - [ ] 你在本機開 GUI 實際打一次 `/data`（雲端沒有 tkinter，只做了原始碼檢查）。
     - [ ] 細修候選（見紀錄的「已知限制」）：日期型別、口語比例、類別與數值的關聯、文字高頻詞、大檔效能。
+
+
+54. [ ] Swin Transformer：影像偵測＋中英文手寫段落辨識（2026-12-25，框架完成，正式訓練待核准）
+    - [x] 起點：`lib/swin-transformer.py` 原本是 0 位元組的空檔，所以是從零建立。骨幹在 `tranning/swin_transformer.py`，不載入預訓練權重（Rule 06）；`lib/swin-transformer.py` 改成轉交指令的入口。
+    - [x] 偵測 `tranning/swin_detect.py`：Swin＋FPN＋anchor-free 偵測頭，直接吃專案既有的 YOLO data.yaml。
+    - [x] 手寫 `tranning/swin_handwriting.py`：整頁照片 → 去陰影／轉正／去格線 → 切行 → 逐行辨識 → 接回段落。支援中斷接續、換字表續訓、中英分開統計錯誤率。
+    - [x] 給語意理解／錯字修正用的介面：`read_page()` 的 `lines[].chars[]` 有每個字的 `confidence` 與 `alternatives`（候選字）。
+    - [x] 資料 `tranning/handwriting_data.py`：IAM（英文）與 CASIA-HWDB2（簡體中文）自動下載；繁體單字圖、HWDB1 .gnt、字型檔可合成文字行。IAM 全部 10,373 行、CASIA 每個 split 400 行已用真實檔案驗證匯入。
+    - [x] 三步驗證（跑起來／破壞／怎麼修）見 [ErrorLog 2026-12-25](ErrorLog.md)。
+    - [ ] **目標尚未達成**：還沒有用真實手寫訓練過的模型，現在不能讀你的手寫。雲端只有 CPU，三次試訓練都是 40 個字的印刷字型小資料，只證明「學得起來」。依 #43 需你核准後在 RTX 4060 上正式訓練。
+    - [ ] 8GB 顯存用量尚未實測；不足時調小 `--budget` 或加 `--grad-checkpoint`。
+    - [ ] 繁體手寫：CASIA 是簡體，繁體要另外下載 AI-FREE-Team 的繁體單字資料集再合成；雲端無法存取該 repo，只用同格式的假資料測過。
+    - [ ] 已知限制：上下顛倒的照片、直書、行與行真的重疊時會切錯；偵測模型在全白圖上可能有低信心誤報。

@@ -150,6 +150,15 @@ python tranning/pcb_defect_train.py --data data/pcb_yolo/data.yaml --detach
 python tranning/road_sign_yolo_train.py --dataset-dir <資料夾> --classes stop yield no-entry
 python tranning/materials_yolo_train.py --data <data.yaml>
 
+# Swin Transformer（從零訓練，見 to_do_list.md #54）：物件偵測＋中英手寫段落辨識
+python tranning/swin_detect.py --train tranning/yolo_data/data.yaml --img-size 320 --epochs 50
+python tranning/swin_detect.py --detect photo.jpg
+python tranning/handwriting_data.py --download iam casia --out data/handwriting      # 需要 pip install pyarrow；先加 --limit 500 試跑
+python tranning/handwriting_data.py --synth 20000 --chars-dir data/tc_chars --corpus data/corpus_zh_starter.txt --out data/handwriting/tc
+python tranning/swin_handwriting.py --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
+python tranning/swin_handwriting.py --resume          # 中斷後接續
+python tranning/swin_handwriting.py --read page.jpg   # 讀整頁；--json 附每個字的信心與候選字
+
 # 影像分類 data leakage 檢查與分層＋分組 k-fold（見 to_do_list.md #52）
 # 路徑請直接寫實際資料夾，不要保留角括號（PowerShell 會把 < 當運算子報錯，見 ErrorLog 2026-11-11）
 # 洩漏檢查：給「已分割」資料夾，底下是 train/ val/ (test/)，各自再分類別子資料夾
@@ -266,6 +275,7 @@ AI-module/
 │   ├── shape_vision/               # __init__  camera  gui  pipeline
 │   └── tests/test_pipeline.py
 ├── tranning/                       # sinco 模型訓練
+│   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py   # Swin 骨幹／偵測／手寫辨識／資料（#54）
 │   ├── chats.py                    # seq2seq 聊天/程式碼模型 + smart_reply()
 │   ├── transformer_chat.py  character_model.py  reward_model.py  embedding_model.py
 │   ├── train_gui.py  train_utils.py  train_grpo.py  prompt_gui.py  bpe_tokenizer.py
