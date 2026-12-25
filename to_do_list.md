@@ -477,7 +477,7 @@
     - [ ] 細修候選（見紀錄的「已知限制」）：日期型別、口語比例、類別與數值的關聯、文字高頻詞、大檔效能。
 
 
-54. [ ] Swin Transformer：影像偵測＋中英文手寫段落辨識（2026-12-25，框架完成，正式訓練待核准）
+55. [ ] Swin Transformer：影像偵測＋中英文手寫段落辨識（2026-12-25，框架完成，正式訓練待核准）
     - [x] 起點：`lib/swin-transformer.py` 原本是 0 位元組的空檔，所以是從零建立。骨幹在 `tranning/swin_transformer.py`，不載入預訓練權重（Rule 06）；`lib/swin-transformer.py` 改成轉交指令的入口。
     - [x] 偵測 `tranning/swin_detect.py`：Swin＋FPN＋anchor-free 偵測頭，直接吃專案既有的 YOLO data.yaml。
     - [x] 手寫 `tranning/swin_handwriting.py`：整頁照片 → 去陰影／轉正／去格線 → 切行 → 逐行辨識 → 接回段落。支援中斷接續、換字表續訓、中英分開統計錯誤率。
@@ -489,3 +489,10 @@
     - [ ] 8GB 顯存用量尚未實測；不足時調小 `--budget` 或加 `--grad-checkpoint`。
     - [ ] 繁體手寫：CASIA 是簡體，繁體要另外下載 AI-FREE-Team 的繁體單字資料集再合成；雲端無法存取該 repo，只用同格式的假資料測過。
     - [ ] 已知限制：上下顛倒的照片、直書、行與行真的重疊時會切錯；偵測模型在全白圖上可能有低信心誤報。
+54. [ ] 細粒度斷詞＋錯字容錯（2026-12-25，取代 jieba 的方向）
+    - [x] `tranning/fine_segmenter.py`：詞典＋BMES 平均感知器，word／fine／char 三層；繁簡共用統計；英文 camelCase、全形數字、假名／韓文分塊
+    - [x] `tranning/typo_corrector.py`：同音／近音／形近字＋英文拼錯；`tranning/segmentation_data.py` 下載 SIGHAN 2005 語料、訓練、評估
+    - [x] 接進 transformer：`pretrain --segmenter-dir`、finetune 真實錯字噪聲、`reply()` 推論前糾錯（預設關，舊 checkpoint 不變）
+    - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
+    - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
+    - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字

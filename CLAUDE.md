@@ -150,7 +150,7 @@ python tranning/pcb_defect_train.py --data data/pcb_yolo/data.yaml --detach
 python tranning/road_sign_yolo_train.py --dataset-dir <資料夾> --classes stop yield no-entry
 python tranning/materials_yolo_train.py --data <data.yaml>
 
-# Swin Transformer（從零訓練，見 to_do_list.md #54）：物件偵測＋中英手寫段落辨識
+# Swin Transformer（從零訓練，見 to_do_list.md #55）：物件偵測＋中英手寫段落辨識
 python tranning/swin_detect.py --train tranning/yolo_data/data.yaml --img-size 320 --epochs 50
 python tranning/swin_detect.py --detect photo.jpg
 python tranning/handwriting_data.py --download iam casia --out data/handwriting      # 需要 pip install pyarrow；先加 --limit 500 試跑
@@ -177,6 +177,13 @@ python tranning/context_validate.py --model-dir tranning/gpt_context_runs/v3 --b
 python tranning/data_analysis.py analyze data/mental.csv --save-report
 python tranning/data_analysis.py split data/mental.csv --target score --ratios 0.7 0.15 0.15
 python tranning/data_analysis.py kfold data/mental.csv --target score --k 5
+
+# 細粒度斷詞＋錯字容錯（見 to_do_list.md #54；語料約 75MB 不進版控，模型約 34MB 也不進版控）
+python tranning/segmentation_data.py --download          # SIGHAN 2005 icwb2（AS/CityU 繁、MSR/PKU 簡）
+python tranning/segmentation_data.py --build             # CPU 約 8 分鐘 → tranning/segmenter_runs/
+python tranning/segmentation_data.py --evaluate --evaluate-typos
+python tranning/fine_segmenter.py --segment "人工智慧的應用越來越廣泛" --granularity fine
+python tranning/transformer_chat.py pretrain --corpus data/corpus_zh_starter.txt --segmenter-dir tranning/segmenter_runs
 
 # 區域指稱模型（YOLO 候選框 + 自訓視覺/文字對比學習，見 to_do_list 區域指稱相關條目）
 python tranning/region_refer.py --make-data tranning/region_refer_data --n 300
@@ -276,7 +283,7 @@ AI-module/
 │   ├── shape_vision/               # __init__  camera  gui  pipeline
 │   └── tests/test_pipeline.py
 ├── tranning/                       # sinco 模型訓練
-│   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py   # Swin 骨幹／偵測／手寫辨識／資料（#54）
+│   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py   # Swin 骨幹／偵測／手寫辨識／資料（#55）
 │   ├── chats.py                    # seq2seq 聊天/程式碼模型 + smart_reply()
 │   ├── transformer_chat.py  character_model.py  reward_model.py  embedding_model.py
 │   ├── train_gui.py  train_utils.py  train_grpo.py  prompt_gui.py  bpe_tokenizer.py

@@ -207,3 +207,6 @@ tranning/schmitt_chat_runs/checkpoint/
 /data/tc_chars/
 /tranning/swin_detect_runs/
 /tranning/swin_handwriting_runs/
+# 斷詞訓練語料（segmentation_data.py --download 可重新下載）與訓練產物
+data/segmentation/icwb2/
+tranning/segmenter_runs/

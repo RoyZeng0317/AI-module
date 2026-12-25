@@ -28,11 +28,23 @@ naive whitespace-split pre-tokenizer would do, would make Chinese merging
 impossible since BPE never merges across word boundaries), and everything
 else (punctuation, whitespace, symbols) is kept as single-character words
 so it never gets glued to real text.
+
+2026-12-25 optional word-aware pre-tokenization (fine_segmenter.py): with
+`segmenter=` given, every CJK run is first cut into words/sub-words by the
+project's own segmenter, and BPE merges only happen *inside* those pieces.
+Plain BPE over a whole CJK run happily learns cross-word merges such as
+「的人」「在這」 because they are frequent, which gives the Transformer tokens
+that don't line up with meaning; word-bounded merges keep 「人工」「智慧」
+as units that recur across 「人工智慧」「智慧型手機」. Latin/digit/punctuation
+handling is unchanged. Off by default, so every existing checkpoint loads and
+encodes exactly as before; a tokenizer trained with a segmenter saves it under
+<out_dir>/segmenter/ and load() picks it up again automatically.
 """
 
 import heapq
 import json
 import re
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -48,14 +60,36 @@ _WORD_RE = re.compile(r"[A-Za-z0-9]+|[一-鿿]+|.", re.DOTALL)
 Pair = tuple[str, str]
 
 
-def _pretokenize(text: str) -> list[str]:
-    return _WORD_RE.findall(text)
+_CJK_RUN_RE = re.compile(r"[一-鿿]+")
 
 
-def _word_freqs(texts: list[str]) -> Counter:
+def _pretokenize(text: str, segmenter=None) -> list[str]:
+    words = _WORD_RE.findall(text)
+    if segmenter is None:
+        return words
+    out: list[str] = []
+    for w in words:
+        if _CJK_RUN_RE.fullmatch(w) and len(w) > 1:
+            out.extend(segmenter.pretokenize(w))
+        else:
+            out.append(w)
+    return out
+
+
+def _word_freqs(texts: list[str], segmenter=None) -> Counter:
     freqs: Counter = Counter()
     for text in texts:
-        freqs.update(_pretokenize(text))
+        if segmenter is None:
+            freqs.update(_pretokenize(text))
+        else:
+            # 斷詞器比 regex 慢很多：同一個漢字串在語料裡常重複出現（標題、
+            # 固定用語），先數 regex 片段，每個不同的漢字串只斷一次
+            for w, c in Counter(_WORD_RE.findall(text)).items():
+                if _CJK_RUN_RE.fullmatch(w) and len(w) > 1:
+                    for piece in segmenter.pretokenize(w):
+                        freqs[piece] += c
+                else:
+                    freqs[w] += c
     return freqs
 
 
@@ -74,8 +108,10 @@ def _merge_word(symbols: tuple[str, ...], pair: Pair) -> tuple[str, ...]:
 
 
 class BPETokenizer:
-    def __init__(self, vocab: dict[str, int], merges: list[Pair]):
+    def __init__(self, vocab: dict[str, int], merges: list[Pair], segmenter=None):
         self.vocab = vocab
+        self.segmenter = segmenter
+        self._piece_cache: dict[str, list[str]] = {}
         self.idx2tok = {i: t for t, i in vocab.items()}
         self.merges = merges
         # lower rank = learned earlier = applied first at encode time, same
@@ -84,7 +120,7 @@ class BPETokenizer:
 
     @classmethod
     def train(cls, texts: list[str], vocab_size: int, min_pair_freq: int = 2,
-              verbose: bool = True) -> "BPETokenizer":
+              verbose: bool = True, segmenter=None) -> "BPETokenizer":
         """Learn merges from `texts` until either `vocab_size` tokens exist
         or no remaining adjacent pair occurs at least `min_pair_freq` times
         (stops the corpus from being forced to "merge" pure noise once the
@@ -104,7 +140,7 @@ class BPETokenizer:
         eagerly, which is cheap and keeps the heap correct.
         """
         vocab = dict(SPECIAL_TOKENS)
-        word_freqs = _word_freqs(texts)
+        word_freqs = _word_freqs(texts, segmenter)
         word_symbols: dict[str, tuple[str, ...]] = {w: tuple(w) for w in word_freqs}
         for symbols in word_symbols.values():
             for ch in symbols:
@@ -164,7 +200,7 @@ class BPETokenizer:
                     pair_words.setdefault((a, b), set()).add(w)
                     heapq.heappush(heap, (-pair_counts[(a, b)], (a, b)))
 
-        return cls(vocab, merges)
+        return cls(vocab, merges, segmenter=segmenter)
 
     def _apply_merges(self, symbols: tuple[str, ...]) -> tuple[str, ...]:
         symbols = list(symbols)
@@ -182,8 +218,19 @@ class BPETokenizer:
 
     def tokenize(self, text: str) -> list[str]:
         tokens: list[str] = []
-        for word in _pretokenize(text):
-            tokens.extend(self._apply_merges(tuple(word)))
+        if self.segmenter is None:
+            for word in _pretokenize(text):
+                tokens.extend(self._apply_merges(tuple(word)))
+            return tokens
+        cache = self._piece_cache
+        for word in _WORD_RE.findall(text):
+            hit = cache.get(word)
+            if hit is None:
+                pieces = _pretokenize(word, self.segmenter)
+                hit = [t for p in pieces for t in self._apply_merges(tuple(p))]
+                if len(cache) < 200_000:
+                    cache[word] = hit
+            tokens.extend(hit)
         return tokens
 
     def encode(self, text: str, max_len: int | None = None) -> list[int]:
@@ -210,6 +257,20 @@ class BPETokenizer:
         (out_dir / "bpe_merges.json").write_text(
             json.dumps(self.merges, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        if self.segmenter is None:
+            # 同一個輸出資料夾以前存過「有斷詞器」的版本時，要把舊的 segmenter/ 清掉，
+            # 不然 load() 會自動啟用它，跟這次訓練的 tokenizer 對不上
+            stale = out_dir / "segmenter"
+            if stale.is_dir():
+                shutil.rmtree(stale)
+        else:
+            dest = out_dir / "segmenter"
+            src = getattr(self.segmenter, "source_dir", None)
+            if src is not None and Path(src).resolve() != dest.resolve():
+                # 整個資料夾複製（含 typo_corrector 的統計），checkpoint 自己就是完整的
+                shutil.copytree(src, dest, dirs_exist_ok=True)
+            elif src is None:
+                self.segmenter.save(dest)
 
     @classmethod
     def load(cls, out_dir: Path) -> "BPETokenizer":
@@ -217,4 +278,8 @@ class BPETokenizer:
         vocab = json.loads((out_dir / "bpe_vocab.json").read_text(encoding="utf-8"))
         merges_raw = json.loads((out_dir / "bpe_merges.json").read_text(encoding="utf-8"))
         merges = [tuple(pair) for pair in merges_raw]
-        return cls(vocab, merges)
+        segmenter = None
+        if (out_dir / "segmenter" / "lexicon.json").exists():
+            from fine_segmenter import Segmenter
+            segmenter = Segmenter.load(out_dir / "segmenter")
+        return cls(vocab, merges, segmenter=segmenter)
