@@ -12,6 +12,6 @@ WORKDIR /opt/sinco
 COPY . lib/screen_control/
 RUN touch lib/__init__.py && install -m 755 lib/screen_control/cloud/start.sh /usr/local/bin/sinco-start \
     && install -d -o pwuser -g pwuser /home/pwuser/profile
-ENV DISPLAY=:1 PYTHONDONTWRITEBYTECODE=1
+ENV DISPLAY=:1 LANGUAGE=zh_TW PYTHONDONTWRITEBYTECODE=1
 USER pwuser
 CMD ["sinco-start"]

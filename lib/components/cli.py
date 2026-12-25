@@ -150,7 +150,7 @@ def _arg_suggestions(name: str) -> list[str] | None:
     if name == "control":
         return ["preview", "help"]
     if name == "cloud":
-        return ["start", "open", "do", "read", "shot", "status", "stop", "reset"]
+        return ["start", "open", "do", "read", "shot", "status", "stop", "cancel", "reset"]
     return None
 
 
@@ -659,7 +659,7 @@ def process_input(text: str, state: dict) -> bool:
     if cmd == "cloud":
         from lib.screen_control.cloud_computer import run_cloud
         console.print("[dim]處理中…（第一次開機要建置，會等幾分鐘）[/dim]" if arg == "start" else "[dim]處理中…[/dim]")
-        result = run_cloud(arg, lambda q: console.input(f"[yellow]{escape(q)}[/yellow] [y/N] ").strip().lower() in {"y", "yes"})
+        result = run_cloud(arg, lambda q: console.input(f"[yellow]{escape(q)}[/yellow] [y/N] ").strip().lower() in {"y", "yes", "是", "好"})
         console.print(escape(result))
         return True
     if cmd == "character":

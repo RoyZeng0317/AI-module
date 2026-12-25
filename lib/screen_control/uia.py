@@ -44,12 +44,15 @@ class UiaLocator:
             return []  # 有些程式的介面樹會在走訪途中消失；改用看畫面的方式
         return _innermost(exact)
 
-    def focus_is_password(self) -> bool:
+    def focus_kind(self) -> str | None:
+        """游標所在：password／edit／other；查不到回傳 None，由呼叫端改成先問使用者。"""
         try:
             control = self._auto.GetFocusedControl()
-            return bool(control and control.IsPassword)
+            if control.IsPassword:
+                return "password"
+            return "edit" if control.ControlTypeName in ("EditControl", "DocumentControl") else "other"
         except Exception:
-            return False
+            return None
 
 
 def _innermost(matches: list[Match]) -> list[Match]:

@@ -41,6 +41,30 @@ def test_other_kinds():
     assert one("點擊 第二個 下載").nth == 2
 
 
+def test_phrases_found_by_independent_tester():
+    assert [s.kind for s in parse("在 搜尋 輸入 hello world 並按 Enter")] == ["type", "keys"]
+    assert [(s.kind, s.text) for s in parse('在 搜尋 輸入 "abc" 並按 Enter')] == [("type", "abc"), ("keys", "")]
+    assert one("在輸入框輸入 abc").target == ""
+    assert [one(c).amount for c in ("等待三秒", "等兩秒", "等 1 分鐘", "等半分鐘", "等一下")] == [3, 2, 60, 30, 2]
+    for unclear in ("輸入 不要再等了", "輸入 我們再點餐", '輸入 "abc"def'):
+        with pytest.raises(PlanError):
+            parse(unclear)
+
+
+@pytest.mark.parametrize("label", ["捨棄變更", "封鎖", "退出群組", "立即付費", "買", "預訂", "Leave", "Block", "Proceed", "關閉帳戶"])
+def test_more_risky_labels(label):
+    assert safety.is_risky_label(label)
+
+
+@pytest.mark.parametrize("label", ["Pwd", "PIN碼", "CVV碼", "OTP碼", "卡片號碼", "通行碼", "身份證字號", "passwords", "pass word"])
+def test_more_secret_labels(label):
+    assert safety.is_secret_label(label)
+
+
+def test_secret_words_do_not_catch_ordinary_ones():
+    assert not any(map(safety.is_secret_label, ["Shipping", "Spin", "Opinion", "搜尋", "Secretary"]))
+
+
 def test_sequences():
     assert [s.kind for s in parse("點擊 檔案，然後點擊 開啟舊檔；等 1 秒 接著 按 Esc")] == ["click", "click", "wait", "keys"]
     assert [s.target for s in parse("點擊檔案再點擊儲存")] == ["檔案", "儲存"]
@@ -61,9 +85,9 @@ def test_unclear_commands_are_refused_whole(command):
     ("點擊 檔案", "ok"), ("點擊 登入", "ok"), ("按 Tab", "ok"), ("按 Ctrl+C", "ok"), ("往下捲動", "ok"),
     ("點擊 刪除", "confirm"), ("點擊 傳送", "confirm"), ("點擊 立即購買", "confirm"), ("點擊 Send now", "confirm"),
     ("點擊 確定", "confirm"), ("點擊 不要儲存", "confirm"), ("點擊 Don't Save", "confirm"), ("點擊 是", "confirm"),
-    ("按 Enter", "confirm"), ("按 Delete", "confirm"), ("按 Alt+F4", "confirm"), ("按 Ctrl+V", "confirm"), ("按 Ctrl+Enter", "confirm"),
+    ("按 Enter", "confirm"), ("按 空白鍵", "confirm"), ('輸入 " "', "confirm"), ("開啟 PowerPoint", "confirm"), ("按 Delete", "confirm"), ("按 Alt+F4", "confirm"), ("按 Ctrl+V", "confirm"), ("按 Ctrl+Enter", "confirm"),
     ("開啟 記事本", "confirm"),
-    ("開啟 PowerShell", "block"), ("開啟 命令提示字元", "block"), ("開啟 shutdown", "block"), ("按 Win+R", "block"), ("按 Alt+Ctrl+Delete", "block"),
+    ("開啟 PowerShell", "block"), ("開啟 終端", "block"), ("開啟 命令", "block"), ("開啟 powershel", "block"), ("開啟 命令提示字元", "block"), ("開啟 shutdown", "block"), ("按 Win+R", "block"), ("按 Alt+Ctrl+Delete", "block"),
     ("在 密碼 輸入 abc", "block"), ("在 Password 輸入 abc", "block"), ("在 信用卡卡號 輸入 1234", "block"),
 ])
 def test_safety_verdicts(command, verdict):

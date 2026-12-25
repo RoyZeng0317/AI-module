@@ -44,8 +44,10 @@ class Step:
 _QUOTES = {'"': '"', "「": "」", "『": "』", "“": "”"}
 _Q = re.compile(r"\x00(\d+)\x00")
 _ACTION = r"(?:點|按|雙擊|連點|右鍵|輸入|鍵入|填入|打字|在|於|往|向|捲|滾|等|開啟|打開|啟動)"
+_GLUED_WORD = re.compile(r"(?:然後|接著|之後|並且|並|再)\s*$")
+_CURSOR = {"輸入", "這裡", "目前", "目前位置", "游標", "游標處", "欄位", "空白"}  # 「在輸入框輸入」沒有指名是哪個
 _SPLIT = re.compile(
-    rf"[，、；;。\n]+|,(?=\s|[^\x00-\x7f]|$)|\s*(?:然後|接著|之後|並且)\s*|\s+(?:and\s+then|then|and(?=\s+(?:click|press|type|scroll|wait|open|double|right)\b))\s+"
+    rf"[，、；;。\n]+|,(?=\s|[^\x00-\x7f]|$)|\s*(?:然後|接著|之後|並且|並(?={_ACTION}|\s))\s*|\s+(?:and\s+then|then|and(?=\s+(?:click|press|type|scroll|wait|open|double|right)\b))\s+"
     rf"|再(?={_ACTION})", re.I)
 _LEAD = re.compile(r"^(?:然後|接著|並且|最後|首先|先|再|請|幫我|麻煩|please\s+|then\s+|and\s+)+\s*", re.I)
 _NUM = {"一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
@@ -101,13 +103,32 @@ def parse(command: str) -> list[Step]:
         else:
             out.append(command[i])
             i += 1
-    pieces = [_LEAD.sub("", p.strip()).strip() for p in _SPLIT.split("".join(out)) if p]
-    pieces = [p for p in pieces if p]
+    pieces = _split("".join(out))
     if not pieces:
         raise PlanError(USAGE)
     if len(pieces) > MAX_STEPS:
         raise PlanError(f"一次最多 {MAX_STEPS} 個步驟，這句有 {len(pieces)} 個，請分成幾次。")
     return [_parse_step(p, quoted) for p in pieces]
+
+
+def _split(command: str) -> list[str]:
+    pieces, start = [], 0
+    for m in [*_SPLIT.finditer(command), None]:
+        piece = _LEAD.sub("", command[start:m.start() if m else len(command)].strip()).strip()
+        if piece:
+            pieces.append(piece)
+        # 「輸入 不要再等了」：連接詞黏在沒加引號的文字後面，分不出是內容還是下一步
+        if m and _GLUED_WORD.search(m.group()) and not m.group()[:1].isspace() and re.search(
+                r"(?:輸入|鍵入|填入|打上|打字|填)[^\x00]*[^\x00\s]$", piece):
+            raise PlanError("分不出要輸入的文字到哪裡結束，請把文字加上引號，例如：輸入 \"不要再等了\"，按 Enter")
+        if m:
+            start = m.end()
+    return pieces
+
+
+def _seconds(number: str, unit: str) -> float:
+    value = 0.5 if number == "半" else float(number) if number[0].isdigit() else float(_nth(number))
+    return value * (60 if unit.startswith(("分", "min")) else 1)
 
 
 def _parse_step(piece: str, quoted: list[str]) -> Step:
@@ -118,6 +139,8 @@ def _parse_step(piece: str, quoted: list[str]) -> Step:
 
     def text_value(value: str) -> str:
         whole = _Q.fullmatch(value.strip())
+        if not whole and _Q.search(value):
+            raise PlanError(f"引號外面還有其他字，分不出哪些要輸入：{raw[:60]}")
         value = quoted[int(whole.group(1))] if whole else restore(value)  # 引號內保留前後空白
         if not value or len(value) > MAX_TEXT:
             raise PlanError(f"要輸入的文字需在 1 到 {MAX_TEXT} 字之間：{raw[:40]}")
@@ -139,13 +162,15 @@ def _parse_step(piece: str, quoted: list[str]) -> Step:
             raise PlanError(f"看不出要找畫面上的哪個文字：{raw}")
         return value, nth
 
-    m = re.fullmatch(r"(?:等待|等|wait)\s*(?:for\s+)?(\d+(?:\.\d+)?)\s*(?:秒鐘?|s|secs?|seconds?)", piece, re.I)
-    if m:
-        seconds = float(m.group(1))
+    m = re.fullmatch(r"(?:等待|等|wait)\s*(?:for\s+)?(\d+(?:\.\d+)?|[半一二兩三四五六七八九十])\s*(?:個)?\s*"
+                     r"(秒鐘?|分鐘?|s|secs?|seconds?|mins?|minutes?)", piece, re.I)
+    if m or re.fullmatch(r"(?:等待|稍等|等)\s*(?:一下|一會兒?)", piece):
+        seconds = _seconds(m.group(1), m.group(2)) if m else 2.0
         if seconds > MAX_WAIT:
             raise PlanError(f"一次最多等待 {MAX_WAIT:.0f} 秒：{raw}")
         return Step("wait", raw, amount=seconds)
-    m = re.fullmatch(r"(?:等待|等到|等|wait\s+for)\s*(.+?)\s*(?:出現|appears?)?", piece, re.I)
+    m = re.fullmatch(r"(?:等待|等到|等|wait\s+for)\s*(.+?)\s*(?:出現|appears?)", piece, re.I) \
+        or re.fullmatch(r"(?:等待|等到|wait\s+for\s)\s*(.+)", piece, re.I)
     if m:
         target, nth = label(m.group(1))
         return Step("wait_for", raw, target=target, nth=nth)
@@ -161,8 +186,11 @@ def _parse_step(piece: str, quoted: list[str]) -> Step:
 
     m = re.fullmatch(r"(?:在|於)\s*(.+?)\s*(?:的)?(?:輸入框|欄位|欄|框)?\s*(?:裡面|裡|中|內)?\s*(?:輸入|鍵入|填入|打上|填)\s*(.+)", piece)
     if m:
+        text = text_value(m.group(2))
+        if m.group(1).strip() in _CURSOR:
+            return Step("type", raw, text=text)
         target, nth = label(m.group(1))
-        return Step("type", raw, target=target, nth=nth, text=text_value(m.group(2)))
+        return Step("type", raw, target=target, nth=nth, text=text)
     m = re.fullmatch(r"type\s+(.+)\s+in(?:to)?\s+(.+)", piece, re.I)
     if m:
         target, nth = label(m.group(2))

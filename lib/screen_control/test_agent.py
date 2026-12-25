@@ -235,3 +235,44 @@ def test_windows_unicode_events_layout():
         assert ctypes.sizeof(_Input) == 40  # 跟 Win64 的 INPUT 一樣大，否則 SendInput 會失敗
     assert [(e.u.ki.scan, e.u.ki.flags) for e in unicode_inputs("中")] == [(0x4E2D, 4), (0x4E2D, 6)]
     assert len(unicode_inputs("😀")) == 4
+
+
+def test_already_visible_text_does_not_count_as_typed():
+    d = FakeDesktop({"姓名": (40, 100), "登入": (400, 200)}, box=(100, 96, 260, 28))
+    d.type_text = lambda text: setattr(d, "typed", "xxxxxx")  # 打進去的不是要的字，但畫面有變、別處也有「登入」
+    ok, report, _ = run(d, "在 姓名 輸入 登入")
+    assert ok and "沒認出來" in report
+
+
+def test_typing_without_named_field_asks_unless_os_says_it_is_an_edit():
+    d = FakeDesktop({"登入": (60, 60)}, box=(100, 96, 260, 28))
+    ok, _, asked = run(d, "輸入 abc", [False])
+    assert not ok and "密碼" in asked[0] and d.typed == ""
+
+
+def test_scroll_resumes_with_what_is_left():
+    d = FakeDesktop({"登入": (60, 60)})
+    real = d.scroll
+
+    def scroll(amount):
+        real(amount)
+        if len(d.events) == 4:
+            d.pos = (300, 300)
+    d.scroll = scroll
+    ok, _, asked = run(d, "往下捲動 10", [True])
+    assert ok and asked and len(d.events) == 10
+
+
+def test_open_never_restarts_after_takeover():
+    d = FakeDesktop({"登入": (60, 60)})
+
+    def tap(keys):
+        d.events.append(("keys", keys))
+        d.window = Window(9, "SearchHost.exe")
+    d.tap = tap
+    d.on_type = lambda: setattr(d, "pos", (300, 300))
+    ok, report, _ = run(d, "開啟 記事本", [True, True, True])
+    assert not ok and d.events == [("keys", ("cmd",))] and "接手" in report
+    d = FakeDesktop({"登入": (60, 60)})
+    d.window = Window(4, "LINE.exe")  # 開始功能表沒打開
+    assert not run(d, "開啟 記事本", [True])[0] and d.typed == ""

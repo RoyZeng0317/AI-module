@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import getpass
 import json
+import os
 import sys
+import tempfile
 import threading
+from pathlib import Path
 
 ASK_TIMEOUT = 120.0
 
@@ -35,7 +39,7 @@ class JsonPort:
                 try:
                     message = json.loads(line)
                     kind = message["type"]
-                except (ValueError, KeyError, TypeError):
+                except Exception:  # 任何壞輸入都不能讓這個執行緒停掉，否則之後的 stop 會收不到
                     self.send("warning", message="看不懂的輸入，已忽略")
                     continue
                 if kind == "stop":
@@ -80,6 +84,24 @@ class Asker:
         return value
 
 
+def _single_run():
+    """同一個桌面一次只准一個，否則兩邊會把對方移動滑鼠當成你接手。程式結束時系統自動解鎖。"""
+    screen = "".join(c for c in os.environ.get("DISPLAY", "") if c.isalnum())
+    handle = open(Path(tempfile.gettempdir()) / f"sinco-control-{getpass.getuser()}-{screen}.lock", "a+")
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m lib.screen_control")
     parser.add_argument("task")
@@ -99,6 +121,9 @@ def main(argv=None) -> int:
         return 0 if ok else 1
 
     from .planner import PlanError, parse
+    lock = _single_run()
+    if lock is None:
+        return finish(False, "已經有另一個電腦操作在執行，請先停止或等它完成。")
     try:
         steps = parse(args.task)
     except PlanError as exc:

@@ -16,29 +16,57 @@ LOAD_TIMEOUT = 25.0
 _ERROR_PAGE = "chrome-error://"
 
 
+def _devtools(path: str, method: str = "GET") -> bytes:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(urllib.request.Request(f"http://127.0.0.1:9222/json/{path}", method=method), timeout=5).read()
+
+
+def _page_for_open() -> "Page":
+    try:
+        return Page()
+    except TimeoutError:  # 分頁被對話框卡住：開新分頁，再關掉卡住的那個
+        stuck = json.loads(_devtools("list"))[0]["id"]
+        _devtools("new?about:blank", "PUT")
+        _devtools(f"close/{stuck}")
+        time.sleep(0.5)
+        return Page()
+
+
 class Page:
     def __init__(self):
         import websocket
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        targets = json.load(opener.open("http://127.0.0.1:9222/json/list", timeout=5))
+        targets = json.loads(_devtools("list"))
         pages = [t for t in targets if t["type"] == "page"]  # 最近使用的分頁排最前面
         if not pages:
             raise RuntimeError("瀏覽器沒有開著的分頁")
         self._ws = websocket.create_connection(pages[0]["webSocketDebuggerUrl"], timeout=10,
                                                suppress_origin=True, http_no_proxy=["127.0.0.1"])
         self._ids = itertools.count(1)
+        self.dialogs: list[str] = []
+        self._ws.settimeout(5)
+        self.call("Page.enable")
+        self._ws.settimeout(10)
 
     def call(self, method: str, **params):
         number = next(self._ids)
         self._ws.send(json.dumps({"id": number, "method": method, "params": params}))
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            message = json.loads(self._ws.recv())
+            try:
+                message = json.loads(self._ws.recv())
+            except Exception as exc:  # websocket-client 的逾時不是內建 TimeoutError
+                raise TimeoutError(str(exc)) if "timed out" in str(exc).lower() else exc
+            if message.get("method") == "Page.javascriptDialogOpening":
+                # 對話框會卡住整個網頁。alert 只有確定可按；confirm／prompt 一律按取消，不替使用者答應任何事
+                dialog = message["params"]
+                self.dialogs.append(dialog["message"][:300])
+                self._ws.send(json.dumps({"id": next(self._ids), "method": "Page.handleJavaScriptDialog",
+                                          "params": {"accept": dialog["type"] in ("alert", "beforeunload")}}))
             if message.get("id") == number:
                 if "error" in message:
                     raise RuntimeError(message["error"].get("message", "瀏覽器錯誤"))
                 return message["result"]
-        raise RuntimeError("瀏覽器沒有回應")
+        raise TimeoutError
 
     def value(self, expression: str):
         return self.call("Runtime.evaluate", expression=expression, returnByValue=True)["result"].get("value")
@@ -61,17 +89,18 @@ class Page:
         if not info or info["url"].startswith(_ERROR_PAGE):
             raise RuntimeError("這一頁沒有載入成功")
         text = info["text"].strip()
-        return {**info, "text": text[:MAX_TEXT], "truncated": len(text) > MAX_TEXT}
+        return {**info, "text": text[:MAX_TEXT], "truncated": len(text) > MAX_TEXT, "dialogs": self.dialogs}
 
 
 def main(argv) -> int:
     try:
-        page = Page()
+        page = _page_for_open() if argv[0] == "open" else Page()
         if argv[0] == "open":
             page.open(argv[1])
         result = {"ok": True, **page.read()}
     except Exception as exc:
-        result = {"ok": False, "error": str(exc) or type(exc).__name__}
+        slow = isinstance(exc, TimeoutError)
+        result = {"ok": False, "error": "網頁沒有回應，可能正開著對話框或還在載入。請用 /cloud shot 看畫面，再用 /cloud do 點擊對話框上的按鈕" if slow else str(exc) or type(exc).__name__}
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result["ok"] else 1
 

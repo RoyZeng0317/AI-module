@@ -26,7 +26,7 @@ ROOT = HERE.parents[1]
 IMAGE, NAME, VOLUME = "sinco-cloud-computer", "sinco-cloud-computer", "sinco-cloud-profile"
 SHOT_DIR = ROOT / "output" / "cloud_computer"
 VIEW_PORT = 6080
-ACTIONS = ["start", "open", "do", "read", "shot", "status", "stop", "reset"]
+ACTIONS = ["start", "open", "do", "read", "shot", "status", "stop", "cancel", "reset"]
 USAGE = (
     "用法：/cloud <動作>（模型自己的 Linux 電腦，需要 Docker）\n"
     "  start          開機（第一次會建置，約需幾分鐘），並顯示觀看網址與密碼\n"
@@ -34,6 +34,7 @@ USAGE = (
     "  do <要做的事>  操作它的滑鼠鍵盤，寫法同 /control\n"
     "  read           讀出目前網頁的文字\n"
     "  shot           把它的螢幕存成圖片\n"
+    "  cancel         中止正在進行的 do，不關機\n"
     "  status／stop   查看狀態／關機（登入狀態與瀏覽紀錄保留）\n"
     "  reset          關機並清除它的瀏覽器資料"
 )
@@ -132,7 +133,7 @@ def _browser(*args: str) -> dict:
 
 
 def open_and_read(url: str) -> dict:
-    """開網頁並回傳 {url, title, text, truncated}；url 是轉址後的最終網址。失敗丟 CloudError。"""
+    """開網頁並回傳 {url, title, text, truncated, dialogs}；url 是轉址後的最終網址。失敗丟 CloudError。"""
     return _browser("open", check_url(url))
 
 
@@ -177,10 +178,17 @@ def do(task: str, ask=None) -> tuple[bool, str]:
     return ok, report or f"操作異常結束：{process.stderr.read().strip()[-500:]}"
 
 
+def cancel() -> str:
+    _require_running()
+    done = _docker("exec", NAME, "pkill", "-f", "lib.screen_control --json")
+    return "沒有正在進行的操作。" if done.returncode else "已中止。"
+
+
 def _format(page: dict, limit: int = 3000) -> str:
     text = page["text"]
     more = f"\n…（共 {len(text)} 字，只顯示前 {limit} 字）" if len(text) > limit else ""
-    return f"{page['title'] or '（沒有標題）'}\n{page['url']}\n\n{text[:limit]}{more}"
+    dialogs = "".join(f"網頁跳出的對話框（已關閉）：{d}\n" for d in page.get("dialogs", []))
+    return f"{page['title'] or '（沒有標題）'}\n{page['url']}\n{dialogs}\n{text[:limit]}{more}"
 
 
 def run_cloud(arg: str, ask=None) -> str:
@@ -202,6 +210,8 @@ def run_cloud(arg: str, ask=None) -> str:
             return "開機中" if is_running() else "關機中"
         if action == "stop":
             return stop()
+        if action == "cancel":
+            return cancel()
         if action == "reset":
             return reset()
     except CloudError as exc:
@@ -215,7 +225,10 @@ def main() -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
     def ask(question: str) -> bool:
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes", "是", "好")
+        try:
+            return input(f"{question} [y/N] ").strip().lower() in ("y", "yes", "是", "好")
+        except EOFError:  # 沒有人可以回答
+            return False
     print(run_cloud(" ".join(sys.argv[1:]), ask))
     return 0
 

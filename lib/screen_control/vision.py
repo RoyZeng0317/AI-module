@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 COARSE = 0.50   # 整句比對門檻，只用來挑候選
 CHAR_MIN = 0.72  # 每一個字都要達到的門檻
+CLEAR_LEAD = 0.02  # 只贏相似字這麼一點時不算確定，會先問使用者
 SIZES = (12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 28, 32)
 MAX_CANDIDATES = 40
 
@@ -41,12 +42,20 @@ class Match:
     sign: int = 1         # 1＝深字淺底，-1＝淺字深底
     fit: float = 0.0      # 整句的相關分數，用來挑最合的字型與大小
     partial: bool = False  # 左右緊鄰還有其他文字，代表只認得標籤的一部分
+    doubtful: bool = False  # 跟長得像的字分不太出來
     name: str = ""        # 作業系統回報的完整名稱（只有 uia.py 會填）
     is_edit: bool = False
 
     @property
     def center(self) -> tuple[int, int]:
         return self.x + self.w // 2, self.y + self.h // 2
+
+
+@dataclass(frozen=True)
+class _Hit:
+    match: Match
+    places: list  # 每個字的 (左緣, 右緣, 字型)
+    underline: int | None
 
 
 def _is_cjk(text: str) -> bool:
@@ -113,42 +122,145 @@ def _glyphs(ch: str, font_path: str, size: float) -> tuple[np.ndarray, ...]:
     return tuple(p for p in pieces if p.std() > 1)
 
 
+@lru_cache(maxsize=1)
+def _common_cjk() -> str:
+    """繁體常用字 5401 個（Big5 第一字面）加簡體常用字 3755 個（GB2312 第一級）。"""
+    chars = [bytes((a, b)).decode("big5", "ignore") for a in range(0xA4, 0xC7) for b in (*range(0x40, 0x7F), *range(0xA1, 0xFF))]
+    chars += [bytes((a, b)).decode("gb2312", "ignore") for a in range(0xB0, 0xD8) for b in range(0xA1, 0xFF)]
+    return "".join(dict.fromkeys(c for c in chars if len(c) == 1 and "\u4e00" <= c <= "\u9fff"))
+
+
+@lru_cache(maxsize=4)
+def _shape_table(font_path: str) -> np.ndarray:
+    """每個常用字縮成 24×24 的向量，用來查「長得像的字」。每種字型只算一次，約一秒。"""
+    font = ImageFont.truetype(font_path, 24)
+    rows = np.zeros((len(_common_cjk()), 24 * 24), np.float32)
+    for i, ch in enumerate(_common_cjk()):
+        rows[i] = _shape(ch, font)
+    return rows
+
+
+def _shape(ch: str, font) -> np.ndarray:
+    image = Image.new("L", (24, 24), 0)
+    ImageDraw.Draw(image).text((12, 12), ch, font=font, fill=255, anchor="mm")
+    v = cv2.GaussianBlur(np.asarray(image, np.float32), (3, 3), 0).ravel()
+    v -= v.mean()
+    return v / (np.linalg.norm(v) or 1.0)
+
+
+_LATIN = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+# 介面上常成對出現、點錯剛好相反的字，不管像不像都一定要比
+_OPPOSITES: dict[str, str] = {}
+for _a, _b in ("上下", "左右", "入出", "開關", "開閉", "大小", "前後", "收發", "增減", "買賣"):
+    _OPPOSITES[_a] = _OPPOSITES.get(_a, "") + _b
+    _OPPOSITES[_b] = _OPPOSITES.get(_b, "") + _a
+_LIGATURES = {"m": ("rn",), "w": ("vv",), "d": ("cl",)}
+
+
+@lru_cache(maxsize=1024)
+def _lookalikes(ch: str, font_path: str) -> tuple[str, ...]:
+    font = ImageFont.truetype(font_path, 24)
+    if ch.isascii():
+        if not ch.isalnum():
+            return ()
+        # 大小寫同形的字（c/C、o/O…）和多數字型畫得一樣的 l/I、O/0，不當成別的字
+        same = next((g for g in ("lI", "oO0") if ch in g), ch)
+        pool = [c for c in ("0123456789" if ch.isdigit() else _LATIN) if c.lower() != ch.lower() and c not in same]
+        own = _shape(ch, font)
+        return tuple(sorted(pool, key=lambda c: -float(_shape(c, font) @ own))[:12]) + _LIGATURES.get(ch, ())
+    if not "\u4e00" <= ch <= "\u9fff":
+        return ()
+    opposite = _OPPOSITES.get(ch, "")
+    scores = _shape_table(font_path) @ _shape(ch, font)
+    return tuple(c for c in (_common_cjk()[i] for i in np.argsort(-scores)[:20]) if c != ch and c not in opposite) + tuple(opposite)
+
+
+def _underline_row(gray: np.ndarray, x: int, y: int, w: int, h: int) -> int | None:
+    """連結底線所在的列；底線會穿過中文字的最下面幾筆，要把那幾列排除才比得準。"""
+    band = gray[y:y + h, x + 2:x + w - 2].astype(int)
+    if band.shape[1] < 8:
+        return None
+    background = int(np.median(band))
+    for row in range(int(h * 0.75), band.shape[0]):
+        if np.abs(band[row] - background).min() > 60 and np.ptp(band[row]) < 40:
+            return y + row
+    return None
+
+
+def _above(piece: np.ndarray, underline: int | None) -> np.ndarray:
+    return piece if underline is None else piece[:round(piece.shape[0] * 0.8)]
+
+
+def _best_fit(roi: np.ndarray, ch: str, font: str, size: float, sign: int, underline: int | None = None,
+              like: tuple[int, int] | None = None) -> float:
+    best = 0.0
+    for piece in _glyphs(ch, font, size):
+        piece = _above(piece, underline)
+        h, w = piece.shape
+        if roi.shape[0] < h or roi.shape[1] < w:
+            continue
+        # 只跟大小相近的字比；「l」在「d」裡面也能完全吻合，不代表那是 l
+        if like and not (0.8 * like[0] <= h <= 1.25 * like[0] and 0.8 * like[1] <= w <= 1.25 * like[1]):
+            continue
+        best = max(best, float((cv2.matchTemplate(roi, piece, cv2.TM_CCOEFF_NORMED) * sign).max()))
+    return best
+
+
+def _lead_over_lookalikes(gray: np.ndarray, hit: "_Hit", text: str) -> float:
+    """要找的字比「長得像的其他字」多吻合幾分；負數代表畫面上是別的字。只看分數門檻的話，方案3 會配到方案8。"""
+    m, lead = hit.match, 1.0
+    step = 1 if m.size <= 22 else 2
+    sizes = (m.size - step, m.size, m.size + step)  # 大小估錯一級時，錯的字也可能贏，所以相鄰大小一起比
+    for ch, (left, right, font) in zip((c for c in text if not c.isspace()), hit.places):
+        slack = 4 if ch in _LIGATURES else 2  # rn 會比 m 寬一點
+        roi = gray[max(0, m.y - 2):hit.underline or m.y + m.h + 2, max(0, left - slack):right + slack]
+        own = max(_best_fit(roi, ch, font, size, m.sign, hit.underline) for size in sizes)
+        like = (max((_above(p, hit.underline).shape[0] for p in _glyphs(ch, font, m.size)), default=1), right - left)
+        rival_fonts = dict.fromkeys((font, *_fonts(False), *_fonts(True))) if ch.isascii() else (font,)
+        rival = max((_best_fit(roi, other, f, size, m.sign, hit.underline, like)
+                     for other in _lookalikes(ch, font) for f in rival_fonts for size in sizes), default=0.0)
+        lead = min(lead, own - rival)
+        if lead < 0:
+            break
+    return lead
+
+
 def _verify_chars(gray: np.ndarray, x: int, y: int, height: int, text: str, spans, sign: int,
-                  font: str, size: float) -> tuple[float, int, int]:
-    """逐字比對，漂移量會累加，長句的字距誤差才不會誤判。回傳 (最不像的那個字的分數, 實際左緣, 實際右緣)。"""
+                  font: str, size: float, underline: int | None = None) -> tuple[float, list[tuple[int, int, str]]]:
+    """逐字比對，漂移量會累加，長句的字距誤差才不會誤判。回傳 (最不像的那個字的分數, 每個字的 (左緣, 右緣, 字型))。"""
     worst, drift = 1.0, 0.0
     chars = [c for c in text if not c.isspace()]
     mixed = _is_cjk(text)
-    first, last = None, x
+    places: list[tuple[int, int, str]] = []
     for ch, (a, b) in zip(chars, spans):
         other_font = mixed and ch.isascii()  # 中英混排時，瀏覽器常用另一套字型畫英文，寬度也不同
         slack = round(size / 2) if other_font else 2
         left = int(round(x + a + drift))
         rx, ry = max(0, left - slack), max(0, y - 2)
-        best, best_center, best_left, best_right = 0.0, None, 0, 0
+        best, best_center, place = 0.0, None, (0, 0, font)
         fonts = (font, *(f for f in _fonts(False) if f != font)) if other_font else (font,)
-        for piece in (p for f in fonts for p in _glyphs(ch, f, size)):
+        for f, piece in ((f, p) for f in fonts for p in _glyphs(ch, f, size)):
+            piece = _above(piece, underline)
             ph, pw = piece.shape
-            roi = gray[ry:y + height + 2, rx:rx + max(b - a, pw) + 2 * slack]
+            roi = gray[ry:underline or y + height + 2, rx:rx + max(b - a, pw) + 2 * slack]
             if roi.shape[0] < ph or roi.shape[1] < pw or roi.std() < 3:
                 continue
             _, score, _, loc = cv2.minMaxLoc(cv2.matchTemplate(roi, piece, cv2.TM_CCOEFF_NORMED) * sign)
             if score > best:
-                best, best_left, best_right = score, rx + loc[0], rx + loc[0] + pw
-                best_center = best_left + pw / 2
+                best, place = score, (rx + loc[0], rx + loc[0] + pw, f)
+                best_center = place[0] + pw / 2
         if best_center is None:
-            return 0.0, x, x
+            return 0.0, []
         worst = min(worst, best)
         if worst < CHAR_MIN:
-            return worst, x, x
-        first = best_left if first is None else first
-        last = best_right
+            return worst, []
+        places.append(place)
         if not other_font and ch not in "ilI.,|:;'!1":  # 太細的字定位不準，不拿來修正漂移
             drift += float(np.clip(best_center - (x + (a + b) / 2 + drift), -1, 1))
-    return worst, x if first is None else first, last
+    return worst, places
 
 
-def _scan(gray: np.ndarray, text: str, font: str, size: float) -> list[Match]:
+def _scan(gray: np.ndarray, text: str, font: str, size: float) -> list[_Hit]:
     rendered = _render(text, font, size)
     if rendered is None:
         return []
@@ -164,9 +276,11 @@ def _scan(gray: np.ndarray, text: str, font: str, size: float) -> list[Match]:
         if coarse < COARSE:
             break
         sign = 1 if result[y, x] > 0 else -1
-        score, left, right = _verify_chars(gray, x, y, h, text, spans, sign, font, size)
-        if score >= CHAR_MIN:
-            matches.append(Match(left, y, right - left, h, round(float(score), 3), font, size, sign, fit=float(coarse)))
+        underline = _underline_row(gray, x, y, w, h)
+        score, places = _verify_chars(gray, x, y, h, text, spans, sign, font, size, underline)
+        if score >= CHAR_MIN and places:
+            left, right = places[0][0], places[-1][1]
+            matches.append(_Hit(Match(left, y, right - left, h, round(float(score), 3), font, size, sign, fit=float(coarse)), places, underline))
         strength[max(0, y - h // 2):y + h // 2 + 1, max(0, x - w // 2):x + w // 2 + 1] = 0
     return matches
 
@@ -178,11 +292,12 @@ def _overlaps(a: Match, b: Match) -> bool:
 
 
 def _ink_beside(gray: np.ndarray, m: Match, gap: int) -> bool:
-    """標籤左右 gap 像素內有沒有其他筆畫；緊貼的 1 像素可能是自己的平滑邊，不看。"""
+    """標籤左右 gap 像素內有沒有其他筆畫；緊貼的 1 像素可能是自己的平滑邊、
+    最下面幾列可能是連結的底線，都不看。"""
     inner = gray[m.y:m.y + m.h, m.x:m.x + m.w]
     contrast = float(inner.max()) - float(inner.min())
     for a, b in ((m.x - 1 - gap, m.x - 1), (m.x + m.w + 1, m.x + m.w + 1 + gap)):
-        strip = gray[m.y:m.y + m.h, max(0, a):max(0, b)]
+        strip = gray[m.y + 1:m.y + m.h - 3, max(0, a):max(0, b)]
         # 逐欄看上下變化：按鈕直邊框整欄同色不算，有變化的才是筆畫
         if strip.size and float((strip.max(axis=0).astype(int) - strip.min(axis=0)).max()) > 0.45 * contrast:
             return True
@@ -204,18 +319,25 @@ class TextFinder:
         if not fonts:
             raise RuntimeError("找不到可用的系統字型，無法在畫面上找文字")
         combos = [(f, float(s)) for s in SIZES for f in fonts]
+        pad = 8  # 緊貼螢幕邊緣的字也要有比對空間
+        gray = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=int(np.median(gray)))
         for variant in dict.fromkeys((text, text.capitalize(), text.title(), text.upper(), text.lower())):
             found = self._collect(gray, variant, combos, loose)
             if found:
-                return found
+                return [replace(m, x=m.x - pad, y=m.y - pad) for m in found]
         return []
 
     def _collect(self, gray, text, combos, loose) -> list[Match]:
-        raw = [m for ms in self._pool.map(lambda c: _scan(gray, text, *c), combos) for m in ms]
-        kept: list[Match] = []
-        for m in sorted(raw, key=lambda m: -m.fit):
-            if not any(_overlaps(m, k) for k in kept):
-                kept.append(m)
+        raw = [h for hits in self._pool.map(lambda c: _scan(gray, text, *c), combos) for h in hits]
+        spots: list[list[_Hit]] = []  # 同一個位置會有好幾種字型／大小都配得上
+        for hit in sorted(raw, key=lambda h: -h.match.fit):
+            spot = next((s for s in spots if _overlaps(hit.match, s[0].match)), None)
+            spot.append(hit) if spot else spots.append([hit])
+        kept = []
+        for spot in spots:
+            lead, match = max(((_lead_over_lookalikes(gray, h, text), h.match) for h in spot[:3]), key=lambda p: p[0])
+            if lead >= 0:
+                kept.append(replace(match, doubtful=lead < CLEAR_LEAD))
         if loose:
             return kept
         cjk = _is_cjk(text)

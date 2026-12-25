@@ -17,6 +17,7 @@ WAIT_FOR_TIMEOUT = 60.0
 MAX_ATTEMPTS = 3       # 目標在點下去之前移動了，最多重找幾次
 TAKEOVER_PIXELS = 8    # 游標偏離超過這麼多就算使用者動了滑鼠
 ESC_WINDOW = 1.0
+_START_MENU_APPS = {"searchhost", "startmenuexperiencehost", "searchapp", "searchui", "shellexperiencehost"}
 
 
 class Stopped(Exception):
@@ -232,7 +233,7 @@ class ControlAgent:
         if step.target and step.kind in ("click", "type", "wait_for"):
             m = self._locate(step, FIND_TIMEOUT)
             x, y = self._to_screen(*m.center)
-            note = "；".join(filter(None, (f"找到，在 ({x}, {y})", "標籤可能不完整，執行時會先問你" if m.partial else "", note)))
+            note = "；".join(filter(None, (f"找到，在 ({x}, {y})", "旁邊緊接著其他文字，可能是別的按鈕，執行時會先問你" if m.partial else "看起來像但不確定，執行時會先問你" if m.doubtful else "", note)))
         return note
 
     def _do(self, step: Step) -> str:
@@ -256,6 +257,8 @@ class ControlAgent:
         deadline = time.monotonic() + timeout
         while True:
             found = self._find_all(step.target)
+            if step.kind == "type" and any(m.is_edit for m in found):
+                found = [m for m in found if m.is_edit]  # 標籤和輸入框常回報同一個名稱
             if step.nth:
                 found = sorted(found, key=lambda m: (m.center[1] // 12, m.x))
                 if len(found) >= step.nth:
@@ -309,9 +312,10 @@ class ControlAgent:
         approved = False
         for _ in range(MAX_ATTEMPTS):
             m = self._locate(step, FIND_TIMEOUT)
-            if not approved and (verdict == safety.CONFIRM or m.partial or safety.is_risky_label(m.name)):
-                if not self.ask(reason or f"找到「{m.name or step.target}」，但旁邊還有其他文字，"
-                                          "我可能只認得標籤的一部分。要點下去嗎？",
+            if not approved and (verdict == safety.CONFIRM or m.partial or m.doubtful or safety.is_risky_label(m.name)):
+                unsure = m.doubtful and f"找到一段很像「{step.target}」的文字，但字太小或太模糊，我不確定。框起來的是你要的嗎？"
+                if not self.ask(reason or unsure or f"找到「{m.name or step.target}」，但旁邊緊接著其他文字，"
+                                          "它可能是另一個按鈕（例如找「儲存」卻配到「不要儲存」）。框起來的是你要的嗎？",
                                 (*self._to_screen(m.x, m.y), m.w, m.h)):
                     raise ControlError("你沒有同意這個動作")
                 approved = True
@@ -348,8 +352,13 @@ class ControlAgent:
     def _do_scroll(self, step: Step) -> str:
         self._guard_window(self.desktop.window_at(*self.desktop.position()), "游標下的視窗")
         before = time.monotonic()
-        for _ in range(abs(int(step.amount))):
-            self._check()
+        left = abs(int(step.amount))
+        while left:
+            try:
+                self._check()
+            except _Resume:
+                continue  # 接著捲剩下的格數，不從頭來
+            left -= 1
             self.desktop.scroll(1 if step.amount > 0 else -1)
             self.stop_event.wait(0.03)
         self._after_action()
@@ -368,8 +377,21 @@ class ControlAgent:
             self._click_at(step, box_center)
         window = self.desktop.active_window()
         self._guard_window(window, "目前輸入的視窗")
-        if self.locator and self.locator.focus_is_password():
+        focus = self.locator.focus_kind() if self.locator else None
+        if focus == "password":
             raise ControlError("游標在密碼欄裡，請自己輸入")
+        verdict, question = safety.check_step(step)
+        if not step.target and focus != "edit" and verdict == safety.OK:
+            verdict, question = safety.CONFIRM, "我看不出游標在哪一種欄位。確定不是密碼欄，要在那裡打字嗎？"
+        if verdict == safety.CONFIRM:
+            if not self.ask(question):
+                raise ControlError("你沒有同意這個動作")
+            if self.desktop.active_window() != window:
+                raise ControlError("回答期間視窗焦點改變了，沒有打字")
+        # 有變化不代表打對：打完要「多出」剛打的字才算確認（太長的會捲出輸入框，只看最後一段）
+        tail = step.text.strip()[-12:]
+        checkable = any(c.isalnum() for c in tail)
+        already = self.finder.find(self.watcher.next_frame(), tail, loose=True) if checkable else []
         before = time.monotonic()
         size = self.desktop.TYPE_CHUNK
         for i in range(0, len(step.text), size):
@@ -384,9 +406,8 @@ class ControlAgent:
         self._after_action()
         if self.watcher.last_change <= before:
             raise ControlError("打完字但畫面沒有任何變化，可能沒有打進輸入框")
-        # 有變化不代表打對：找得到剛打的字才算確認（太長的會捲出輸入框，只看最後一段）
-        tail = step.text.strip()[-12:]
-        if any(c.isalnum() for c in tail) and not self.finder.find(self.watcher.next_frame(), tail, loose=True):
+        now = self.finder.find(self.watcher.next_frame(), tail, loose=True) if checkable else []
+        if not any(all(abs(m.x - o.x) > 6 or abs(m.y - o.y) > 6 for o in already) for m in now):
             return f"送出 {len(step.text)} 個字，但畫面上沒認出來，請看一下有沒有打對"
         return f"{len(step.text)} 個字，畫面上看得到"
 
@@ -412,16 +433,23 @@ class ControlAgent:
     def _do_open(self, step: Step) -> str:
         if not self.ask(safety.check_step(step)[1]):
             raise ControlError("你沒有同意這個動作")
-        before = self.desktop.active_window()
-        self._press(("cmd",))
-        self._sleep(0.8)
-        if self.desktop.active_window() == before:
-            raise ControlError("開始功能表沒有打開")
-        self.desktop.type_text(step.target)
-        self._sleep(1.2)  # 等搜尋結果排好，太早按 Enter 會開到別的
+        try:
+            self._press(("cmd",))
+            self._sleep(0.8)
+            self._in_start_menu()
+            self.desktop.type_text(step.target)
+            self._sleep(1.2)  # 等搜尋結果排好，太早按 Enter 會開到別的
+            self._in_start_menu()
+        except _Resume:  # 重來會把字打進別的視窗，所以不重來
+            raise ControlError("開啟程式的途中你接手了，已停在這裡")
         self._press(("enter",))
         self._after_action(0.6, 5)
         return "已送出，請看一下開的是不是你要的程式"
+
+    def _in_start_menu(self):
+        window = self.desktop.active_window()
+        if window is None or window.app.lower().removesuffix(".exe") not in _START_MENU_APPS:
+            raise ControlError("開始功能表沒有打開，沒有繼續")
 
 
 class _Resume(Exception):

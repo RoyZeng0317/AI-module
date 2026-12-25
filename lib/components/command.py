@@ -78,7 +78,7 @@ MODEL_LABELS = {
 # 完全相同的 Listbox/Tab/上下鍵機制，不是另外做一套 UI。
 ARG_SUGGESTIONS = {"model": MODEL_MODES, "resume": ["clear"], "conversations": ["list", "new", "open"],
                    "control": ["preview", "help"],
-                   "cloud": ["start", "open", "do", "read", "shot", "status", "stop", "reset"],
+                   "cloud": ["start", "open", "do", "read", "shot", "status", "stop", "cancel", "reset"],
                    "data": ["analyze", "split", "kfold"]}
 
 # /resume 還原歷史時，補回 self.conversation.history 要跟 conversation.py 的
@@ -390,8 +390,8 @@ class CommandPalette:
             self.windows.after(0, show)
             return done.wait(120) and answer[0]
 
-        if arg.strip().lower() == "stop":  # 正在操作時也要能直接關機
-            threading.Thread(target=lambda: self.windows.after(0, self._system_message, run_cloud("stop")), daemon=True).start()
+        if arg.strip().lower() in ("stop", "cancel"):  # 正在操作時也要能中止或關機
+            threading.Thread(target=lambda: self.windows.after(0, self._system_message, run_cloud(arg)), daemon=True).start()
             return
         self._system_message("處理中…（第一次開機要建置，會等幾分鐘）" if arg == "start" else "處理中…")
         self._run_exclusive(lambda: run_cloud(arg, ask))
