@@ -22,24 +22,27 @@ import argparse
 import json
 import random
 import re
+import sys
 from collections import defaultdict
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
 import torch.nn as nn
-from PIL import Image, ImageOps
+from PIL import Image
 from torch.utils.data import DataLoader, Dataset, Sampler
 
 from OCR import BLANK, _edit_distance
 from swin_detect import warmup_cosine
+from train_utils import Progress, open_image, positive_int, run_cli
 from swin_transformer import SwinBackbone, SwinConfig
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "swin_handwriting_runs"
 HEIGHT = 64          # 每一行縮放後的高度
 MAX_WIDTH = 1600     # 訓練時超過就水平壓縮，避免單張圖吃光顯存
+SURE = 0.85          # 平均信心低於這個值，就檢查照片是不是拍倒了
 READ_MAX_WIDTH = 8000  # 推論一次只有一行，放寬上限，長句才不會被壓扁
 PRESETS = {
     "tiny": dict(embed_dim=32, depths=(2, 2, 2, 2), num_heads=(2, 4, 8, 8)),
@@ -52,23 +55,161 @@ LINE_LAYOUT = dict(in_channels=1, windows=((8, 8), (8, 8), (4, 16), (2, 32)), me
 # ---------------------------------------------------------------- 影像前處理
 
 def load_gray(path: Path) -> np.ndarray:
-    with Image.open(path) as image:
-        image = ImageOps.exif_transpose(image)
-        if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:   # 透明背景當作白紙
-            rgba = image.convert("RGBA")
-            image = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba)
-        return np.array(image.convert("L"))
+    return np.array(open_image(path).convert("L"))
+
+
+def find_paper(gray: np.ndarray) -> np.ndarray:
+    """照片裡拍到桌面時，找出紙張並拉成正面的長方形；拍到兩張以上就依閱讀順序上下接起來。
+
+    寧可不裁，也不能裁掉文字：只要紙張外面還有像字的筆畫（便利貼、陽光照亮的一塊），就原樣回傳。
+    """
+    h, w = gray.shape
+    if min(h, w) < 200:
+        return gray
+    scale = 600 / max(h, w)
+    view = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    small = cv2.morphologyEx(view, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))     # 先抹掉字
+    _, bright = cv2.threshold(small, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    contours, _ = cv2.findContours(bright.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    found = [f for f in (_paper_corners(view, small, c) for c in contours) if f is not None]
+    if not found:
+        return gray
+
+    strokes = (cv2.morphologyEx(view, cv2.MORPH_BLACKHAT, np.ones((9, 9), np.uint8)) > 25).astype(np.uint8)
+    kernel = np.ones((3, 3), np.uint8)
+    covered = np.zeros_like(small)
+    written = []
+    for corners in found:
+        sheet = cv2.fillConvexPoly(np.zeros_like(small), corners, 1)
+        covered |= sheet
+        if (strokes & cv2.erode(sheet, kernel, iterations=4)).any():      # 紙的邊緣本身有落差，讓開幾個像素
+            written.append(corners)
+    # 有字的紙全部留下；整張空白的桌墊、標籤不要
+    found = written or [max(found, key=cv2.contourArea)]
+    if _writing_outside(view, small, strokes, covered, kernel):
+        return gray
+
+    sheets = [(corners, _straighten(gray, corners.astype(np.float32), scale)) for corners in found]
+    if len(sheets) == 1:
+        return sheets[0][1]
+    tall = min(cv2.boundingRect(c)[3] for c, _ in sheets)
+    top = min(c[:, 1].mean() for c, _ in sheets)
+    sheets.sort(key=lambda s: (round((s[0][:, 1].mean() - top) / tall), s[0][:, 0].mean()))
+    images = [flatten_background(image) for _, image in sheets]
+    width = max(image.shape[1] for image in images)
+    return np.concatenate([np.pad(image, ((20, 20), (0, width - image.shape[1])), constant_values=255)
+                           for image in images])
+
+
+def _writing_outside(view, small, strokes, covered, kernel) -> bool:
+    """框出來的紙外面是不是還有字。桌縫、木紋、鍵盤也有線條，所以要同時符合：
+    外面跟紙差不多亮（其實是同一張紙），而且線條的大小、形狀像框內的字。
+    """
+    inner = cv2.erode(covered, kernel, iterations=4)
+    outer = 1 - cv2.dilate(covered, kernel, iterations=8)
+    if not outer.any():
+        return False
+
+    def shapes(area):
+        stats = cv2.connectedComponentsWithStats(strokes & area, connectivity=8)[2][1:]
+        return stats[stats[:, cv2.CC_STAT_AREA] >= 6]
+
+    inside, outside = shapes(inner), shapes(outer)
+    if not len(outside):
+        return False
+    w, h = outside[:, cv2.CC_STAT_WIDTH], outside[:, cv2.CC_STAT_HEIGHT]
+    compact = (w <= 6 * h) & (h <= 6 * w)
+    if not len(inside):       # 框到的是空白便利貼：不管多亮，外面有字就不能裁
+        return compact.sum() >= 5
+    if np.median(small[outer > 0]) < 0.5 * np.median(small[covered > 0]):
+        return False
+    typical = np.median(inside[:, cv2.CC_STAT_HEIGHT])
+    similar = compact & (h >= 0.4 * typical) & (h <= 3 * typical)
+    return similar.sum() >= max(3, 0.1 * len(inside)) and similar.mean() >= 0.4
+
+
+def _paper_corners(view: np.ndarray, small: np.ndarray, outline: np.ndarray) -> np.ndarray | None:
+    """輪廓是不是一張紙：四邊形、邊緣亮度落差大、至少三邊沒碰到畫面邊界。"""
+    hull = cv2.convexHull(outline)
+    area = cv2.contourArea(hull)
+    corners = cv2.approxPolyDP(hull, 0.03 * cv2.arcLength(hull, True), True).reshape(-1, 2)
+    x, y, w, h = cv2.boundingRect(hull)
+    free_sides = sum((x > 2, y > 2, x + w < small.shape[1] - 2, y + h < small.shape[0] - 2))
+    if len(corners) != 4 or free_sides < 3 or area < 0.01 * small.size or cv2.contourArea(outline) < 0.9 * area:
+        return None
+    mask = cv2.fillConvexPoly(np.zeros_like(small), hull, 1)
+    # 紙的內部本來就大多是亮的；黑底白字的一行字是抹掉空隙後才連成亮塊，不能當成紙
+    if np.median(small[mask > 0]) - np.median(view[mask > 0]) > 30:
+        return None
+    kernel = np.ones((3, 3), np.uint8)
+    inner = cv2.erode(mask, kernel, iterations=4) - cv2.erode(mask, kernel, iterations=7)
+    outer = cv2.dilate(mask, kernel, iterations=7) - cv2.dilate(mask, kernel, iterations=4)
+    if not inner.any() or not outer.any() or np.median(small[inner > 0]) - np.median(small[outer > 0]) < 35:
+        return None
+    total, diff = corners.sum(1), corners[:, 0] - corners[:, 1]
+    ordered = corners[[total.argmin(), diff.argmax(), total.argmax(), diff.argmin()]]      # 左上、右上、右下、左下
+    return ordered if len(np.unique(ordered, axis=0)) == 4 else None
+
+
+def _straighten(gray: np.ndarray, corners: np.ndarray, scale: float) -> np.ndarray:
+    quad = np.float32((corners + (corners.mean(0) - corners) * 0.012) / scale)      # 內縮一點，不帶到紙的邊線
+    width = round(max(np.linalg.norm(quad[1] - quad[0]), np.linalg.norm(quad[2] - quad[3])))
+    height = round(max(np.linalg.norm(quad[3] - quad[0]), np.linalg.norm(quad[2] - quad[1])))
+    target = np.float32([[0, 0], [width, 0], [width, height], [0, height]])
+    return cv2.warpPerspective(gray, cv2.getPerspectiveTransform(quad, target), (width, height),
+                               borderMode=cv2.BORDER_REPLICATE)
+
+
+def _light_on_dark(gray: np.ndarray) -> bool:
+    """看筆畫比附近的底色亮還是暗，而不是看整張圖亮不亮：光線不足的白紙不能被反相。"""
+    scale = min(1.0, 500 / max(gray.shape))
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
+    # 字的筆畫佔不到一半面積，所以大範圍的中位數就是底色
+    paper = cv2.medianBlur(small, max(3, min(101, max(small.shape) // 5)) | 1)
+    difference = small.astype(np.int16) - paper
+    # 比筆畫粗很多的亮塊、暗塊（便利貼、照片）不算筆畫
+    thick = np.ones((15, 15), np.uint8)
+    light, dark = (cv2.morphologyEx(part.clip(0, 255).astype(np.uint8), cv2.MORPH_TOPHAT, thick)
+                   for part in (difference, -difference))
+    # 黑板與牆面交界的地方，底色估不準，會被當成大量深色筆畫，所以不列入比較
+    around = np.ones((25, 25), np.uint8)
+    flat = cv2.subtract(cv2.dilate(paper, around), cv2.erode(paper, around)) < 40
+    if flat.mean() > 0.2:
+        light, dark = light[flat], dark[flat]
+    return bool(light.mean() > 1.5 * dark.mean())
+
+
+def _smooth_light(paper: np.ndarray) -> np.ndarray:
+    """用二次曲面擬合整頁的明暗變化。"""
+    y, x = np.mgrid[-1:1:paper.shape[0] * 1j, -1:1:paper.shape[1] * 1j].astype(np.float32)
+    terms = np.stack([np.ones_like(x), x, y, x * x, y * y, x * y], -1)
+    step = max(1, min(paper.shape) // 50)
+    sampled = terms[::step, ::step].reshape(-1, 6), paper[::step, ::step].ravel().astype(np.float32)
+    fitted = terms @ np.linalg.lstsq(*sampled, rcond=None)[0]
+    return np.maximum(fitted, max(1.0, 0.3 * float(np.median(paper)))).astype(np.float32)
 
 
 def flatten_background(gray: np.ndarray) -> np.ndarray:
     """除以估計出來的紙張亮度，去掉陰影；深底淺字會先反相成白底黑字。"""
-    if np.median(gray) < 110:
+    if _light_on_dark(gray):
         gray = 255 - gray
     small = cv2.resize(gray, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA) if min(gray.shape) > 200 else gray
     size = max(3, min(small.shape) // 8) | 1
-    paper = cv2.medianBlur(cv2.dilate(small, np.ones((size, size), np.uint8)), min(size, 255))
+    # 閉運算只填掉筆畫，亮暗交界留在原位；單用膨脹會在便利貼、陰影邊緣多出一條黑帶
+    kernel = np.ones((size, size), np.uint8)
+    # 先除掉整頁由亮漸暗的光線；閉運算在漸層最暗的頁邊會估得太亮，空白頁就會冒出假的字
+    slope = _smooth_light(cv2.morphologyEx(small, cv2.MORPH_CLOSE, kernel))
+    paper = cv2.morphologyEx(small / slope, cv2.MORPH_CLOSE, kernel)
+    # 塗滿的圖案比閉運算的範圍大，會被當成紙、碎成很多段；四周都是紙的深色塊改填紙的亮度
+    typical = np.median(paper)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats((paper < 0.4 * typical).astype(np.uint8))
+    for label, (x, y, w, h, _) in enumerate(stats[1:], 1):
+        if x > 0 and y > 0 and x + w < paper.shape[1] and y + h < paper.shape[0]:
+            paper[cv2.dilate((labels == label).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0] = typical
+    paper = np.clip(paper * slope, 0, 255)
+    paper = cv2.GaussianBlur(paper, (5, 5), 0)
     paper = cv2.resize(paper, gray.shape[::-1], interpolation=cv2.INTER_LINEAR)
-    return cv2.divide(gray, np.maximum(paper, 1), scale=255)
+    return cv2.divide(gray, np.maximum(paper, 1).round().astype(np.uint8), scale=255)
 
 
 def normalize_line(gray: np.ndarray, max_width: int = MAX_WIDTH) -> np.ndarray:
@@ -103,11 +244,18 @@ def augment(image: np.ndarray, rng: random.Random) -> np.ndarray:
 
 # ---------------------------------------------------------------- 資料集
 
+def read_manifest(path: Path) -> list[dict]:
+    rows = json.loads(Path(path).read_text(encoding="utf-8-sig"))      # 記事本存的檔案可能帶 BOM
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and {"image", "text"} <= r.keys() for r in rows):
+        raise ValueError(f"{path} 格式不對，應為 [{{\"image\": 圖片路徑, \"text\": 文字}}, ...]")
+    return rows
+
+
 def load_manifests(paths: list[Path]) -> list[dict]:
     """合併多份 manifest，圖片路徑各自以 manifest 所在資料夾為準。"""
     records = []
     for path in map(Path, paths):
-        for row in json.loads(path.read_text(encoding="utf-8")):
+        for row in read_manifest(path):
             if not row.get("text", "").strip():
                 raise ValueError(f"{path} 有一筆沒有文字：{row}")
             image = path.parent / row["image"]
@@ -149,7 +297,7 @@ def held_out_texts(val_manifests: list[Path]) -> set[str]:
     """驗證集的文字，加上同資料夾的 test.json（有的話）。"""
     paths = {Path(p) for p in val_manifests}
     paths |= {p.parent / "test.json" for p in paths if (p.parent / "test.json").exists()}
-    return {_plain(row["text"]) for p in paths for row in json.loads(p.read_text(encoding="utf-8"))}
+    return {_plain(row["text"]) for p in paths for row in read_manifest(p)}
 
 
 def needed_steps(text: str) -> int:
@@ -337,13 +485,23 @@ def _save(path: Path, data: dict) -> None:
 def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path = DEFAULT_OUT_DIR,
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
-          init_from: Path | None = None, device: str | None = None, stem: str = "patch") -> list[dict]:
+          init_from: Path | None = None, device: str | None = None, stem: str = "patch",
+          overwrite: bool = False) -> list[dict]:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     out_dir = Path(out_dir)
     last = None
+    if not resume and not overwrite and ((out_dir / "last.pt").exists() or (out_dir / "best_model.pt").exists()):
+        raise FileExistsError(f"{out_dir} 已經有訓練過的模型。接續請用 --resume；重新訓練請換 --out-dir，"
+                              "確定要蓋掉才加 --overwrite")
     if resume:
+        if not (out_dir / "last.pt").exists():
+            raise FileNotFoundError(f"{out_dir / 'last.pt'} 不存在，沒有可以接續的訓練")
         last = torch.load(out_dir / "last.pt", map_location="cpu", weights_only=True)
         settings = last["settings"]          # 接續時一律沿用原本的設定
+        if len(last["history"]) >= settings["epochs"]:
+            print(f"這次訓練已經跑完 {settings['epochs']} 輪。要再訓練，請用新的 --out-dir 搭配 "
+                  f"--init-from {out_dir / 'best_model.pt'}")
+            return last["history"]
     else:
         settings = {"train": [str(Path(p).resolve()) for p in train_manifests],
                     "val": [str(Path(p).resolve()) for p in val_manifests],
@@ -366,6 +524,10 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
     records = fits
     seen = SeenText(r["text"] for r in records)
     charset = last["charset"] if last else sorted({c for r in records for c in r["text"]} | {" "})
+    new = {c for r in records for c in r["text"]} - set(charset)
+    if new:
+        print(f"警告：訓練資料多了 {len(new)} 個原本字表沒有的字，接續訓練學不到：{''.join(sorted(new))[:40]}。"
+              "要學新字請用新的 --out-dir 搭配 --init-from")
     unseen = {c for r in val_records for c in r["text"]} - set(charset)
     if unseen:
         print(f"驗證集有 {len(unseen)} 個字沒在訓練集出現，一定會認錯：{''.join(sorted(unseen))[:40]}")
@@ -400,7 +562,8 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
     for epoch in range(len(history) + 1, s["epochs"] + 1):
         model.train()
         total, count = 0.0, 0
-        for images, widths, targets, target_lengths, _, _ in loader:
+        progress = Progress(epoch, len(batches))
+        for step, (images, widths, targets, target_lengths, _, _) in enumerate(loader, 1):
             with torch.autocast("cuda", enabled=amp):
                 log_probs, lengths = model(images.to(device), widths.to(device))
             loss = criterion(log_probs.transpose(0, 1), targets.to(device), lengths, target_lengths.to(device))
@@ -415,6 +578,7 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
             scheduler.step()
             total += loss.item() * len(images)
             count += len(images)
+            progress.update(step, loss.item())
         result = evaluate(model, val_records, charset, s["batch_size"], s["budget"], device, seen)
         history.append({"epoch": epoch, "train_loss": total / count, "val_cer": result["cer"],
                         "by_source": result["by_source"], "by_seen": result["by_seen"]})
@@ -435,7 +599,8 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
 def load_partial(model: SwinLineRecognizer, charset: list[str], checkpoint: Path) -> None:
     """從另一個自己訓練的 checkpoint 起步（例如先練合成字、再練真實手寫），字表可以不同。"""
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
-    if SwinConfig(**saved["config"]) != model.backbone.cfg:
+    # grad_checkpoint 只影響顯存用量，不影響權重
+    if replace(SwinConfig(**saved["config"]), grad_checkpoint=False) != replace(model.backbone.cfg, grad_checkpoint=False):
         raise ValueError(f"{checkpoint} 的模型架構不同（--preset 或 --stem），不能拿來起步")
     state, own = saved["model"], model.state_dict()
     old = {c: i + 1 for i, c in enumerate(saved["charset"])}
@@ -489,7 +654,7 @@ def _ink(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
 
 
 def _skew(ink: np.ndarray) -> float:
-    """在 ±10 度內找出讓「列投影」起伏最大的角度，也就是文字行最水平的角度。"""
+    """在 ±30 度內找出讓「列投影」起伏最大的角度，也就是文字行最水平的角度。"""
     scale = min(1.0, 600 / max(ink.shape))
     small = cv2.resize(ink * 255, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
@@ -497,7 +662,7 @@ def _skew(ink: np.ndarray) -> float:
         rows = _rotate(small, angle, 0).sum(1, dtype=np.float64)
         return float((np.diff(rows) ** 2).sum())
 
-    coarse = max(np.arange(-10, 10.5, 1.0), key=score)
+    coarse = max(np.arange(-30, 30.5, 1.0), key=score)
     angle = max(np.arange(coarse - 1, coarse + 1.01, 0.25), key=score)
     return float(angle) if abs(angle) >= 0.5 and score(angle) > 1.1 * score(0) else 0.0
 
@@ -508,13 +673,16 @@ def _runs(flags: np.ndarray) -> list[list[int]]:
 
 
 def segment_lines(gray: np.ndarray) -> tuple[np.ndarray, list[tuple[int, int, int, int]]]:
-    """整頁 → (轉正後的灰階圖, 每一行的 (x1, y1, x2, y2))，由上到下。空白頁回傳空清單。"""
+    """整頁 → (轉正後的灰階圖, 每一行的 (x1, y1, x2, y2))，由上到下，兩欄時先左欄再右欄。空白頁回傳空清單。"""
     if min(gray.shape) < 8:
         raise ValueError(f"圖片太小：{gray.shape[1]}x{gray.shape[0]}")
     # 手機照片常有 1200 萬像素，切行用不到，先縮小
     scale = min(1.0, 2400 / max(gray.shape))
     if scale < 1:
         gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    gray = find_paper(gray)
+    if _light_on_dark(gray):       # 黑板：反相後就是一張亮紙，用同樣的方法裁掉旁邊的牆面
+        gray = find_paper(255 - gray)
     gray = flatten_background(gray)
     found = _ink(gray)
     if found is None:
@@ -522,9 +690,44 @@ def segment_lines(gray: np.ndarray) -> tuple[np.ndarray, list[tuple[int, int, in
     gray, ink = found
     if angle := _skew(ink):
         gray, ink = _rotate(gray, angle, 255), _rotate(ink, angle, 0, cv2.INTER_NEAREST)
+    boxes = []
+    for left, right in _columns(ink):
+        boxes += [(x1 + left, y1, x2 + left, y2) for x1, y1, x2, y2 in _find_lines(ink[:, left:right])]
+    return gray, boxes
+
+
+def _columns(ink: np.ndarray) -> list[tuple[int, int]]:
+    """找兩欄之間從上到下都沒有字的直條。
+
+    兩邊都要夠寬、有好幾行，而且每行都夠長才算分欄；
+    「apple　蘋果」這種單字表每行只有幾個字，要一列一列橫著讀。
+    """
+    whole = [(0, ink.shape[1])]
+    lines = _find_lines(ink)
+    if len(lines) < 3:
+        return whole
+    height = float(np.median([y2 - y1 for _, y1, _, y2 in lines]))
+    used = np.flatnonzero(ink.any(0))
+    left, right = int(used[0]), int(used[-1]) + 1
+    gaps = [(b - a, a, b) for a, b in _runs(~ink[:, left:right].any(0)) if b - a >= 0.8 * height]
+    if not gaps:
+        return whole
+    _, a, b = max(gaps)
+    middle = left + (a + b) // 2
+    parts = [(0, middle), (middle, ink.shape[1])]
+    if min(a, right - left - b) < 0.25 * (right - left):
+        return whole
+    for start, end in parts:
+        column = _find_lines(ink[:, start:end])
+        if len(column) < 3 or np.median([(x2 - x1) / (y2 - y1) for x1, y1, x2, y2 in column]) < 5:
+            return whole
+    return parts
+
+
+def _find_lines(ink: np.ndarray) -> list[tuple[int, int, int, int]]:
     profile = ink.sum(1).astype(np.float32)
     if profile.max() < 3:
-        return gray, []
+        return []
     runs = _runs(profile > max(1.0, 0.04 * np.percentile(profile[profile > 0], 90)))
     height = float(np.median([b - a for a, b in runs if b - a >= 0.4 * max(b - a for a, b in runs)]))
     # 所有行都黏在一起時，區塊高度不等於行高，改用單一筆畫連通塊的高度當上限
@@ -567,8 +770,8 @@ def segment_lines(gray: np.ndarray) -> tuple[np.ndarray, list[tuple[int, int, in
         if len(columns):
             pad = max(3, round((b - a) * 0.12))
             boxes.append((max(0, int(columns[0]) - pad), max(0, a - pad),
-                          min(gray.shape[1], int(columns[-1]) + 1 + pad), min(gray.shape[0], b + pad)))
-    return gray, boxes
+                          min(ink.shape[1], int(columns[-1]) + 1 + pad), min(ink.shape[0], b + pad)))
+    return boxes
 
 
 def join_lines(lines: list[str]) -> str:
@@ -606,12 +809,28 @@ def read_page(image: Path | np.ndarray, out_dir: Path = DEFAULT_OUT_DIR, device:
               single_line: bool = False) -> dict:
     """讀整頁手寫。回傳：
     {"text": 段落文字,
+     "rotation": 自動轉正的角度（0、90、180、270，逆時針）,
+     "confidence": 全部字的平均信心,
      "lines": [{"text", "confidence", "box": [x1,y1,x2,y2]（轉正後的頁面座標）,
                 "chars": [{"char", "confidence", "alternatives": [[字, 機率], ...]}]}]}
     chars 是給錯字修正／語意理解用的介面：信心低的位置可以從候選字裡挑通順的。
     """
     model, charset = load(out_dir, device)
     gray = load_gray(image) if not isinstance(image, np.ndarray) else image
+    result = _read(gray, model, charset, single_line)
+    # 行數多得不合理時多半是背景紋路，不值得再花三倍時間
+    if single_line or not 0 < len(result["lines"]) <= 60 or result["confidence"] >= SURE:
+        return result
+    # 信心偏低可能是照片拍倒或拍橫了，其他三個方向也讀讀看，明顯比較好才採用
+    size = len(result["text"])
+    for turns in (2, 1, 3):
+        other = _read(np.rot90(gray, turns).copy(), model, charset, False)
+        if other["confidence"] >= max(0.8, result["confidence"] + 0.07) and len(other["text"]) >= 0.5 * size:
+            result = {**other, "rotation": turns * 90}
+    return result
+
+
+def _read(gray: np.ndarray, model, charset: list[str], single_line: bool) -> dict:
     if single_line:
         gray, boxes = flatten_background(gray), [(0, 0, gray.shape[1], gray.shape[0])]
     else:
@@ -626,26 +845,31 @@ def read_page(image: Path | np.ndarray, out_dir: Path = DEFAULT_OUT_DIR, device:
         if chars:
             lines.append({"text": "".join(c["char"] for c in chars), "box": [x1, y1, x2, y2],
                           "confidence": round(sum(c["confidence"] for c in chars) / len(chars), 4), "chars": chars})
-    return {"text": join_lines([l["text"] for l in lines]), "lines": lines}
+    scores = [c["confidence"] for line in lines for c in line["chars"]]
+    return {"text": join_lines([l["text"] for l in lines]), "rotation": 0,
+            "confidence": round(sum(scores) / len(scores), 4) if scores else 0.0, "lines": lines}
 
 
 def main():
     parser = argparse.ArgumentParser(description="中英文手寫辨識（Swin Transformer + CTC，從零訓練）")
-    parser.add_argument("--train", type=Path, nargs="+", metavar="MANIFEST")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--train", type=Path, nargs="+", metavar="MANIFEST")
     parser.add_argument("--val", type=Path, nargs="+", metavar="MANIFEST")
-    parser.add_argument("--resume", action="store_true", help="從 --out-dir 的 last.pt 接續，沿用原設定")
+    action.add_argument("--resume", action="store_true", help="從 --out-dir 的 last.pt 接續，沿用原設定")
     parser.add_argument("--init-from", type=Path, help="從自己訓練過的 best_model.pt 起步，字表可以不同")
-    parser.add_argument("--evaluate", type=Path, nargs="+", metavar="MANIFEST")
-    parser.add_argument("--read", type=Path, metavar="IMAGE")
+    action.add_argument("--evaluate", type=Path, nargs="+", metavar="MANIFEST")
+    action.add_argument("--read", type=Path, metavar="IMAGE")
+    parser.add_argument("--save", type=Path, help="把 --read 的結果存成 UTF-8 檔案")
+    parser.add_argument("--overwrite", action="store_true", help="允許蓋掉 --out-dir 裡已有的模型")
     parser.add_argument("--single-line", action="store_true", help="圖片只有一行，不做切行")
     parser.add_argument("--json", action="store_true", help="輸出每個字的信心與候選字")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="small")
     parser.add_argument("--stem", choices=("patch", "conv"), default="patch",
                         help="patch = 原版 Swin；conv = CNN 前端＋Swin")
-    parser.add_argument("--epochs", type=int, default=60)
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--budget", type=int, default=16000, help="每批像素總寬上限；顯存不足就調小")
+    parser.add_argument("--epochs", type=positive_int, default=60)
+    parser.add_argument("--batch-size", type=positive_int, default=32)
+    parser.add_argument("--budget", type=positive_int, default=16000, help="每批像素總寬上限；顯存不足就調小")
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--mix", type=float, default=0.2, help="把兩行接成一行的機率（中英混寫）")
     parser.add_argument("--workers", type=int, default=0)
@@ -655,7 +879,8 @@ def main():
         if args.train and not args.val:
             parser.error("--train 需要搭配 --val")
         train(args.train, args.val, args.out_dir, args.preset, args.epochs, args.batch_size, args.budget, args.lr,
-              args.mix, args.workers, args.grad_checkpoint, args.resume, args.init_from, stem=args.stem)
+              args.mix, args.workers, args.grad_checkpoint, args.resume, args.init_from, stem=args.stem,
+              overwrite=args.overwrite)
     elif args.evaluate:
         model, charset = load(args.out_dir)
         texts = args.out_dir / "train_texts.json"
@@ -667,12 +892,20 @@ def main():
             print(f"找不到 {texts}，無法區分訓練時看過與沒看過的文字")
         for text, predicted in result["examples"]:
             print(f"正確：{text}\n辨識：{predicted}")
-    elif args.read:
-        result = read_page(args.read, args.out_dir, single_line=args.single_line)
-        print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else result["text"])
     else:
-        parser.error("請指定 --train、--resume、--evaluate 或 --read")
+        result = read_page(args.read, args.out_dir, single_line=args.single_line)
+        output = json.dumps(result, ensure_ascii=False, indent=2) if args.json else result["text"]
+        print(output)
+        if args.save:
+            args.save.parent.mkdir(parents=True, exist_ok=True)
+            args.save.write_text(output, encoding="utf-8")
+        if not result["lines"]:
+            print("沒有找到文字。請確認光線足夠、字沒有太淡，並讓紙張佔滿畫面", file=sys.stderr)
+        elif result["rotation"]:
+            print(f"照片方向不正，已自動轉 {result['rotation']} 度再讀", file=sys.stderr)
+        if result["lines"] and result["confidence"] < 0.7:
+            print(f"平均信心只有 {result['confidence']:.0%}，內容可能不準。背景有花紋時，請把紙放在素色桌面或只拍紙張", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

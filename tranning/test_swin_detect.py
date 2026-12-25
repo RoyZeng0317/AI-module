@@ -109,3 +109,41 @@ def test_object_smaller_than_one_grid_cell_can_be_learned():
         optimizer.step()
     found = sd.decode(model.eval()(image), conf=0.3)[0]
     assert len(found["boxes"]) and sd.box_iou(found["boxes"][:1], box[0]).item() > 0.5
+
+
+def test_yolo_dataset_variants(dataset, tmp_path):
+    """清單、.txt、沒有 images 資料夾、記事本 BOM 都是常見放法。"""
+    label = tmp_path / "labels/train/0.txt"
+    label.write_text(label.read_text(), encoding="utf-8-sig")
+    (tmp_path / "list.txt").write_text("images/val/0.png\nimages/val/1.png\n", encoding="utf-8-sig")
+    assert len(sd.list_images(tmp_path, ["images/train", "list.txt"])) == 10
+    assert len(sd.read_labels(tmp_path / "images/train/0.png", 2)) == 1
+    flat = tmp_path / "flat"
+    flat.mkdir()
+    (flat / "a.txt").write_text("1 0.5 0.5 0.2 0.2")
+    assert sd.read_labels(flat / "a.png", 2)[0, 0] == 1
+    (tmp_path / "list.txt").write_text("gone.png")
+    with pytest.raises(FileNotFoundError, match="gone.png"):
+        sd.list_images(tmp_path, "list.txt")
+    (tmp_path / "bad.yaml").write_text("train: images/train\nnames: [a]")
+    with pytest.raises(ValueError, match="val"):
+        sd.read_data_yaml(tmp_path / "bad.yaml")
+
+
+def test_existing_detector_is_never_overwritten_silently(dataset, tmp_path):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/best_model.pt").write_bytes(b"x")
+    with pytest.raises(FileExistsError, match="--overwrite"):
+        sd.train(dataset, tmp_path / "out", img_size=64, epochs=1, device="cpu")
+    assert (tmp_path / "out/best_model.pt").read_bytes() == b"x"
+
+
+def test_transparent_16_bit_and_truncated_images(tmp_path):
+    Image.new("RGBA", (40, 40), (0, 0, 0, 0)).save(tmp_path / "clear.png")
+    assert np.array(sd.open_image(tmp_path / "clear.png").convert("RGB")).min() == 255
+    Image.fromarray(np.linspace(0, 60000, 1600).reshape(40, 40).astype(np.uint16)).save(tmp_path / "deep.png")
+    assert np.array(sd.open_image(tmp_path / "deep.png").convert("RGB")).std() > 50
+    Image.effect_noise((200, 200), 50).save(tmp_path / "whole.jpg")
+    (tmp_path / "cut.jpg").write_bytes((tmp_path / "whole.jpg").read_bytes()[:3000])
+    with pytest.raises(ValueError, match="不完整"):
+        sd.open_image(tmp_path / "cut.jpg")

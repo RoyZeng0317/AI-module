@@ -151,13 +151,14 @@ def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch, stem):
                  stem="conv" if stem == "patch" else "patch", **OPTIONS)
 
     result = sh.read_page(page(), tmp_path / "out2", device="cpu")
-    assert set(result) == {"text", "lines"}
-    assert sh.read_page(np.full((200, 200), 255, np.uint8), tmp_path / "out2", device="cpu") == {"text": "", "lines": []}
+    assert set(result) == {"text", "rotation", "confidence", "lines"}
+    assert sh.read_page(np.full((200, 200), 255, np.uint8), tmp_path / "out2", device="cpu") ["text"] == ""
 
 
 def test_init_from_keeps_known_characters_when_charset_changes(tmp_path):
     cfg = sh.SwinConfig(**sh.PRESETS["tiny"], **sh.LINE_LAYOUT)
     old, new = sh.SwinLineRecognizer(2, cfg), sh.SwinLineRecognizer(3, cfg)
+    cfg = sh.replace(cfg, grad_checkpoint=True)          # 只是省顯存的選項，不該擋下續訓
     torch.save({"model": old.state_dict(), "config": sh.asdict(cfg), "charset": ["b", "c"]}, tmp_path / "m.pt")
     sh.load_partial(new, ["a", "b", "c"], tmp_path / "m.pt")
     assert torch.equal(new.head.weight[2], old.head.weight[1]) and torch.equal(new.head.weight[0], old.head.weight[0])
@@ -216,3 +217,165 @@ def test_seen_and_unseen_errors_add_up(manifest):
     assert groups["seen"]["lines"] == groups["unseen"]["lines"] == 1
     assert result["by_source"]["mix"] == pytest.approx((groups["seen"]["cer"] * 2 + groups["unseen"]["cer"] * 3) / 5)
     assert "沒看過" in sh.describe(result)
+
+
+def on_desk(angle=0, desk=50, margin=0.4):
+    sheet = page()
+    pad = [(int(n * margin),) * 2 for n in sheet.shape]
+    return sh._rotate(np.pad(sheet, pad, constant_values=desk), angle, desk)
+
+
+@pytest.mark.parametrize("make", [
+    on_desk, lambda: on_desk(12), lambda: on_desk(-8, 140),
+    lambda: (page() * 0.42).astype(np.uint8), lambda: (page() * 0.2).astype(np.uint8),
+    lambda: sh._rotate(page(), 22, 255),
+], ids=["dark-desk", "desk-tilted", "light-desk", "underexposed", "very-dark", "tilt-22"])
+def test_real_life_photos_still_give_four_lines(make):
+    assert len(sh.segment_lines(make())[1]) == 4
+
+
+def test_paper_is_not_cropped_by_a_shadow():
+    shadow = page()
+    shadow[:, :300] //= 2
+    assert sh.find_paper(shadow).shape == shadow.shape
+
+
+def test_brighter_patch_never_hides_the_rest_of_the_page():
+    sheet = (page() * 0.7).astype(np.uint8)
+    sheet = np.pad(sheet, ((60, 60), (60, 60)), constant_values=178)
+    expected = len(sh.segment_lines(sheet)[1])
+    sun = sheet.copy()
+    sun[60:180, 60:560] = np.clip(sun[60:180, 60:560] * 1.4, 0, 255)
+    note = np.vstack([sheet, np.full((260, sheet.shape[1]), 178, np.uint8)])
+    note[-240:-20, 250:600] = 250
+    cv2.putText(note, "NOTE", (290, note.shape[0] - 100), cv2.FONT_HERSHEY_SIMPLEX, 3, 0, 6)
+    assert sh.find_paper(sun).shape == sun.shape and sh.find_paper(note).shape == note.shape
+    assert expected == 4 and len(sh.segment_lines(note)[1]) == 5
+
+
+@pytest.mark.parametrize("paper", [150, 170, 190])
+def test_blank_stickers_on_a_dim_page_do_not_hide_the_text(paper):
+    sheet = np.pad((page() * (paper / 255)).astype(np.uint8), ((60, 300), (60, 300)), constant_values=paper)
+    for x in (100, 450, 750):
+        sheet[-260:-120, x:x + 180] = 255
+    gray, boxes = sh.segment_lines(sheet)
+    assert gray.shape == sheet.shape and len([b for b in boxes if b[1] < sheet.shape[0] - 270]) == 4
+
+
+@pytest.mark.parametrize("margin", [60, 150, 250])
+def test_blackboard_with_a_light_wall_around_it(margin):
+    board = np.pad(255 - page(), ((60, 60), (60, 60)), constant_values=0)
+    photo = np.pad(np.maximum(board, 40), margin, constant_values=215)
+    noise = np.random.default_rng(0).normal(0, 3, photo.shape)
+    assert len(sh.segment_lines((photo + noise).clip(0, 255).astype(np.uint8))[1]) == 4
+
+
+def test_filled_shape_is_not_shredded_and_uneven_light_is_not_writing():
+    sheet = np.pad(page(), ((60, 600), (60, 60)), constant_values=245)
+    cv2.ellipse(sheet, (sheet.shape[1] // 2, sheet.shape[0] - 300), (300, 200), 0, 0, 360, 20, -1)
+    assert 4 <= len(sh.segment_lines(sheet)[1]) <= 5      # 4 行字，圖案最多算一塊
+    light = np.linspace(245, 130, 1100)[None].repeat(1300, 0)
+    noise = np.random.default_rng(0).normal(0, 3, light.shape)
+    for blank in (light, light[:, ::-1]):
+        assert sh.segment_lines((blank + noise).clip(0, 255).astype(np.uint8))[1] == []
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+def test_two_sheets_in_one_photo_are_both_read(axis):
+    sheet = np.pad(page(rows=2), 80, constant_values=50)
+    assert len(sh.segment_lines(np.concatenate([sheet, sheet], axis))[1]) == 4
+
+
+def test_desk_seams_and_wood_grain_do_not_hide_the_page():
+    photo = np.full((900, 1300), 110, np.uint8)
+    photo[:, 60:68] = 40
+    grain = np.clip(110 + 25 * np.sin(np.arange(900) / 4)[:, None] + RNG.normal(0, 4, (900, 1300)), 0, 255)
+    for background in (photo, grain.astype(np.uint8)):
+        sheet = page()
+        background[200:200 + sheet.shape[0], 300:300 + sheet.shape[1]] = sheet
+        assert len(sh.segment_lines(background)[1]) == 4
+
+
+def test_small_note_beside_the_page_is_kept():
+    photo = np.full((1000, 1300), 60, np.uint8)
+    sheet = page()
+    photo[100:100 + sheet.shape[0], 60:60 + sheet.shape[1]] = sheet
+    photo[500:640, 950:1200] = 255
+    cv2.putText(photo, "NOTE", (985, 590), cv2.FONT_HERSHEY_SIMPLEX, 2, 0, 4)
+    assert len(sh.segment_lines(photo)[1]) == 5
+
+
+def test_word_list_is_read_row_by_row():
+    image = np.full((420, 900), 255, np.uint8)
+    for row in range(5):
+        for x in (60, 100, 140, 600, 640):
+            cv2.rectangle(image, (x, 40 + row * 70), (x + 30, 76 + row * 70), 0, 3)
+    assert len(sh.segment_lines(image)[1]) == 5
+
+
+def test_two_columns_are_read_left_then_right_but_word_gaps_are_not_columns():
+    half = page(rows=4)[:, 40:580]
+    two = np.hstack([half, np.full((half.shape[0], 80), 255, np.uint8), half])
+    middle = two.shape[1] // 2
+    assert [box[0] > middle for box in sh.segment_lines(two)[1]] == [False] * 4 + [True] * 4
+    one = page()
+    one[40:76, 280:360] = 255                   # 只有第一行中間有大空隙
+    assert len(sh.segment_lines(one)[1]) == 4
+
+
+@pytest.mark.parametrize("turns", [0, 1, 2, 3])
+def test_low_confidence_page_is_retried_in_other_directions(monkeypatch, turns):
+    upright = page()
+
+    def fake(gray, *_):
+        good = gray.shape == upright.shape and np.array_equal(gray, upright)
+        return {"text": "ok", "rotation": 0, "confidence": 0.95 if good else 0.5, "lines": [1]}
+
+    monkeypatch.setattr(sh, "load", lambda *a: (None, None))
+    monkeypatch.setattr(sh, "_read", fake)
+    result = sh.read_page(np.rot90(upright, turns).copy())
+    assert result["confidence"] == 0.95 and result["rotation"] == (4 - turns) % 4 * 90
+
+
+def test_sixteen_bit_scan_is_not_blank(tmp_path):
+    Image.fromarray(page().astype(np.uint16) * 150 + 10000).save(tmp_path / "scan.png")
+    assert len(sh.segment_lines(sh.load_gray(tmp_path / "scan.png"))[1]) == 4
+
+
+def test_existing_model_is_never_overwritten_silently(manifest, tmp_path, capsys):
+    data, val, out = manifest("a", ["你好", "我們"]), manifest("v", ["天"]), tmp_path / "out"
+    sh.train([data], [val], out, epochs=1, **OPTIONS)
+    before = (out / "best_model.pt").read_bytes()
+    with pytest.raises(FileExistsError, match="--resume"):
+        sh.train([data], [val], out, epochs=1, **OPTIONS)
+    assert (out / "best_model.pt").read_bytes() == before
+    assert len(sh.train([], [], out, resume=True, device="cpu")) == 1
+    assert "已經跑完 1 輪" in capsys.readouterr().out
+    sh.train([data], [val], out, epochs=1, overwrite=True, **OPTIONS)
+    with pytest.raises(FileNotFoundError, match="沒有可以接續"):
+        sh.train([], [], tmp_path / "none", resume=True)
+
+
+def test_manifest_with_bom_and_wrong_keys(manifest, tmp_path):
+    path = manifest("a", ["你好"])
+    path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
+    assert sh.load_manifests([path])[0]["text"] == "你好"
+    path.write_text('[{"img": "a", "label": "b"}]')
+    with pytest.raises(ValueError, match="格式不對"):
+        sh.load_manifests([path])
+
+
+def test_cp950_console_and_readable_errors(manifest, tmp_path):
+    import os
+    import subprocess
+    import sys
+    env = {**os.environ, "PYTHONIOENCODING": "cp950"}
+    command = [sys.executable, str(sh.Path(sh.__file__))]
+    paths = ["--train", manifest("a", ["这个汉语", "识别"]), "--val", manifest("v", ["们"])]
+    out = ["--out-dir", tmp_path / "out"]
+    run = subprocess.run([*command, *paths, *out, "--epochs", "1", "--preset", "tiny"], env=env, capture_output=True)
+    assert run.returncode == 0, run.stderr.decode("cp950")
+    (tmp_path / "bad.png").write_text("not an image")
+    run = subprocess.run([*command, "--read", tmp_path / "bad.png", *out], env=env, capture_output=True)
+    message = run.stderr.decode("cp950")
+    assert run.returncode == 1 and "不是能讀取的圖片" in message and "Traceback" not in message

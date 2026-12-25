@@ -8,7 +8,11 @@ because Ultralytics owns its epoch loop end to end; there is nothing to
 share with it beyond ideas already documented in its own module docstring.
 """
 
+import argparse
 import json
+import os
+import sys
+import time
 from pathlib import Path
 
 import torch
@@ -101,3 +105,70 @@ def accuracy_gap_warning(train_acc: float, val_acc: float, epoch: int, epochs: i
         hint = f"; try {underfit_hint}" if underfit_hint else ""
         return f"  [warning: low train accuracy this far in — possible underfitting{hint}]"
     return ""
+
+
+def positive_int(text: str) -> int:
+    """argparse 用：0 或負數直接說明，不要等到訓練中途才出錯。"""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"必須是 1 以上的整數，收到 {text}")
+    return value
+
+
+def open_image(path: Path):
+    """讀成轉正的 PIL 圖片。透明背景當白紙；16 位元依比例換成 8 位元，直接轉換會變成全白。"""
+    import numpy as np
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    try:
+        opened = Image.open(path)
+    except UnidentifiedImageError:
+        raise ValueError(f"{path} 不是能讀取的圖片（支援 jpg、png、bmp、webp；iPhone 的 HEIC 請先轉成 jpg）") from None
+    with opened as image:
+        try:
+            image.load()
+        except OSError as error:
+            raise ValueError(f"{path} 檔案不完整或已損壞（{error}）") from None
+        image = ImageOps.exif_transpose(image)
+        if image.mode.startswith(("I", "F")):
+            values = np.asarray(image, dtype=np.float32)
+            return Image.fromarray(np.clip(values * 255 / max(float(values.max()), 1), 0, 255).astype(np.uint8))
+        if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
+            rgba = image.convert("RGBA")
+            return Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba)
+        return image.copy()
+
+
+def run_cli(main) -> None:
+    """命令列入口：預期內的錯誤只印一行說明，主控台印不出來的字用 ? 代替。
+
+    台灣 Windows 的主控台／重新導向常是 cp950，直接印簡體字會 UnicodeEncodeError，
+    訓練跑到一半就中斷。要看完整錯誤位置時，設定環境變數 SINCO_DEBUG=1。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, ImportError) as error:
+        if os.environ.get("SINCO_DEBUG"):
+            raise
+        hint = ""
+        if isinstance(error, torch.cuda.OutOfMemoryError):
+            error, hint = "顯示卡記憶體不足", "。請調小 --batch-size（手寫辨識可再調小 --budget），或加上 --grad-checkpoint"
+        print(f"錯誤：{error}{hint}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+class Progress:
+    """大資料集一輪要很久，每隔一段時間印一次進度與預估剩餘時間。"""
+
+    def __init__(self, epoch: int, steps: int, every: float = 60.0):
+        self.epoch, self.steps, self.every = epoch, steps, every
+        self.start = self.last = time.monotonic()
+
+    def update(self, step: int, loss: float) -> None:
+        now = time.monotonic()
+        if now - self.last >= self.every and step < self.steps:
+            self.last = now
+            left = (now - self.start) / step * (self.steps - step) / 60
+            print(f"    epoch {self.epoch}  {step}/{self.steps}  loss={loss:.4f}  這一輪約剩 {left:.0f} 分鐘", flush=True)

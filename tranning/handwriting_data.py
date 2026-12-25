@@ -38,6 +38,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from train_utils import positive_int, run_cli
+
 HF_DATASETS = {"iam": "Teklia/IAM-line", "casia": "Teklia/CASIA-HWDB2-line"}
 SPLITS = {"train": "train", "validation": "val", "test": "test"}
 STORE_HEIGHT = 96
@@ -235,7 +237,7 @@ def render_line(text: str, bank, split: str, rng: random.Random, height: int = 9
 def corpus_lines(corpus: Path, min_len: int = 6, max_len: int = 26) -> list[str]:
     """把語料切成一行長度的片段，保留標點與中英混排。"""
     lines = []
-    for paragraph in Path(corpus).read_text(encoding="utf-8").splitlines():
+    for paragraph in Path(corpus).read_text(encoding="utf-8-sig").splitlines():
         text = clean_text(paragraph)
         start = 0
         while len(text) - start >= min_len:
@@ -271,8 +273,8 @@ def synthesize(bank, corpus: Path, out: Path, count: int, source: str, seed: int
 def main():
     parser = argparse.ArgumentParser(description="下載／合成手寫辨識訓練資料")
     parser.add_argument("--download", nargs="+", choices=HF_DATASETS)
-    parser.add_argument("--limit", type=int, help="每個 split 最多匯入幾行（先小量試跑用）")
-    parser.add_argument("--synth", type=int, metavar="N", help="合成 N 行訓練資料（另加 10%% 驗證）")
+    parser.add_argument("--limit", type=positive_int, help="每個 split 最多匯入幾行（先小量試跑用）")
+    parser.add_argument("--synth", type=positive_int, metavar="N", help="合成 N 行訓練資料（另加 10%% 驗證）")
     parser.add_argument("--chars-dir", type=Path)
     parser.add_argument("--gnt-dir", type=Path)
     parser.add_argument("--font", type=Path)
@@ -294,4 +296,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

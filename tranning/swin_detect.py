@@ -27,6 +27,7 @@ from PIL import Image, ImageEnhance, ImageOps
 from torch.utils.data import DataLoader, Dataset
 from torchvision.ops import batched_nms, box_iou, generalized_box_iou_loss, nms, sigmoid_focal_loss
 
+from train_utils import Progress, open_image, positive_int, run_cli
 from swin_transformer import SwinBackbone, SwinConfig
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "swin_detect_runs"
@@ -44,9 +45,12 @@ PRESETS = {
 
 def read_data_yaml(path: Path) -> tuple[Path, dict, list[str]]:
     path = Path(path)
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or "names" not in data:
         raise ValueError(f"{path} 不是有效的 YOLO data.yaml（缺少 names）")
+    missing = [key for key in ("train", "val") if not data.get(key)]
+    if missing:
+        raise ValueError(f"{path} 缺少 {'、'.join(missing)}，請指定圖片資料夾")
     names = data["names"]
     names = [names[k] for k in sorted(names)] if isinstance(names, dict) else list(names)
     root = Path(data.get("path") or ".")
@@ -58,25 +62,36 @@ def read_data_yaml(path: Path) -> tuple[Path, dict, list[str]]:
     return root, data, names
 
 
-def list_images(root: Path, entry: str) -> list[Path]:
-    folder = root / entry
-    if not folder.is_dir():
-        raise FileNotFoundError(f"找不到圖片資料夾：{folder}")
-    images = sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
+def list_images(root: Path, entry: str | list[str]) -> list[Path]:
+    """entry 可以是資料夾、一行一個路徑的 .txt，或兩者的清單（跟 YOLO 相同）。"""
+    if isinstance(entry, list):
+        return sorted({image for item in entry for image in list_images(root, item)})
+    source = root / entry
+    if source.is_dir():
+        images = sorted(p for p in source.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
+    elif source.is_file() and source.suffix.lower() == ".txt":
+        lines = source.read_text(encoding="utf-8-sig").splitlines()
+        images = sorted(root / line.strip() for line in lines if line.strip())
+        lost = [p for p in images if not p.is_file()]
+        if lost:
+            raise FileNotFoundError(f"{source} 列出的圖片有 {len(lost)} 張不存在，例如 {lost[0]}")
+    else:
+        raise FileNotFoundError(f"找不到圖片資料夾或清單：{source}")
     if not images:
-        raise ValueError(f"{folder} 裡沒有圖片")
+        raise ValueError(f"{source} 裡沒有圖片")
     return images
 
 
 def read_labels(image_path: Path, num_classes: int) -> np.ndarray:
     """回傳 (N, 5)：class, x1, y1, x2, y2（0~1）。沒有 label 檔代表圖裡沒有物件。"""
     parts = list(image_path.parts)
-    index = len(parts) - 1 - parts[::-1].index("images")
-    label_path = Path(*parts[:index], "labels", *parts[index + 1:]).with_suffix(".txt")
+    if "images" in parts[:-1]:
+        parts[len(parts) - 1 - parts[::-1].index("images")] = "labels"
+    label_path = Path(*parts).with_suffix(".txt")      # 路徑裡沒有 images 時，標註檔跟圖片放一起
     if not label_path.exists():
         return np.zeros((0, 5), dtype=np.float32)
     rows = []
-    for number, line in enumerate(label_path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(label_path.read_text(encoding="utf-8-sig").splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -107,11 +122,6 @@ def to_tensor(image: Image.Image) -> torch.Tensor:
     return torch.from_numpy(array).permute(2, 0, 1)
 
 
-def open_rgb(path: Path) -> Image.Image:
-    with Image.open(path) as image:
-        return ImageOps.exif_transpose(image).convert("RGB")
-
-
 class DetectionDataset(Dataset):
     def __init__(self, images: list[Path], num_classes: int, size: int, train: bool, hflip: float = 0.5):
         self.images, self.size, self.train, self.hflip = images, size, train, hflip
@@ -121,7 +131,7 @@ class DetectionDataset(Dataset):
         return len(self.images)
 
     def __getitem__(self, i):
-        image, labels = open_rgb(self.images[i]), self.labels[i].copy()
+        image, labels = open_image(self.images[i]).convert("RGB"), self.labels[i].copy()
         if self.train:
             if torch.rand(1).item() < self.hflip:
                 image = ImageOps.mirror(image)
@@ -306,7 +316,10 @@ def warmup_cosine(optimizer, total_steps: int):
 
 def train(data_yaml: Path, out_dir: Path = DEFAULT_OUT_DIR, preset: str = "tiny", img_size: int = 640,
           epochs: int = 100, batch_size: int = 4, lr: float = 3e-4, hflip: float = 0.5, workers: int = 0,
-          grad_checkpoint: bool = False, device: str | None = None, stem: str = "patch") -> list[dict]:
+          grad_checkpoint: bool = False, device: str | None = None, stem: str = "patch",
+          overwrite: bool = False) -> list[dict]:
+    if (Path(out_dir) / "best_model.pt").exists() and not overwrite:
+        raise FileExistsError(f"{out_dir} 已經有訓練好的模型。請換一個 --out-dir，確定要蓋掉才加 --overwrite")
     if img_size % 32:
         raise ValueError("--img-size 必須是 32 的倍數")
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -333,7 +346,8 @@ def train(data_yaml: Path, out_dir: Path = DEFAULT_OUT_DIR, preset: str = "tiny"
     for epoch in range(1, epochs + 1):
         model.train()
         total = 0.0
-        for images, boxes, classes in train_loader:
+        progress = Progress(epoch, len(train_loader))
+        for step, (images, boxes, classes) in enumerate(train_loader, 1):
             boxes, classes = [b.to(device) for b in boxes], [c.to(device) for c in classes]
             with torch.autocast("cuda", enabled=amp):
                 outputs = model(images.to(device))
@@ -348,6 +362,7 @@ def train(data_yaml: Path, out_dir: Path = DEFAULT_OUT_DIR, preset: str = "tiny"
             scaler.update()
             scheduler.step()
             total += loss.item() * len(images)
+            progress.update(step, loss.item())
 
         model.eval()
         predictions, truths = [], []
@@ -383,7 +398,7 @@ def load(out_dir: Path = DEFAULT_OUT_DIR, device: str = "cpu"):
 def detect(image_path: Path, out_dir: Path = DEFAULT_OUT_DIR, conf: float = 0.3, loaded=None) -> list[dict]:
     """回傳 [{"label", "confidence", "box": [x1, y1, x2, y2]}]，座標是原圖像素。"""
     model, names, size = loaded or load(out_dir)
-    image = open_rgb(image_path)
+    image = open_image(image_path).convert("RGB")
     boxed, scale = letterbox(image, size)
     tensor = to_tensor(boxed)[None].to(next(model.parameters()).device)
     with torch.no_grad():
@@ -399,14 +414,16 @@ def detect(image_path: Path, out_dir: Path = DEFAULT_OUT_DIR, conf: float = 0.3,
 
 def main():
     parser = argparse.ArgumentParser(description="Swin Transformer 物件偵測（從零訓練）")
-    parser.add_argument("--train", type=Path, metavar="DATA_YAML")
-    parser.add_argument("--detect", type=Path, metavar="IMAGE")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--train", type=Path, metavar="DATA_YAML")
+    action.add_argument("--detect", type=Path, metavar="IMAGE")
+    parser.add_argument("--overwrite", action="store_true", help="允許蓋掉 --out-dir 裡已有的模型")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="tiny")
     parser.add_argument("--stem", choices=("patch", "conv"), default="patch", help="conv = CNN 前端")
-    parser.add_argument("--img-size", type=int, default=640)
-    parser.add_argument("--epochs", type=int, default=100)
-    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--img-size", type=positive_int, default=640)
+    parser.add_argument("--epochs", type=positive_int, default=100)
+    parser.add_argument("--batch-size", type=positive_int, default=4)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--hflip", type=float, default=0.5, help="左右翻轉機率；有方向性的物件請設 0")
     parser.add_argument("--workers", type=int, default=0)
@@ -415,12 +432,10 @@ def main():
     args = parser.parse_args()
     if args.train:
         train(args.train, args.out_dir, args.preset, args.img_size, args.epochs, args.batch_size, args.lr,
-              args.hflip, args.workers, args.grad_checkpoint, stem=args.stem)
-    elif args.detect:
-        print(json.dumps(detect(args.detect, args.out_dir, args.conf), ensure_ascii=False, indent=2))
+              args.hflip, args.workers, args.grad_checkpoint, stem=args.stem, overwrite=args.overwrite)
     else:
-        parser.error("請指定 --train 或 --detect")
+        print(json.dumps(detect(args.detect, args.out_dir, args.conf), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)
