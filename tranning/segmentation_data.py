@@ -119,15 +119,14 @@ def check_leakage(data_dir: Path = DATA_DIR, min_len: int = 6, split: str = "tes
             for l in read_lines(p):
                 train_all_exact["".join(l.split())] += 1
                 train_all_norm[sentence_key(l)] += 1
-    if split == "dev":
-        # dev 是從訓練檔切出來的：先把 dev 句本身從計數扣掉一次，剩下的才是「訓練裡另外
-        # 還有一份一樣的句子」
-        for n in ("as", "cityu", "msr", "pku"):
-            p = data_dir / f"{n}_dev.utf8"
-            if p.exists():
-                for l in read_lines(p):
-                    train_all_exact["".join(l.split())] -= 1
-                    train_all_norm[sentence_key(l)] -= 1
+    # dev 是從訓練檔切出來、build() 訓練前就拿掉的：不管檢查哪一份，都先把 dev 句從計數
+    # 扣掉，計數才會等於真正拿去訓練的資料（量 dev 時剩下的就是「訓練裡另外還有一份」）
+    for n in ("as", "cityu", "msr", "pku"):
+        p = data_dir / f"{n}_dev.utf8"
+        if p.exists():
+            for l in read_lines(p):
+                train_all_exact["".join(l.split())] -= 1
+                train_all_norm[sentence_key(l)] -= 1
     for n in ("as", "cityu", "msr", "pku"):
         p = data_dir / f"{n}_{split}.utf8"
         if not p.exists():

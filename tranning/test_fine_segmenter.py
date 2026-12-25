@@ -232,3 +232,12 @@ def test_check_leakage_dev_ignores_its_own_copy(tmp_path):
     (tmp_path / "as_dev.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n", encoding="utf-8")
     r = check_leakage(tmp_path, split="dev")["as"]
     assert r["exact_dup"] == 1  # 只有出現兩次的那句算重複
+
+
+def test_check_leakage_test_ignores_sentences_only_in_dev(tmp_path):
+    from segmentation_data import check_leakage
+    (tmp_path / "as_training.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n", encoding="utf-8")
+    (tmp_path / "as_dev.utf8").write_text("我 喜歡 學習 人工 智慧\n", encoding="utf-8")
+    (tmp_path / "as_test.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n", encoding="utf-8")
+    r = check_leakage(tmp_path, split="test")["as"]
+    assert r["exact_dup"] == 1  # 只出現在 dev（沒拿去訓練）的那句不算洩漏
