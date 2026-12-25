@@ -43,14 +43,13 @@ class Page:
                                                suppress_origin=True, http_no_proxy=["127.0.0.1"])
         self._ids = itertools.count(1)
         self.dialogs: list[str] = []
-        self._ws.settimeout(5)
-        self.call("Page.enable")
-        self._ws.settimeout(10)
+        self.call("Page.enable", _timeout=5)
 
-    def call(self, method: str, **params):
+    def call(self, method: str, _timeout: float = 10, **params):
         number = next(self._ids)
         self._ws.send(json.dumps({"id": number, "method": method, "params": params}))
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + _timeout
+        self._ws.settimeout(_timeout)
         while time.monotonic() < deadline:
             try:
                 message = json.loads(self._ws.recv())
@@ -72,7 +71,10 @@ class Page:
         return self.call("Runtime.evaluate", expression=expression, returnByValue=True)["result"].get("value")
 
     def open(self, url: str):
-        result = self.call("Page.navigate", url=url)
+        try:
+            result = self.call("Page.navigate", _timeout=LOAD_TIMEOUT, url=url)
+        except TimeoutError:
+            raise RuntimeError(f"{url} 超過 {LOAD_TIMEOUT:.0f} 秒還沒有回應，可以晚一點用 /cloud read 再看")
         if result.get("errorText"):
             raise RuntimeError(f"打不開 {url}：{result['errorText']}")
         self.call("Page.bringToFront")
@@ -100,7 +102,7 @@ def main(argv) -> int:
         result = {"ok": True, **page.read()}
     except Exception as exc:
         slow = isinstance(exc, TimeoutError)
-        result = {"ok": False, "error": "網頁沒有回應，可能正開著對話框或還在載入。請用 /cloud shot 看畫面，再用 /cloud do 點擊對話框上的按鈕" if slow else str(exc) or type(exc).__name__}
+        result = {"ok": False, "error": "網頁沒有回應，可能正開著對話框或還在載入。請用 /cloud shot 看畫面，再用 /cloud do 點擊對話框上的按鈕（按鈕是英文：OK／Cancel）" if slow else str(exc) or type(exc).__name__}
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result["ok"] else 1
 

@@ -124,6 +124,54 @@ def test_block_stops_the_whole_command():
     assert not ok and d.events == [] and "密碼" in report
 
 
+def test_suffix_words_are_only_dropped_as_a_fallback():
+    d = FakeDesktop({"複製": (60, 60), "複製連結": (300, 60)})
+    assert run(d, "點擊 複製連結")[0] and d.events == [("click", "複製連結")]
+    d = FakeDesktop({"登入": (60, 60)})
+    ok, _, asked = run(d, "點擊 登入按鈕")
+    assert ok and not asked and d.events == [("click", "登入")]
+    d = FakeDesktop({"複製": (60, 60)})
+    ok, _, asked = run(d, "點擊 複製連結", [False])
+    assert not ok and "只找到「複製」" in asked[0] and d.events == []
+
+
+def test_consent_does_not_carry_over_to_a_different_target():
+    d = FakeDesktop({"刪除": (200, 60), "暫存檔": (145, 60)})
+
+    def swap():
+        d.buttons = {"刪除": (300, 200), "全部照片": (230, 200)}
+    answers = []
+    agent = ControlAgent(d, lambda text, target=None: (answers.append(text), swap(), len(answers) == 1)[2], finder=FINDER)
+    ok, _ = agent.run(parse("點擊 刪除"))
+    assert not ok and len(answers) == 2 and "周圍內容也不同" in answers[1] and d.events == []
+
+
+def test_lookalike_popup_while_moving_asks():
+    d = FakeDesktop({"下載": (200, 60), "檔案一": (145, 60)})
+    moves = iter(range(1000))
+
+    def popup():
+        if next(moves) == 2:
+            d.buttons = {"下載": (320, 200), "廣告": (280, 200)}
+            time.sleep(0.15)
+    d.on_move = popup
+    ok, _, asked = run(d, "點擊 下載", [False])
+    assert not ok and asked and d.events == []
+
+
+def test_old_text_that_moved_is_not_new_text():
+    d = FakeDesktop({"會議紀錄": (60, 200)}, box=(100, 96, 260, 28))
+    d.type_text = lambda text: d.buttons.update({"會議紀錄": (60, 220)})
+    assert "沒認出來" in run(d, "輸入 會議紀錄", [True])[1]
+
+
+def test_status_bar_moves_away_when_it_hides_the_target():
+    d = FakeDesktop({"登入": (60, 60)})
+    bar = [(0, 40, 640, 60)]
+    agent = ControlAgent(d, lambda *a: False, finder=FINDER, masks=lambda: bar, dodge=bar.clear)
+    assert agent.run(parse("點擊 登入"))[0] and d.events == [("click", "登入")]
+
+
 def test_duplicate_labels_are_not_guessed():
     d = FakeDesktop({"下載": (60, 60), "下載*": (300, 60)})
     ok, report, _ = run(d, "點擊 下載")

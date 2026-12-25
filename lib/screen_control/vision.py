@@ -130,12 +130,12 @@ def _common_cjk() -> str:
     return "".join(dict.fromkeys(c for c in chars if len(c) == 1 and "\u4e00" <= c <= "\u9fff"))
 
 
-@lru_cache(maxsize=4)
-def _shape_table(font_path: str) -> np.ndarray:
-    """每個常用字縮成 24×24 的向量，用來查「長得像的字」。每種字型只算一次，約一秒。"""
+@lru_cache(maxsize=8)
+def _shape_table(font_path: str, chars: str) -> np.ndarray:
+    """每個字縮成 24×24 的向量，用來查「長得像的字」。每種字型只算一次，常用漢字約一秒。"""
     font = ImageFont.truetype(font_path, 24)
-    rows = np.zeros((len(_common_cjk()), 24 * 24), np.float32)
-    for i, ch in enumerate(_common_cjk()):
+    rows = np.zeros((len(chars), 24 * 24), np.float32)
+    for i, ch in enumerate(chars):
         rows[i] = _shape(ch, font)
     return rows
 
@@ -143,9 +143,30 @@ def _shape_table(font_path: str) -> np.ndarray:
 def _shape(ch: str, font) -> np.ndarray:
     image = Image.new("L", (24, 24), 0)
     ImageDraw.Draw(image).text((12, 12), ch, font=font, fill=255, anchor="mm")
-    v = cv2.GaussianBlur(np.asarray(image, np.float32), (3, 3), 0).ravel()
+    return _unit(np.asarray(image, np.float32))
+
+
+def _unit(square: np.ndarray) -> np.ndarray:
+    v = cv2.GaussianBlur(square, (3, 3), 0).ravel()
     v -= v.mean()
     return v / (np.linalg.norm(v) or 1.0)
+
+
+def _same_shape(a: str, b: str) -> bool:
+    """大小寫同形的字（c/C、o/O…）和多數字型畫得一樣的 l/I、O/0，不當成別的字。"""
+    return a.lower() == b.lower() or any(a in g and b in g for g in ("lI", "oO0"))
+
+
+def _seen_as(gray: np.ndarray, m: "Match", left: int, right: int, ch: str, font: str) -> list[str]:
+    """反過來問：畫面上這個字最像哪幾個字？「排字」的「字」不像「序」，但要有機會跟「序」比。"""
+    chars = _LATIN if ch.isascii() else _common_cjk()
+    side = max(4, round(m.size))
+    x, y = (left + right - side) // 2, m.y + (m.h - side) // 2
+    patch = gray[max(0, y):y + side, max(0, x):x + side]
+    if patch.size == 0 or not (ch.isascii() and ch.isalnum() or "\u4e00" <= ch <= "\u9fff"):
+        return []
+    scores = _shape_table(font, chars) @ _unit(cv2.resize(patch.astype(np.float32), (24, 24))) * -m.sign
+    return [c for c in (chars[i] for i in np.argsort(-scores)[:16]) if not _same_shape(c, ch)]
 
 
 _LATIN = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -155,6 +176,7 @@ for _a, _b in ("上下", "左右", "入出", "開關", "開閉", "大小", "前�
     _OPPOSITES[_a] = _OPPOSITES.get(_a, "") + _b
     _OPPOSITES[_b] = _OPPOSITES.get(_b, "") + _a
 _LIGATURES = {"m": ("rn",), "w": ("vv",), "d": ("cl",)}
+_MERGED = {pair: single for single, pairs in _LIGATURES.items() for pair in pairs}
 
 
 @lru_cache(maxsize=1024)
@@ -163,15 +185,13 @@ def _lookalikes(ch: str, font_path: str) -> tuple[str, ...]:
     if ch.isascii():
         if not ch.isalnum():
             return ()
-        # 大小寫同形的字（c/C、o/O…）和多數字型畫得一樣的 l/I、O/0，不當成別的字
-        same = next((g for g in ("lI", "oO0") if ch in g), ch)
-        pool = [c for c in ("0123456789" if ch.isdigit() else _LATIN) if c.lower() != ch.lower() and c not in same]
+        pool = [c for c in ("0123456789" if ch.isdigit() else _LATIN) if not _same_shape(c, ch)]
         own = _shape(ch, font)
         return tuple(sorted(pool, key=lambda c: -float(_shape(c, font) @ own))[:12]) + _LIGATURES.get(ch, ())
     if not "\u4e00" <= ch <= "\u9fff":
         return ()
     opposite = _OPPOSITES.get(ch, "")
-    scores = _shape_table(font_path) @ _shape(ch, font)
+    scores = _shape_table(font_path, _common_cjk()) @ _shape(ch, font)
     return tuple(c for c in (_common_cjk()[i] for i in np.argsort(-scores)[:20]) if c != ch and c not in opposite) + tuple(opposite)
 
 
@@ -211,14 +231,20 @@ def _lead_over_lookalikes(gray: np.ndarray, hit: "_Hit", text: str) -> float:
     m, lead = hit.match, 1.0
     step = 1 if m.size <= 22 else 2
     sizes = (m.size - step, m.size, m.size + step)  # 大小估錯一級時，錯的字也可能贏，所以相鄰大小一起比
-    for ch, (left, right, font) in zip((c for c in text if not c.isspace()), hit.places):
-        slack = 4 if ch in _LIGATURES else 2  # rn 會比 m 寬一點
+    letters = [c for c in text if not c.isspace()]
+    glyphs = list(zip(letters, hit.places))
+    for (a, first), (b, second) in zip(glyphs, glyphs[1:]):  # modern 的 rn 要跟 modem 的 m 比
+        if a + b in _MERGED:
+            glyphs.append((a + b, (first[0], second[1], first[2])))
+    for ch, (left, right, font) in glyphs:
+        slack = 4 if ch in _LIGATURES or len(ch) > 1 else 2  # rn 會比 m 寬一點
         roi = gray[max(0, m.y - 2):hit.underline or m.y + m.h + 2, max(0, left - slack):right + slack]
         own = max(_best_fit(roi, ch, font, size, m.sign, hit.underline) for size in sizes)
         like = (max((_above(p, hit.underline).shape[0] for p in _glyphs(ch, font, m.size)), default=1), right - left)
+        rivals = (_MERGED[ch],) if len(ch) > 1 else dict.fromkeys((*_lookalikes(ch, font), *_seen_as(gray, m, left, right, ch, font)))
         rival_fonts = dict.fromkeys((font, *_fonts(False), *_fonts(True))) if ch.isascii() else (font,)
         rival = max((_best_fit(roi, other, f, size, m.sign, hit.underline, like)
-                     for other in _lookalikes(ch, font) for f in rival_fonts for size in sizes), default=0.0)
+                     for other in rivals for f in rival_fonts for size in sizes), default=0.0)
         lead = min(lead, own - rival)
         if lead < 0:
             break

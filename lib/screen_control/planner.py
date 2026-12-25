@@ -33,6 +33,7 @@ class Step:
     kind: str            # click / type / keys / scroll / wait / wait_for / open
     raw: str
     target: str = ""     # 畫面上的文字標籤
+    short: str = ""      # 去掉「按鈕／連結」等字尾的標籤，完整的找不到時才用
     text: str = ""       # 要輸入的文字
     button: str = "left"
     count: int = 1
@@ -131,6 +132,12 @@ def _seconds(number: str, unit: str) -> float:
     return value * (60 if unit.startswith(("分", "min")) else 1)
 
 
+def short_label(target: str) -> str:
+    """「登入按鈕」→「登入」。也可能真的有叫「複製連結」的按鈕，所以只當備案，見 agent._find_all。"""
+    short = re.sub(r"(?<=.)\s*(?:的)?(?:按鈕|連結|選項|圖示|\s+button|\s+link)$", "", target, flags=re.I)
+    return short if short != target else ""
+
+
 def _parse_step(piece: str, quoted: list[str]) -> Step:
     def restore(value: str) -> str:
         return _Q.sub(lambda m: quoted[int(m.group(1))], value).strip()
@@ -148,15 +155,13 @@ def _parse_step(piece: str, quoted: list[str]) -> Step:
             raise PlanError("要輸入的文字含有換行或控制字元；換行請另外寫「按 Enter」。")
         return value
 
-    def label(value: str, strip_suffix: bool = True) -> tuple[str, int]:
+    def label(value: str) -> tuple[str, int]:
         value, nth = value.strip(), 0
         m = re.match(r"(?:第\s*([0-9]+|[一二兩三四五六七八九十])\s*(?:個|顆|項))\s*(?:的\s*)?(.+)$", value)
         if m:
             nth, value = _nth(m.group(1)), m.group(2).strip()
             if nth < 1:
                 raise PlanError(f"「第幾個」要從 1 開始：{raw}")
-        if strip_suffix and not _Q.fullmatch(value):
-            value = re.sub(r"(?<=.)\s*(?:的)?(?:按鈕|連結|選項|圖示|\s+button|\s+link)$", "", value, flags=re.I)
         value = restore(value)
         if not re.search(r"\w", value):
             raise PlanError(f"看不出要找畫面上的哪個文字：{raw}")
@@ -214,7 +219,7 @@ def _parse_step(piece: str, quoted: list[str]) -> Step:
         m = re.fullmatch(pattern, piece, re.I)
         if m:
             target, nth = label(m.group(1))
-            return Step("click", raw, target=target, nth=nth, button=button, count=count)
+            return Step("click", raw, target=target, short=short_label(target), nth=nth, button=button, count=count)
     m = re.fullmatch(r"(點擊|點選|點一下|點開|點(?!擊|選|一下|開$)|按一下|按下|按(?!一下|下)|click(?:\s+on)?\s|press\s|hit\s)\s*(.+)", piece, re.I)
     if m:
         if m.group(1).lower().startswith(("按", "press", "hit")):
@@ -222,5 +227,5 @@ def _parse_step(piece: str, quoted: list[str]) -> Step:
             if keys:
                 return Step("keys", raw, keys=keys)
         target, nth = label(m.group(2))
-        return Step("click", raw, target=target, nth=nth)
+        return Step("click", raw, target=target, short="" if _Q.search(m.group(2)) else short_label(target), nth=nth)
     raise PlanError(f"看不懂這一步：「{raw}」，所以整句都沒有執行。\n{USAGE}")

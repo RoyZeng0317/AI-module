@@ -44,7 +44,7 @@ def test_placeholder_and_label_lead_to_the_input(shot):
 
 @pytest.mark.parametrize("shown,wanted", [
     ("方案8", "方案3"), ("NT$500", "NT$600"), ("刪除 3 個", "刪除 8 個"), ("report_v5", "report_v6"), ("未讀", "末讀"), ("太陽", "大陽"),
-    ("登入", "登人"), ("退貨", "退貸"), ("啟用", "啟甩"), ("開啟", "關啟"), ("下載", "下戴"), ("己讀", "已讀"), ("土地", "士地"), ("arn", "am"), ("下一頁", "上一頁"), ("關閉", "開閉"),
+    ("登入", "登人"), ("退貨", "退貸"), ("啟用", "啟甩"), ("開啟", "關啟"), ("下載", "下戴"), ("己讀", "已讀"), ("土地", "士地"), ("arn", "am"), ("排字", "排序"), ("订车", "订单"), ("modem", "modern"), ("下一頁", "上一頁"), ("關閉", "開閉"),
 ])
 def test_one_different_character_is_a_different_label(shown, wanted):
     from PIL import Image, ImageDraw, ImageFont

@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -101,9 +102,10 @@ class ScreenWatcher:
 
 class ControlAgent:
     def __init__(self, desktop, ask, status=lambda text: None, on_step=lambda *a: None,
-                 masks=lambda: [], finder: TextFinder | None = None, locator=None):
+                 masks=lambda: [], finder: TextFinder | None = None, locator=None, dodge=lambda: None):
         """ask(text, 目標框或 None) -> bool 要等到使用者回答；locator 是 Windows 的 UI Automation，可沒有。"""
         self.desktop, self._ask, self.status, self.on_step = desktop, ask, status, on_step
+        self._dodge = dodge  # 請狀態列換到畫面另一端
         self.masks, self.finder, self.locator = masks, finder or TextFinder(), locator
         self.watcher = ScreenWatcher(desktop, masks)
         self.stop_event = threading.Event()
@@ -245,7 +247,16 @@ class ControlAgent:
         ox, oy = self.watcher.origin
         return x + ox, y + oy
 
-    def _find_all(self, target: str) -> list[Match]:
+    def _find_all(self, step: Step) -> list[Match]:
+        found = self._find_label(step.target)
+        if not found and step.short:
+            # 「登入按鈕」找不到就找「登入」。連結／選項常是名稱的一部分（複製連結≠複製），要先問
+            sure = step.target.endswith("按鈕") or step.target.lower().endswith("button")
+            found = [replace(m, doubtful=m.doubtful or not sure, name=m.name or step.short)
+                     for m in self._find_label(step.short)]
+        return found
+
+    def _find_label(self, target: str) -> list[Match]:
         gray = self.watcher.next_frame()
         if self.locator:
             found = self.locator.find(target, self.watcher.origin, gray.shape)
@@ -254,9 +265,10 @@ class ControlAgent:
         return self.finder.find(gray, target)
 
     def _locate(self, step: Step, timeout: float) -> Match:
-        deadline = time.monotonic() + timeout
+        began = time.monotonic()
+        deadline, dodged = began + timeout, False
         while True:
-            found = self._find_all(step.target)
+            found = self._find_all(step)
             if step.kind == "type" and any(m.is_edit for m in found):
                 found = [m for m in found if m.is_edit]  # 標籤和輸入框常回報同一個名稱
             if step.nth:
@@ -268,10 +280,21 @@ class ControlAgent:
             elif len(found) > 1:
                 raise ControlError(f"畫面上有 {len(found)} 個「{step.target}」，不確定是哪一個。"
                                    f"請改說「第2個 {step.target}」（由上到下、由左到右數）")
+            if not dodged and time.monotonic() > began + min(1.5, timeout / 3):
+                self._dodge()  # 可能被自己的狀態列遮住了
+                dodged = True
             if time.monotonic() >= deadline:
                 extra = f"（只找到 {len(found)} 個）" if step.nth and found else ""
                 raise ControlError(f"畫面上找不到「{step.target}」{extra}")
             self._sleep(0.1)
+
+    def _surroundings(self, m: Match) -> np.ndarray:
+        """標籤四周的畫面（標籤本身塗平），用來分辨兩顆同名的按鈕。"""
+        dx, dy = 70, 16
+        padded = cv2.copyMakeBorder(self.watcher.gray, dy, dy, dx, dx, cv2.BORDER_REPLICATE)
+        area = padded[m.y:m.y + m.h + 2 * dy, m.x:m.x + m.w + 2 * dx].copy()
+        area[dy - 3:-dy + 3, dx - 3:-dx + 3] = np.median(area)
+        return cv2.GaussianBlur(area, (3, 3), 0)
 
     def _patch(self, m: Match) -> np.ndarray:
         return self.watcher.gray[m.y:m.y + m.h, m.x:m.x + m.w].copy()
@@ -309,21 +332,30 @@ class ControlAgent:
     def _click_at(self, step: Step, point_of, button="left", count=1) -> str:
         """邊移動邊盯著目標；目標跑掉就重找，最多 MAX_ATTEMPTS 次。"""
         verdict, reason = safety.check_step(step)
-        approved = False
-        for _ in range(MAX_ATTEMPTS):
+        agreed = None  # 使用者同意的（或第一次看到的）目標周圍長什麼樣子
+        for _ in range(MAX_ATTEMPTS + 2):  # 多的兩次留給「問完重找」與狀態列讓開
             m = self._locate(step, FIND_TIMEOUT)
-            if not approved and (verdict == safety.CONFIRM or m.partial or m.doubtful or safety.is_risky_label(m.name)):
-                unsure = m.doubtful and f"找到一段很像「{step.target}」的文字，但字太小或太模糊，我不確定。框起來的是你要的嗎？"
-                if not self.ask(reason or unsure or f"找到「{m.name or step.target}」，但旁邊緊接著其他文字，"
+            changed = agreed is not None and not _same_surroundings(agreed, self._surroundings(m))
+            if changed or agreed is None and (verdict == safety.CONFIRM or m.partial or m.doubtful or safety.is_risky_label(m.name)):
+                swapped = changed and f"原本的「{step.target}」不見了，現在出現在另一個地方，周圍內容也不同。框起來的是你要的嗎？"
+                if step.short and m.name == step.short:
+                    unsure = f"找不到「{step.target}」，只找到「{step.short}」。框起來的是你要的嗎？"
+                else:
+                    unsure = m.doubtful and f"找到一段很像「{step.target}」的文字，但字太小或太模糊，我不確定。框起來的是你要的嗎？"
+                agreed = self._surroundings(m)
+                if not self.ask(swapped or reason or unsure or f"找到「{m.name or step.target}」，但旁邊緊接著其他文字，"
                                           "它可能是另一個按鈕（例如找「儲存」卻配到「不要儲存」）。框起來的是你要的嗎？",
                                 (*self._to_screen(m.x, m.y), m.w, m.h)):
                     raise ControlError("你沒有同意這個動作")
-                approved = True
-                m = self._locate(step, FIND_TIMEOUT)  # 等你回答時畫面可能變了，重找
+                continue  # 等你回答時畫面可能變了，重找；換成別的目標會再問一次
+            if agreed is None:
+                agreed = self._surroundings(m)
             patch = self._patch(m)
             x, y = self._to_screen(*point_of(m))
             if any(rx <= x < rx + rw and ry <= y < ry + rh for rx, ry, rw, rh in self.masks()):
-                raise ControlError("目標被我自己的狀態列擋住了")
+                self._dodge()
+                self._sleep(0.4)
+                continue
             if not self._glide(x, y, lambda: self._still_there(m, patch)):
                 continue
             self._guard_window(self.desktop.window_at(x, y), "目標視窗")
@@ -398,7 +430,8 @@ class ControlAgent:
             try:
                 self._check()
             except _Resume:
-                raise ControlError(f"打到第 {i} 個字時你接手了，為了避免重複輸入，剩下的沒有打")
+                if i:  # 一個字都還沒打就沒有重複的問題，繼續即可
+                    raise ControlError(f"打到第 {i} 個字時你接手了，為了避免重複輸入，剩下的沒有打")
             if self.desktop.active_window() != window:
                 raise ControlError(f"打到第 {i} 個字時視窗焦點跑掉了，剩下的沒有打")
             self.desktop.type_text(step.text[i:i + size])
@@ -407,7 +440,7 @@ class ControlAgent:
         if self.watcher.last_change <= before:
             raise ControlError("打完字但畫面沒有任何變化，可能沒有打進輸入框")
         now = self.finder.find(self.watcher.next_frame(), tail, loose=True) if checkable else []
-        if not any(all(abs(m.x - o.x) > 6 or abs(m.y - o.y) > 6 for o in already) for m in now):
+        if len(now) <= len(already):  # 比數量，不比位置：畫面捲動也會讓舊的字換位置
             return f"送出 {len(step.text)} 個字，但畫面上沒認出來，請看一下有沒有打對"
         return f"{len(step.text)} 個字，畫面上看得到"
 
@@ -450,6 +483,14 @@ class ControlAgent:
         window = self.desktop.active_window()
         if window is None or window.app.lower().removesuffix(".exe") not in _START_MENU_APPS:
             raise ControlError("開始功能表沒有打開，沒有繼續")
+
+
+def _same_surroundings(a: np.ndarray, b: np.ndarray) -> bool:
+    if a.shape != b.shape:
+        return False
+    ink = (cv2.absdiff(a, np.full_like(a, int(np.median(a)))) > 40) | (cv2.absdiff(b, np.full_like(b, int(np.median(b)))) > 40)
+    different = cv2.absdiff(a, b) > 40
+    return np.count_nonzero(different) <= max(25, 0.3 * np.count_nonzero(ink))
 
 
 class _Resume(Exception):

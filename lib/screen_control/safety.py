@@ -29,7 +29,7 @@ _SAFE_KEYS = {
     *(("ctrl", k) for k in "acfzytns0+-="), ("ctrl", "home"), ("ctrl", "end"), ("ctrl", "tab"), ("alt", "left"), ("alt", "right"),
 }
 _BLOCKED_KEYS = {("cmd", "r"), ("cmd", "x"), ("ctrl", "alt", "delete"), ("ctrl", "alt", "t"), ("cmd", "l")}
-_BLOCKED_OPEN = re.compile(r"cmd|powers|power s|shell|pwsh|termin|終端|命令|主控台|控制台|bash|wsl|regedit|登錄編輯|registry"
+_BLOCKED_OPEN = re.compile(r"cmd|command|powers|power s|shell|pwsh|termin|終端|命令|主控台|控制台|bash|wsl|regedit|登錄編輯|registry"
                            r"|shutdown|logoff|format|diskpart|執行|\brun\b|群組原則|gpedit|mmc|sudo", re.I)
 
 # 執行檔／視窗類別名稱（小寫、去掉 .exe）；不比對視窗標題，免得瀏覽 PowerShell 教學也被擋
@@ -60,7 +60,7 @@ def check_step(step: Step) -> tuple[str, str]:
     if step.kind == "type" and not step.text.strip():
         return CONFIRM, "要打的只有空白。游標如果停在按鈕上，空白會把它按下去，要繼續嗎？"
     if step.kind == "open":
-        if _BLOCKED_OPEN.search(step.target):
+        if _BLOCKED_OPEN.search(step.target) or _BLOCKED_OPEN.search(step.target.replace(" ", "")):
             return BLOCK, f"不開啟終端機或系統管理工具（{step.target}）"
         return CONFIRM, f"要從開始功能表搜尋並開啟「{step.target}」嗎？"
     if step.kind == "keys":

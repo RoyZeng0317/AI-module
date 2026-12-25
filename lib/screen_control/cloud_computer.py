@@ -175,7 +175,10 @@ def do(task: str, ask=None) -> tuple[bool, str]:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             process.kill()
-    return ok, report or f"操作異常結束：{process.stderr.read().strip()[-500:]}"
+    if not report:
+        detail = process.stderr.read().strip()[-500:]
+        report = f"操作異常結束：{detail}" if detail else "操作被中止了。"
+    return ok, report
 
 
 def cancel() -> str:

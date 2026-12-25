@@ -12,7 +12,7 @@ def one(command):
 
 
 @pytest.mark.parametrize("command,kind,target", [
-    ("點擊 檔案", "click", "檔案"), ("請幫我點一下登入按鈕", "click", "登入"), ("click on Save", "click", "Save"),
+    ("點擊 檔案", "click", "檔案"), ("請幫我點一下登入按鈕", "click", "登入按鈕"), ("點擊 複製連結", "click", "複製連結"), ("click on Save", "click", "Save"),
     ("按 「Delete」", "click", "Delete"), ("等待 下載完成 出現", "wait_for", "下載完成"), ("wait for Done", "wait_for", "Done"),
     ("開啟 記事本", "open", "記事本"), ("點擊 開啟", "click", "開啟"), ("點擊「再試一次」", "click", "再試一次"),
     ('點擊 "另存新檔, 然後關閉"', "click", "另存新檔, 然後關閉"), ("在 檔案 按右鍵", "click", "檔案"),
@@ -87,7 +87,7 @@ def test_unclear_commands_are_refused_whole(command):
     ("點擊 確定", "confirm"), ("點擊 不要儲存", "confirm"), ("點擊 Don't Save", "confirm"), ("點擊 是", "confirm"),
     ("按 Enter", "confirm"), ("按 空白鍵", "confirm"), ('輸入 " "', "confirm"), ("開啟 PowerPoint", "confirm"), ("按 Delete", "confirm"), ("按 Alt+F4", "confirm"), ("按 Ctrl+V", "confirm"), ("按 Ctrl+Enter", "confirm"),
     ("開啟 記事本", "confirm"),
-    ("開啟 PowerShell", "block"), ("開啟 終端", "block"), ("開啟 命令", "block"), ("開啟 powershel", "block"), ("開啟 命令提示字元", "block"), ("開啟 shutdown", "block"), ("按 Win+R", "block"), ("按 Alt+Ctrl+Delete", "block"),
+    ("開啟 PowerShell", "block"), ("開啟 終端", "block"), ("開啟 命令", "block"), ("開啟 powershel", "block"), ("open command prompt", "block"), ("開啟 c m d", "block"), ("開啟 命令提示字元", "block"), ("開啟 shutdown", "block"), ("按 Win+R", "block"), ("按 Alt+Ctrl+Delete", "block"),
     ("在 密碼 輸入 abc", "block"), ("在 Password 輸入 abc", "block"), ("在 信用卡卡號 輸入 1234", "block"),
 ])
 def test_safety_verdicts(command, verdict):

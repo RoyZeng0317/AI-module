@@ -147,7 +147,7 @@ def main(argv=None) -> int:
     asker.overlay = overlay
     agent = ControlAgent(desktop, asker.ask, overlay.status,
                          lambda i, step, state, note: port.send("step", index=i, text=step.raw, state=state, note=note),
-                         overlay.masks, locator=load_locator())
+                         overlay.masks, locator=load_locator(), dodge=overlay.dodge)
     agent.stop_event = overlay_stop
     port.listen(asker.answer, overlay_stop.set)
     result = [False, "執行中斷"]

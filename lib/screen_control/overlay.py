@@ -19,7 +19,8 @@ class Overlay:
         self._answer = None
         self._edges: list[tk.Toplevel] = []
         self._queue: queue.Queue = queue.Queue()
-        self.rect = (0, 0, 0, 0)
+        self.rect = self._leaving = (0, 0, 0, 0)
+        self._at_bottom, self._text = False, ""
         self.root = root = tk.Tk()
         root.overrideredirect(True)
         root.attributes("-topmost", True)
@@ -46,11 +47,15 @@ class Overlay:
         """answer(bool) 會在使用者按下按鈕時被呼叫；target 是要框起來給使用者看的 (x, y, w, h)。"""
         self._queue.put(("ask", text, (answer, target)))
 
+    def dodge(self):
+        """換到畫面另一端（上↔下），讓出被遮住的地方。"""
+        self._queue.put(("dodge", "", None))
+
     def close(self):
         self._queue.put(("close", "", None))
 
     def masks(self):
-        return [self.rect] if self.rect[2] else []
+        return [r for r in (self.rect, self._leaving) if r[2]]
 
     # Tk 執行緒 -------------------------------------------------------------
     def _poll(self):
@@ -60,6 +65,10 @@ class Overlay:
                 if kind == "close":
                     self.root.destroy()
                     return
+                if kind == "dodge":
+                    self._at_bottom = not self._at_bottom
+                    self._show(self._text)
+                    continue
                 self._answer, target = answer or (None, None)
                 self._frame(target)
                 self._show(text)
@@ -86,6 +95,7 @@ class Overlay:
             self._edges.append(edge)
 
     def _show(self, text: str):
+        self._text = text
         asking = self._answer is not None
         self._label.configure(text=("⚠ " if asking else "● ") + text, fg=WARN if asking else FG)
         for button in (self._no, self._yes):
@@ -95,14 +105,14 @@ class Overlay:
                 button.pack_forget()
         self.root.update_idletasks()
         w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
-        x, y = (self.root.winfo_screenwidth() - w) // 2, 8
-        old = self.rect
-        # 先遮住新舊兩塊的聯集，改完大小再縮回來，避免有一瞬間被自己看到
-        self.rect = (min(x, old[0]) if old[2] else x, y, max(w, old[2]), max(h, old[3]))
+        x = (self.root.winfo_screenwidth() - w) // 2
+        y = self.root.winfo_screenheight() - h - 60 if self._at_bottom else 8  # 60：避開工作列
+        old, self.rect = self.rect, (x, y, w, h)
+        self._leaving = old  # 改完位置之前舊的那塊也要遮，避免有一瞬間被自己看到
         self.root.geometry(f"{w}x{h}+{x}+{y}")
         self.root.lift()
         self.root.update_idletasks()
-        self.root.after(200, lambda: setattr(self, "rect", (x, y, w, h)) if self.root.winfo_reqwidth() == w else None)
+        self.root.after(200, lambda: setattr(self, "_leaving", (0, 0, 0, 0)))
 
     def _reply(self, value: bool):
         answer, self._answer = self._answer, None
