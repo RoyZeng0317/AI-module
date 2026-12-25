@@ -475,3 +475,11 @@
     - [x] 測試 15 項新增，連同既有 CLI／chats／網頁共 97 項通過；用專案真實資料產出報告，發現 `data/mental.csv` 有 45 列重複，score 類別相差 190 倍。完整紀錄：[output/data_analysis/README.md](output/data_analysis/README.md)。
     - [ ] 你在本機開 GUI 實際打一次 `/data`（雲端沒有 tkinter，只做了原始碼檢查）。
     - [ ] 細修候選（見紀錄的「已知限制」）：日期型別、口語比例、類別與數值的關聯、文字高頻詞、大檔效能。
+
+54. [ ] 細粒度斷詞＋錯字容錯（2026-12-25，取代 jieba 的方向）
+    - [x] `tranning/fine_segmenter.py`：詞典＋BMES 平均感知器，word／fine／char 三層；繁簡共用統計；英文 camelCase、全形數字、假名／韓文分塊
+    - [x] `tranning/typo_corrector.py`：同音／近音／形近字＋英文拼錯；`tranning/segmentation_data.py` 下載 SIGHAN 2005 語料、訓練、評估
+    - [x] 接進 transformer：`pretrain --segmenter-dir`、finetune 真實錯字噪聲、`reply()` 推論前糾錯（預設關，舊 checkpoint 不變）
+    - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
+    - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
+    - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字

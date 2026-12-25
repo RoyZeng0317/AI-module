@@ -168,6 +168,13 @@ python tranning/data_analysis.py analyze data/mental.csv --save-report
 python tranning/data_analysis.py split data/mental.csv --target score --ratios 0.7 0.15 0.15
 python tranning/data_analysis.py kfold data/mental.csv --target score --k 5
 
+# 細粒度斷詞＋錯字容錯（見 to_do_list.md #54；語料約 75MB 不進版控，模型約 34MB 也不進版控）
+python tranning/segmentation_data.py --download          # SIGHAN 2005 icwb2（AS/CityU 繁、MSR/PKU 簡）
+python tranning/segmentation_data.py --build             # CPU 約 8 分鐘 → tranning/segmenter_runs/
+python tranning/segmentation_data.py --evaluate --evaluate-typos
+python tranning/fine_segmenter.py --segment "人工智慧的應用越來越廣泛" --granularity fine
+python tranning/transformer_chat.py pretrain --corpus data/corpus_zh_starter.txt --segmenter-dir tranning/segmenter_runs
+
 # 區域指稱模型（YOLO 候選框 + 自訓視覺/文字對比學習，見 to_do_list 區域指稱相關條目）
 python tranning/region_refer.py --make-data tranning/region_refer_data --n 300
 python tranning/region_refer.py --train tranning/region_refer_data --epochs 30
