@@ -191,6 +191,10 @@ pytest shape-vision/tests/
 python tranning/circuit_ic_generator.py --ic mega2560 --out output/mega.kicad_sch --check --render output/mega.png
 python tranning/circuit_rule_check.py output/mega.kicad_sch      # ERC + overlapping_symbols 重疊檢查
 
+# 網頁版管理員（自訂背景／使用量，見 to_do_list.md #55）：先設定密碼，再啟動後端並點側邊欄「管理員」
+python web/backend/admin_gui.py --set-password
+python web/backend/app.py
+
 # 打包安裝前置檢查 exe
 pyinstaller --onefile --console --name install_check app/install/install_check.py
 ```

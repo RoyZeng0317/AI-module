@@ -78,6 +78,7 @@ from starlette.concurrency import run_in_threadpool
 sys.path.insert(0, str(PROJECT_ROOT_DIR))
 import gemma_web
 
+import admin_gui
 import auto_learn
 import conversation_store as convo_store
 import notify_store
@@ -657,6 +658,10 @@ async def usage_endpoint(request: Request):
         "char_limit": usage_store.USAGE_CHAR_LIMIT,
         "window_hours": usage_store.USAGE_WINDOW_SEC // 3600,
     }
+
+
+# 管理員登入、自訂背景、使用量總覽（/api/admin/*）
+admin_gui.register(router)
 
 
 # 手機瀏覽器（例如三星瀏覽器）沒有桌面 DevTools 的「Disable cache」選項，
