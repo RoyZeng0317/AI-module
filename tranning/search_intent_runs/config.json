@@ -1,11 +1,11 @@
 {
   "dim": 131072,
   "threshold": 0.5,
-  "train_rows": 212059,
+  "train_rows": 212076,
   "in_domain_val": {
-    "recall": 0.98,
-    "false_rate": 0.027,
-    "counts": "5370/5479, 156/5682"
+    "recall": 0.982,
+    "false_rate": 0.026,
+    "counts": "5454/5552, 147/5609"
   },
   "manual_dev": {
     "recall": 1.0,
@@ -13,8 +13,8 @@
     "counts": "20/20, 0/20"
   },
   "manual_test": {
-    "recall": 0.95,
-    "false_rate": 0.017,
-    "counts": "57/60, 1/60"
+    "recall": 0.967,
+    "false_rate": 0.0,
+    "counts": "58/60, 0/60"
   }
 }

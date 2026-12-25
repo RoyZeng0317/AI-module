@@ -23,12 +23,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
+from functools import lru_cache
 
 import requests
 from bs4 import BeautifulSoup
+from urllib3.exceptions import HTTPError
 
 from fine_segmenter import canonical, canonical_char
-from url_display import markdown_label, source_link
+from url_display import source_link
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; sinco-bot/1.0)", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8"}
 TIMEOUT = (4, 6)
@@ -41,24 +43,30 @@ _CJK = r"㐀-鿿"
 
 # --- 查詢字整理 -------------------------------------------------------------
 _LEAD = re.compile(
-    r"^(?:(?:那麼|那|想?請問(?:一下)?|所以|欸|誒|嗯|話說|對了|順便問(?:一下)?|聽說|有誰知道|有沒有人知道|你知道|你曉得|"
+    r"^(?:(?:那麼|那(?!不勒斯|霸|斯達克|英|威)|想?請問(?:一下)?|所以|欸|誒|嗯|話說|對了|順便問(?:一下)?|聽說|有誰知道|有沒有人知道|你知道|你曉得|"
     r"(?:我)?想(?:要)?(?:知道|了解|問)(?:一下)?|(?:可以|能不能|能|麻煩|請)?幫我(?:上網)?(?:找找看|找找|找一下|找|查一下|查詢|查|看一下|看看|看|搜尋)|"
-    r"請|麻煩|上網(?:搜尋|查詢|查一下|查)|搜尋|查詢|查一下|介紹一下|介紹|說說|"
-    r"(?:please|hey|so|can you|could you|do you know|tell me about|tell me|i want to know|search for|search|look up|find out|find)\b)[\s,，:：]*)+",
+    r"請(?![假教客求款願帖柬])|麻煩(?!的|製造)|上網(?:搜尋|查詢|查一下|查)|搜尋|查詢|查一下|介紹一下|介紹|說說|"
+    r"(?:please|can you|could you|do you know|tell me about|tell me|i want to know|search for|look up|find out)\b|search (?!engine|party|warrant)|find (?!my\b))[\s,，:：]*)+",
     re.I)
-_TAIL = re.compile(r"(?:[,，]?\s*(?:是真的嗎|對不對|對吧|你知道嗎|可以告訴我嗎|謝謝|please|thanks|thank you)|[啊呢呀喔哦耶嗎吧啦])+$", re.I)
+_TAIL = re.compile(r"(?:[,，]?\s*(?:是真的嗎|對不對|對吧|你知道嗎|可以告訴我嗎|謝謝|please|thanks|thank you)|[啊呢呀喔哦耶嗎啦]|(?<![酒網貼球])吧)+$", re.I)
 _FRESH = re.compile(r"最新|最近|現在|目前|今天|今日|昨天|昨晚|明天|今年|去年|明年|本週|這週|本月|這個月|新聞|消息|剛剛|股價|匯率|價格|多少錢|這期|這屆|"
                     r"\b(?:latest|recent|recently|today|tonight|yesterday|tomorrow|now|current|currently|news|this (?:week|month|year)|price)\b", re.I)
 _NEWS = re.compile(r"新聞|消息|最近|昨天|昨晚|今天|誰贏|比數|(?:有沒有|又|剛剛|這次).*(?:地震|颱風)|颱風.*來|\b(?:news|latest|yesterday|today|this week|happened)\b", re.I)
-_PRONOUN = re.compile(r"他們|她們|它們|牠們|他|她|它|牠|這個人|那個人|這家|那家|這部|那部|\b(?:he|she|it|they|him|his|her|their|its)\b", re.I)
+_PRONOUN = re.compile(r"他們|她們|它們|牠們|(?<![其吉利])他(?![人國鄉])|她|它|牠|這個人|那個人|這家|那家|這部|那部|\b(?:he|she|(?-i:(?!IT\b))it|they|him|his|her|their|its)\b", re.I)
 
 
 def refuses_search(message: str) -> bool:
-    return bool(re.search(r"(?:不要|別|不用|不必|先別|不需要)(?:再|幫我|去|給我)*(?:上網|搜尋|查)|(?:don'?t|do not|no need to|without) (?:search|look|google|brows)", message, re.I))
+    return bool(re.search(r"(?:不要|(?<![分特性識差個])別|不用|不必|先別|不需要)(?:再|幫我|去|給我)*(?:上網|搜尋|查)|(?:don'?t|do not|no need to|without) (?:search|look|google|brows)", message, re.I))
+
+
+_QUESTION = re.compile(r"[?？]|呢|嗎|誰|什麼|多少|幾|哪|怎|為何|何時|有沒有|是不是|\b(?:who|what|when|where|why|how|which|is|are|did|does|do)\b", re.I)
+_ELLIPSIS = re.compile(r"^(?:那(?!不勒斯|霸|斯達克|英|威)麼?|(?:and |so )?(?:what|how) about\b|and\b)", re.I)
 
 
 def is_followup(message: str) -> bool:
-    return bool(_PRONOUN.search(message) or re.match(r"^那", message.strip()))
+    """要有「承接上一題」的樣子，而且本身是在問問題（「那很可惜」不算）。"""
+    text = message.strip()
+    return bool((_PRONOUN.search(text) or _ELLIPSIS.match(text)) and _QUESTION.search(text))
 
 
 def is_fresh(message: str) -> bool:
@@ -66,33 +74,53 @@ def is_fresh(message: str) -> bool:
 
 
 def _strip(message: str) -> str:
-    text = unicodedata.normalize("NFKC", message).strip(" ?!。.,、~\n\t")
+    text = unicodedata.normalize("NFKC", message[:400]).strip(" ?!。.,、~\n\t")
     core = _LEAD.sub("", text).strip(" ,，")
     core = _TAIL.sub("", core).strip(" ,，?")
     return core or text
 
 
+_TIME_WORD = re.compile(r"今天|明天|後天|昨天|今年|去年|明年|前年|這週|下週|上週|這個月|下個月|上個月|現在")
+_ASKED = re.compile(r"(?<=.)(?:現在|目前)?的?(?:是誰|是什麼|在哪|有多|多少|幾|什麼時候|何時|怎麼|為什麼|"
+                    r"匯率|股價|價格|票價|天氣|人口|首都|面積|海拔|的).*$")
+
+
 def _split_question(text: str) -> tuple[str, str]:
     """「玉山有多高」→（玉山, 有多高）；找不到問法時第二項是空字串。"""
-    match = re.search(r"(?<=.)(?:現在)?(?:是誰|是什麼|在哪|有多|多少|幾|什麼時候|何時|怎麼|為什麼|的)", text)
-    if match:
-        return text[:match.start()], text[match.start():]
-    english = re.match(r"(?:who|what|where|when) (?:is|are|was|were)(?: the)? (.+)", text, re.I)
-    return (english.group(1), "") if english else (text, "")
+    match = _ASKED.search(text)
+    return (text[:match.start()], match.group()) if match else (text, "")
+
+
+def resolve_followup(message: str, history) -> str:
+    """把追問補成完整問題；只看上一句使用者的話，不從回答裡猜人名。"""
+    if not history or not is_followup(message):
+        return message
+    previous = _strip(_PRONOUN.sub("", str(history[-1][0])))
+    if not 2 <= len(previous) <= 60:
+        return message
+    rest = _strip(re.sub(r"^(?:and |so )?(?:what|how) about\s+|^and\s+", "", message.strip(), flags=re.I))
+    if not re.search(f"[{_CJK}]", previous):  # how tall is Mount Fuji → what about Everest
+        english = re.match(r"(.*\b(?:is|are|was|were|of|in|for)(?: the)?\s+)(.+)", previous, re.I)
+        if _PRONOUN.search(rest):
+            return f"{_PRONOUN.sub('', rest).strip()} {english.group(2) if english else previous}"
+        return f"{english.group(1)}{rest}" if english else f"{previous} {rest}"
+    subject, asked = _split_question(previous)
+    if _PRONOUN.search(rest):  # 輝達執行長是誰 → 那他幾歲
+        return f"{subject} {_PRONOUN.sub('', rest).strip()}"
+    if _TIME_WORD.fullmatch(rest):  # 台北天氣如何 → 那明天呢；今年冠軍是誰 → 那去年呢
+        if _TIME_WORD.search(previous):
+            return _TIME_WORD.sub(rest, previous, count=1)
+        return f"{subject}{rest}{asked}"
+    if re.match(r"什麼|誰|哪|多少|幾|怎|為|何時|有多", rest):  # iPhone 17 多少錢 → 那什麼時候上市
+        return f"{subject} {rest}"
+    kept = _TIME_WORD.search(subject)  # 高雄明天天氣 → 那台南呢，要留住「明天」
+    return rest + (kept.group() if kept and kept.group() not in rest else "") + asked if asked and len(rest) <= 12 else message
 
 
 def build_query(message: str, history=None, now: datetime | None = None) -> str:
     """去掉口語贅字、把相對日期換成實際日期，代名詞追問時補上前一題的主題。"""
     now = now or datetime.now()
-    query = _strip(message)
-    if history and is_followup(message):
-        previous = _strip(_PRONOUN.sub("", str(history[-1][0])))
-        subject, asked = _split_question(previous)
-        if 2 <= len(previous) <= 60:
-            if _PRONOUN.search(query):  # 輝達執行長是誰 → 那他幾歲
-                query = f"{subject} {_PRONOUN.sub('', query).strip()}"
-            elif asked and len(query) <= 12 and not _split_question(query)[1]:  # 玉山有多高 → 那富士山呢
-                query = query + asked
+    query = _strip(resolve_followup(message, history))
     yesterday, tomorrow = now - timedelta(days=1), now + timedelta(days=1)
     if re.search(f"[{_CJK}]", query):
         for word, value in (("今年", f"{now.year}年"), ("去年", f"{now.year - 1}年"), ("明年", f"{now.year + 1}年"),
@@ -123,6 +151,11 @@ def _fold(text: str) -> str:
 _ZH_FUNCTION_FOLDED = re.compile(_fold(_ZH_FUNCTION.pattern))
 
 
+def _fold_pattern(pattern: str) -> str:
+    """正規表示式也轉成比對字形；跳脫碼（\\d、\\b）的大小寫不能動，所以只轉漢字與英文單字。"""
+    return re.sub(r"(?<!\\)[A-Z]", lambda m: m.group().lower(), canonical(pattern))
+
+
 def terms(text: str, is_query: bool = False) -> list[str]:
     text = _fold(text)
     if is_query:
@@ -144,6 +177,15 @@ def coverage(query: str, text: str) -> float:
 
 
 # --- 安全抓取 -----------------------------------------------------------------
+# NAT64 與 6to4 位址裡面可以包著 127.0.0.1 之類的內部位址
+_TUNNELS = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16"))
+
+
+def _public_ip(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return ip.is_global and not ip.is_multicast and not any(ip.version == n.version and ip in n for n in _TUNNELS)
+
+
 def _public_url(url: str) -> bool:
     """只允許連到公開 IP 的 http(s) 網址。無法防 DNS 在檢查後才改指向的情況。"""
     try:
@@ -158,8 +200,8 @@ def _public_url(url: str) -> bool:
     except (OSError, UnicodeError):
         # 走代理伺服器時本機可能沒有 DNS，由代理解析；裸主機名與 IP 仍然拒絕
         return bool(requests.utils.get_environ_proxies(url)) and bool(re.search(r"\.[a-z]{2,}$", host, re.I)) \
-            and not host.endswith((".local", ".internal", ".localhost"))
-    return bool(addresses) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses)
+            and not host.lower().endswith((".local", ".internal", ".localhost", ".lan", ".corp", ".home", ".intranet", ".private", ".arpa"))
+    return bool(addresses) and all(_public_ip(a.split("%")[0]) for a in addresses)
 
 
 def _get(url: str, params=None, limit: int = MAX_BYTES, types: tuple = ()) -> requests.Response | None:
@@ -172,10 +214,12 @@ def _get(url: str, params=None, limit: int = MAX_BYTES, types: tuple = ()) -> re
         if types and not any(t in resp.headers.get("Content-Type", "").lower() for t in types):
             return None
         body = bytearray()
-        for chunk in resp.iter_content(16384):
-            body += chunk
-            if len(body) >= limit or time.monotonic() > deadline:
+        # read1 有多少拿多少；iter_content 會等湊滿一塊，慢速伺服器能讓總時限失效
+        while len(body) < limit and time.monotonic() < deadline:
+            chunk = resp.raw.read1(16384, decode_content=True)
+            if not chunk:
                 break
+            body += chunk
         resp._content = bytes(body[:limit])
         return resp
 
@@ -203,7 +247,7 @@ def fetch_page(url: str) -> str | None:
             url = urllib.parse.urljoin(url, resp.headers.get("Location", ""))
         else:
             return None
-    except (requests.RequestException, ValueError, UnicodeError):
+    except (requests.RequestException, HTTPError, OSError, ValueError):
         return None
     # 交給 BeautifulSoup 依 HTTP 標頭／meta 判斷編碼，Big5、GBK 網頁才不會變亂碼
     header = re.search(r"charset=([\w-]+)", resp.headers.get("Content-Type", ""), re.I)
@@ -224,6 +268,8 @@ def page_text(html: bytes, encoding: str | None = None) -> str | None:
         root = soup.body or soup
     for tag in root.find_all(["p", "li", "br", "div", "tr", "h1", "h2", "h3", "h4", "section", "dd", "dt"]):
         tag.insert_after("\n")
+    for tag in root.find_all(["td", "th"]):
+        tag.insert_after(" ")
     lines = (" ".join(line.split()) for line in root.get_text().split("\n"))
     text = "\n".join(line for line in lines if len(line) >= 6)
     return text[:60000] or None
@@ -339,16 +385,21 @@ def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6) -> 
 # --- 從網頁挑出能回答問題的句子 -------------------------------------------------
 _JUNK = re.compile(r"cookie|javascript|版權所有|all rights reserved|隱私權|登入|註冊|訂閱|點擊|追蹤我們|廣告|sign in|log in|subscribe|privacy policy", re.I)
 _NUMBER = r"[\d０-９一二三四五六七八九十百千萬億兩]"
-_TYPES = (  # (問題長相, 答案句子通常會有的東西)
+# (問題長相, 答案句子通常會有的東西, 表格／短句裡的欄位名, 加分)
+_TYPES = (
+    (r"多少錢|價格|售價|票價|how much|price|cost", r"(?:NT\$|US\$|\$|€|¥)\s*\d|\d[\d,.]*\s*萬?(?:元|塊|美元|美金|日圓|dollars|usd)",
+     r"售價|定價|價格|票價|price", 0.45),
+    (r"多高|海拔|how (?:tall|high)", r"\d[\d,.]*\s*(?:公尺|米|公分|英尺|m\b|cm\b|met(?:er|re)s?|feet|ft)", r"高度|海拔|身高|height|elevation", 0.45),
+    (r"多遠|多長|距離|how (?:far|long is)", r"\d[\d,.]*\s*萬?(?:公里|公尺|km\b|miles?|kilomet)", r"距離|長度|全長|distance|length", 0.45),
     (r"什麼時候|何時|哪一年|哪年|幾年|幾月|幾號|幾點|日期|生日|\bwhen\b|what (?:time|year|date)",
-     rf"{_NUMBER}+\s*(?:年|月|日|號|點|世紀|時)|\b\d{{4}}\b|\d+:\d+|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b"),
-    (r"多少|幾|多高|多大|多遠|多長|多久|多重|價格|股價|匯率|人口|海拔|熱量|how (?:many|much|tall|far|long|old|big)|price|population",
-     rf"\d|{_NUMBER}{{2,}}|{_NUMBER}(?:個|人|元|公尺|公里|歲|年|次|種)"),
+     rf"{_NUMBER}+\s*(?:年|月|日|號|點|世紀|時)|\b\d{{4}}\b|\d+:\d+|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b", None, 0.2),
+    (r"多少|幾|多大|多久|多重|股價|匯率|人口|熱量|how (?:many|long|old|big|much)|population",
+     rf"\d|{_NUMBER}{{2,}}|{_NUMBER}(?:個|人|元|公尺|公里|歲|年|次|種)", None, 0.2),
     (r"誰|作者|執行長|總統|創辦人|冠軍|得主|\bwho\b|\bceo\b|author|president",
-     r"執行長|總統|作者|創辦|發明|冠軍|獲得|擔任|由.{2,12}(?:創|寫|發明|執導)|·|\b[A-Z][a-z]+ [A-Z][a-z]+"),
-    (r"哪裡|在哪|何處|哪個(?:國家|城市|縣|地)|\bwhere\b", r"位於|位在|在.{1,12}(?:市|縣|省|州|國|區|島|鎮|村)|\b(?:located|in [A-Z])"),
-    (r"為什麼|為何|原因|\bwhy\b|causes?", r"因為|由於|導致|造成|所以|因此|原因|\b(?:because|due to|caused? by)\b"),
-    (r"什麼是|是什麼|介紹|意思|\bwhat (?:is|are)\b", r"是(?:一|指|由|位|個|種)|指的是|又稱|\b(?:is|are) (?:a|an|the)\b"),
+     r"執行長|總統|作者|創辦|發明|冠軍|獲得|擔任|由.{2,12}(?:創|寫|發明|執導)|·|\b[A-Z][a-z]+ [A-Z][a-z]+", None, 0.2),
+    (r"哪裡|在哪|何處|哪個(?:國家|城市|縣|地)|\bwhere\b", r"位於|位在|在.{1,12}(?:市|縣|省|州|國|區|島|鎮|村)|\b(?:located|in [A-Z])", None, 0.2),
+    (r"為什麼|為何|原因|\bwhy\b|causes?", r"因為|由於|導致|造成|所以|因此|原因|\b(?:because|due to|caused? by)\b", None, 0.2),
+    (r"什麼是|是什麼|介紹|意思|\bwhat (?:is|are)\b", r"是(?:一|指|由|位|個|種)|指的是|又稱|\b(?:is|are) (?:a|an|the)\b", None, 0.2),
 )
 
 
@@ -363,7 +414,8 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
     wanted = list(dict.fromkeys(terms(question, is_query=True)))
     if not wanted:
         return []
-    split = [[s for s in sentences(d) if len(s) >= 6 and not (len(s) < 80 and _JUNK.search(s))] for d in documents]
+    split = [[s for s in sentences(d) if len(s) >= 6 and not (len(s) < 80 and _JUNK.search(s))
+              and len(re.findall(r"[|｜›»]", s)) < 3] for d in documents]
     bags = [[Counter(terms(s)) for s in doc] for doc in split]
     # 單一漢字的查詢詞不在雙字組裡，直接數出現次數
     for doc, doc_bags in zip(split, bags):
@@ -375,7 +427,12 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
     df = Counter(w for doc in bags for b in doc for w in wanted if b[w])
     idf = {w: math.log(1 + (count - df[w] + 0.5) / (df[w] + 0.5)) for w in wanted}
     total = sum(idf.values()) or 1
-    expected = [re.compile(answer, re.I if "january" in answer else 0) for ask, answer in _TYPES if re.search(ask, question, re.I)][:2]
+    # 句子可能是簡體，兩邊都轉成同一種字形再比
+    expected = [(re.compile(_fold_pattern(answer) if "[A-Z]" not in answer else canonical(answer)),
+                 field and re.compile(_fold_pattern(field)), bonus)
+                for ask, answer, field, bonus in _TYPES if re.search(ask, question, re.I)][:2]
+    # 問 iPhone 17 時，只提到 iPhone 16 的句子不是答案
+    models = re.findall(r"([a-z]{2,})\s*(\d+)", _fold(question))
     ranked = []
     for d, (doc, doc_bags) in enumerate(zip(split, bags)):
         title = _fold(titles[d])
@@ -389,12 +446,19 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
             base.append(sum(idf[w] * b[w] * 2.2 / (b[w] + 1.2 * (0.6 + 0.4 * size / average)) for w in wanted) / total)
         for i, sentence in enumerate(doc):
             near = max(base[i - 1] if i else 0, base[i + 1] if i + 1 < len(doc) else 0)
-            value = base[i] + 0.25 * near + 0.5 * support
-            if base[i] > 0 or near > 0.5:
-                value += 0.2 * sum(bool(e.search(sentence)) for e in expected)
+            folded = _fold(sentence)
+            cased = canonical(sentence)
+            matched = sum(bonus for e, _, bonus in expected if e.search(folded) or e.search(cased))
+            specific = matched >= 0.45
+            is_field = specific and len(sentence) < 40 and any(f and f.search(folded) for _, f, _ in expected)
+            value = base[i] + (0.6 if specific else 0.25) * near + 0.5 * support + matched + 0.4 * is_field
+            for word, number in models:
+                numbers = re.findall(rf"{word}\s*(\d+)", folded)
+                if numbers and number not in numbers:
+                    value -= 0.8
             if sentence.endswith(("?", "？")):
                 value -= 0.4  # 頁面上的「相關問題」不是答案
-            if base[i] > 0 or near > 0.5:
+            if base[i] > 0 or near > (0.3 if specific else 0.5) or (is_field and support > 0.6):
                 ranked.append((value, d, sentence))
     return sorted(ranked, key=lambda r: -r[0])[:top]
 
@@ -415,21 +479,37 @@ def _has_traditional(text: str) -> bool:
     return any(canonical_char(ch) != ch for ch in text if "一" <= ch <= "鿿")
 
 
-def _to_traditional(text: str) -> str:
+@lru_cache(maxsize=1)
+def _converter():
     try:
         from opencc import OpenCC
     except ImportError:
+        return None
+    return OpenCC("s2tw")
+
+
+def _to_traditional(text: str) -> str:
+    # 已經有繁體字的句子不動，逐字再轉反而會改錯（例如「后」「里」）
+    if _converter() is None or _has_traditional(text):
         return text
-    if _has_traditional(text):  # 已經有繁體字，逐字再轉反而會改錯（例如「后」「里」）
-        return text
-    return OpenCC("s2tw").convert(text)
+    return _converter().convert(text)
+
+
+def _plain_markdown(text: str) -> str:
+    """網頁文字裡的 Markdown／HTML 符號換成全形字，不會變成連結或標籤。
+
+    不用反斜線或 &lt; 跳脫：桌面、終端機、網頁三個畫面的還原規則不同，會直接露出來。
+    """
+    return re.sub(r"^[#>\-+\s]+", "", text.translate(str.maketrans("<>[]*`|", "＜＞［］＊＇｜")))
 
 
 def answer(message: str, history=None, lang: str = "zh", now: datetime | None = None) -> tuple[str | None, str]:
     """回傳 (附來源的回答或 None, 處理經過)。"""
     query = build_query(message, history, now)
     news = bool(_NEWS.search(message))
-    key = (query, lang, news)
+    # 只有明顯用簡體發問才保留簡體；「玉山有多高」這種繁簡同形的句子預設繁體
+    traditional = lang == "zh" and _to_traditional(message) == message
+    key = (query, lang, news, traditional)
     with _cache_lock:
         hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
@@ -449,17 +529,16 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
         chosen = picked.setdefault(doc, [])
         if value >= 0.6 * best and len(chosen) < 2 and not any(_fold(sentence) in _fold(c) or _fold(c) in _fold(sentence) for c in chosen):
             chosen.append(sentence)
-    traditional = lang == "zh" and _has_traditional(message)
     blocks = []
     for doc, chosen in picked.items():
         if chosen:
             r = readable[doc]
             chosen.sort(key=texts[doc].find)
             body = " ".join(_display(s, traditional) for s in chosen)
-            blocks.append(f"{markdown_label(body)}\n{markdown_label(_display(r['title'], traditional, 80))}\n{source_link(r['url'])}")
+            blocks.append(f"{_plain_markdown(body)}\n{_plain_markdown(_display(r['title'], traditional, 80))}\n{source_link(r['url'])}")
     for r in (r for r in results if r.get("news")):
         date = f"（{r['date']}）" if r.get("date") else ""
-        blocks.append(f"{markdown_label(_display(r['title'], traditional))}{date}\n{source_link(r['url'])}")
+        blocks.append(f"{_plain_markdown(_display(r['title'], traditional))}{date}\n{source_link(r['url'])}")
     if not blocks:
         return None, f"查詢「{query}」，找到 {len(results)} 筆結果，但沒有能回答問題的內容"
     head = "I looked this up online. These lines are quoted from the pages below:" if lang == "en" else "我上網查到以下內容（摘自各網頁原文，請以來源為準）："

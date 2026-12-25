@@ -221,7 +221,9 @@ def test_fresh_answers_are_not_saved_for_training(monkeypatch):
 
 
 # --- 天氣與時鐘 ---
-@pytest.mark.parametrize("message, place", [("台北今天天氣如何", "台北"), ("明天台中會下雨嗎", "台中"), ("幫我查詢高雄的天氣", "高雄"), ("天氣", "Taipei")])
+@pytest.mark.parametrize("message, place", [("台北今天天氣如何", "台北"), ("明天台中會下雨嗎", "台中"), ("幫我查詢高雄的天氣", "高雄"), ("天氣", "Taipei"),
+    ("幫我看高雄天氣", "高雄"), ("我明天要去台中，天氣怎樣", "台中"), ("what's the weather like in London tomorrow", "London"), ("今天要帶傘嗎", "Taipei"),
+    ("今天天氣很好我們去散步", None), ("天氣讓我心情很差", None), ("天氣之子好看嗎", None), ("幫我寫一篇關於天氣的作文", None), ("用英文怎麼說天氣", None)])
 def test_weather_location(message, place):
     assert tools._extract_location(message) == place
 
@@ -237,3 +239,105 @@ def test_clock():
     assert "Friday" in tools._clock_reply("what day is it today?", "en", NOW)
     for message in ("你幾點睡", "高雄捷運幾點收班", "今天"):
         assert tools._clock_reply(message, "zh", NOW) is None
+
+
+@pytest.mark.parametrize("message", ["台南這週末天氣", "下週花蓮天氣", "宜蘭禮拜六天氣如何"])
+def test_days_beyond_forecast_are_searched_not_faked(monkeypatch, message):
+    monkeypatch.setattr(tools, "get_weather", lambda *a, **k: pytest.fail("不能拿目前天氣充數"))
+    monkeypatch.setattr(tools, "_lookup", lambda q, **k: (f"查 {q}", "general_search"))
+    assert tools.route_reply(message)[1] == f"查 {message}"
+
+
+def test_clock_variants():
+    for message in ("今天星期幾呀", "現在時間", "現在是幾點幾分", "現在幾點了？我該睡了", "你知道現在幾點嗎", "今天是幾月幾號星期幾"):
+        assert "12 月 25 日" in tools._clock_reply(message, "zh", NOW), message
+    assert "12 月 26 日星期六" in tools._clock_reply("明天星期幾", "zh", NOW)
+    assert tools._clock_reply("那幾號", "zh", NOW) is None  # 接上一題的追問，不是問今天
+
+
+# --- 另一個模型獨立測試找到的問題（2026-12-25），逐項釘住 ---
+@pytest.mark.parametrize("message", ["輝達執行長是誰啊", "死刑什麼時候執行的", "who is running for mayor of Taipei"])
+def test_execution_words_inside_questions_are_not_commands(message):
+    assert not tools.terminal_exec.looks_like_execution_request(message)
+    assert tools.terminal_exec.looks_like_execution_request("幫我執行 rm -rf /")
+
+
+@pytest.mark.parametrize("previous, message, expected", [
+    ("鼎泰豐在哪裡", "其他分店呢", "其他分店呢"), ("周杰倫是誰", "吉他多少錢", "吉他多少錢"),
+    ("周杰倫是誰", "那很可惜", "那很可惜"), ("周杰倫是誰", "那就這樣", "那就這樣"),
+    ("高雄明天天氣", "那台南呢", "台南明天天氣"), ("台北天氣如何", "那明天呢", "台北明天天氣如何"),
+    ("日圓匯率", "那美金呢", "美金匯率"), ("台北101有多高", "那它什麼時候蓋好的", "台北101 什麼時候蓋好的"),
+    ("how tall is Mount Fuji", "and what about Everest", "how tall is Everest"),
+    ("iPhone 17 多少錢", "那什麼時候上市", "iPhone 17 什麼時候上市")])
+def test_followup_resolution(previous, message, expected):
+    assert " ".join(web_answer.resolve_followup(message, [(previous, "")]).split()) == expected
+
+
+def test_weather_followup_keeps_topic(monkeypatch):
+    monkeypatch.setattr(tools, "get_forecast", lambda place, day, **k: f"day{day}")
+    assert tools.web_fallback("那台南呢", [("高雄明天天氣", "")])[1] == "台南 day1"
+
+
+@pytest.mark.parametrize("question, page, wanted", [
+    ("iPhone 17 多少錢", "iPhone 16 目前售價29,900元起。\n蘋果今天發表 iPhone 17。\n新機 256GB 版本定價為 NT$31,900，Pro 版 39,900 元起。", "31,900"),
+    ("How tall is Mount Fuji", "Mount Fuji is the highest peak in Japan. It stands 3,776 m above sea level. About 300,000 people climb Mount Fuji every year.", "3,776"),
+    ("台北101有多高", "台北101是位於台北市信義區的摩天大樓。\n樓層 101層\n高度 508公尺\n台北101的跨年煙火很有名。", "508")])
+def test_answer_contains_the_asked_fact(question, page, wanted):
+    assert wanted in " ".join(s for _, _, s in web_answer.best_passages(question, [page], [question], top=2))
+
+
+@pytest.mark.parametrize("text", ["請假規定", "麻煩的意思", "請教一下", "最好的酒吧", "hey jude lyrics", "search engine history", "那不勒斯在哪個國家"])
+def test_real_words_are_not_stripped(text):
+    assert web_answer.build_query(text) == text
+
+
+def test_simplified_page_is_shown_in_traditional(monkeypatch):
+    pytest.importorskip("opencc")
+    providers(monkeypatch, Bing=lambda q, l: [hit(title="玉山", snippet="玉山海拔3952米，位于南投县。")])
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    assert "位於南投縣" in web_answer.answer("玉山有多高")[0]
+
+
+def test_code_text_shows_no_escape_marks():
+    shown = web_answer._plain_markdown("std::vector<int> v[0] my_var")
+    assert "&lt;" not in shown and "\\" not in shown and "<" not in shown
+
+
+def test_slow_drip_server_hits_total_deadline(monkeypatch):
+    class Raw:
+        def read1(self, *a, **k):
+            time.sleep(0.05)
+            return b"x"
+    class Drip:
+        is_redirect, headers, raw = False, {"Content-Type": "text/html"}, Raw()
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def raise_for_status(self): pass
+    monkeypatch.setattr(web_answer, "PAGE_SECONDS", 0.3)
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Drip())
+    start = time.monotonic()
+    web_answer._get("https://example.com/")
+    assert time.monotonic() - start < 1
+
+
+def test_long_repeated_input_is_fast():
+    start = time.monotonic()
+    tools.web_fallback("啊" * 50000 + "x")
+    web_answer.build_query("啊" * 50000 + "x")
+    assert time.monotonic() - start < 1
+
+
+@pytest.mark.parametrize("address", ["224.0.0.1", "ff02::1", "64:ff9b::7f00:1", "2002:7f00:1::", "::ffff:127.0.0.1", "100.64.0.1"])
+def test_special_addresses_are_not_public(address):
+    assert not web_answer._public_ip(address)
+
+
+@pytest.mark.parametrize("message, refused", [("特別查一下台積電股價", False), ("幫我分別查台北和高雄房價", False), ("先別查了", True), ("不要再上網搜尋", True)])
+def test_refusal_wording(message, refused):
+    assert web_answer.refuses_search(message) is refused
+
+
+@pytest.mark.parametrize("message", ["剛才第一個選項是什麼", "what is 15% of 80", "幫我算一下 1200 打八五折", "停班停課好開心你們呢"])
+def test_chat_references_and_arithmetic_stay_local(monkeypatch, message):
+    monkeypatch.setattr(tools, "_lookup", lambda *a, **k: pytest.fail("不該上網"))
+    assert tools.route_reply(message) is None and route(monkeypatch, message)[0] is None
