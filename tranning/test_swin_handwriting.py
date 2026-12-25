@@ -183,3 +183,36 @@ def test_batches_respect_budget_and_cover_everything():
     for batch in batches:
         widths = [records[i]["width"] + (16 + records[j]["width"] if j is not None else 0) for i, j in batch]
         assert max(widths) <= sh.MAX_WIDTH and max(widths) * len(batch) <= 6000
+
+
+def test_seen_text_finds_same_passage_with_different_line_breaks():
+    seen = sh.SeenText(["读书时间少，对上级规定的读书不很认同", "The quick brown fox jumps over the lazy dog"])
+    assert "工作忙，读书时间少，对上级规定的" in seen
+    assert "quick BROWN fox  jumps over the hill" in seen
+    assert "规定的读书" in seen                      # 短行比對整行內容
+    assert "今天的天气非常好我们去看书" not in seen
+    assert "the quick brown cat" not in seen
+    assert "abc" not in sh.SeenText([])
+
+
+def test_training_drops_lines_that_appear_in_val_or_test(manifest, tmp_path, capsys):
+    folder = tmp_path / "test.json"
+    train = manifest("zh", ["你好", "A b", "我們"])
+    val = manifest("val", ["你 好", "天"])
+    folder.write_text(json.dumps([{"image": "none.png", "text": "ab"}]), encoding="utf-8")
+    history = sh.train([train], [val], tmp_path / "out", epochs=1, **OPTIONS)
+    assert "移除 2/3 行" in capsys.readouterr().out
+    assert json.loads((tmp_path / "out/train_texts.json").read_text(encoding="utf-8")) == ["我們"]
+    assert history[0]["by_seen"]["val"]["unseen"]["lines"] == 2 and "seen" not in history[0]["by_seen"]["val"]
+    with pytest.raises(ValueError, match="沒有資料可以訓練"):
+        sh.train([val], [val], tmp_path / "out2", epochs=1, **OPTIONS)
+
+
+def test_seen_and_unseen_errors_add_up(manifest):
+    records = sh.load_manifests([manifest("mix", ["你好", "天地人"])])
+    model = sh.SwinLineRecognizer(2, sh.SwinConfig(**sh.PRESETS["tiny"], **sh.LINE_LAYOUT))
+    result = sh.evaluate(model, records, ["你", "好"], 2, 4000, "cpu", sh.SeenText(["你好"]))
+    groups = result["by_seen"]["mix"]
+    assert groups["seen"]["lines"] == groups["unseen"]["lines"] == 1
+    assert result["by_source"]["mix"] == pytest.approx((groups["seen"]["cer"] * 2 + groups["unseen"]["cer"] * 3) / 5)
+    assert "沒看過" in sh.describe(result)

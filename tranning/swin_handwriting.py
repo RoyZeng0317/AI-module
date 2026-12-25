@@ -120,6 +120,38 @@ def load_manifests(paths: list[Path]) -> list[dict]:
     return records
 
 
+def _plain(text: str) -> str:
+    """比對用：忽略空白與大小寫。"""
+    return re.sub(r"\s+", "", text).lower()
+
+
+class SeenText:
+    """判斷一行文字在訓練集裡有沒有看過，避免把「背過的句子」當成辨識能力。
+
+    只比整行不夠：CASIA 是很多人抄同一批文章，換行位置不同，整行就不相等。
+    所以只要有一段連續文字（中文 10 字、英文 20 個字母）出現過就算看過；更短的行則比對整行內容。
+    """
+
+    def __init__(self, texts):
+        self.texts = sorted({_plain(t) for t in texts})
+        self.joined = "\n".join(self.texts)
+        self.pieces = {t[i:i + n] for t in self.texts for n in (10, 20) for i in range(len(t) - n + 1)}
+
+    def __contains__(self, text: str) -> bool:
+        text = _plain(text)
+        size = 20 if text.isascii() else 10
+        if len(text) < size:
+            return text in self.joined
+        return any(text[i:i + size] in self.pieces for i in range(len(text) - size + 1))
+
+
+def held_out_texts(val_manifests: list[Path]) -> set[str]:
+    """驗證集的文字，加上同資料夾的 test.json（有的話）。"""
+    paths = {Path(p) for p in val_manifests}
+    paths |= {p.parent / "test.json" for p in paths if (p.parent / "test.json").exists()}
+    return {_plain(row["text"]) for p in paths for row in json.loads(p.read_text(encoding="utf-8"))}
+
+
 def needed_steps(text: str) -> int:
     """CTC 至少需要的時間步：每個字一步，連續相同的字中間還要一個空白。"""
     return len(text) + sum(a == b for a, b in zip(text, text[1:]))
@@ -250,23 +282,49 @@ def decode(log_probs: torch.Tensor, charset: list[str], alternatives: int = 3) -
 # ---------------------------------------------------------------- 訓練／評估
 
 @torch.no_grad()
-def evaluate(model, records, charset, batch_size: int, budget: int, device: str) -> dict:
-    """字元錯誤率（總編輯距離 / 總字數），依資料來源分開統計，中英文互不掩蓋。"""
+def evaluate(model, records, charset, batch_size: int, budget: int, device: str,
+             seen: SeenText | None = None) -> dict:
+    """字元錯誤率（總編輯距離 / 總字數），依資料來源分開統計，中英文互不掩蓋。
+    給 seen 時，再分成訓練時看過（seen）與沒看過（unseen）的文字。
+    """
     model.eval()
     loader = DataLoader(LineDataset(records, charset, False), collate_fn=collate,
                         batch_sampler=WidthBatches(records, batch_size, budget, False))
-    errors, totals, examples = defaultdict(int), defaultdict(int), []
+    errors, totals, lines, examples = defaultdict(int), defaultdict(int), defaultdict(int), []
     for images, widths, _, _, texts, sources in loader:
         with torch.autocast("cuda", enabled=device.startswith("cuda")):
             log_probs, lengths = model(images.to(device), widths.to(device))
         for row, length, text, source in zip(log_probs.cpu(), lengths.tolist(), texts, sources):
             predicted = "".join(c["char"] for c in decode(row[:length], charset, 0))
-            errors[source] += _edit_distance(predicted, text)
-            totals[source] += len(text)
+            distance = _edit_distance(predicted, text)
+            groups = [(source,)]
+            if seen is not None:
+                groups.append((source, "seen" if text in seen else "unseen"))
+            for group in groups:
+                errors[group] += distance
+                totals[group] += len(text)
+                lines[group] += 1
             if len(examples) < 3:
                 examples.append((text, predicted))
-    result = {source: errors[source] / totals[source] for source in totals}
-    return {"cer": sum(errors.values()) / sum(totals.values()), "by_source": result, "examples": examples}
+    sources = [g for g in totals if len(g) == 1]
+    result = {"cer": sum(errors[g] for g in sources) / sum(totals[g] for g in sources),
+              "by_source": {g[0]: errors[g] / totals[g] for g in sources}, "examples": examples}
+    if seen is not None:
+        result["by_seen"] = {source: {k: {"cer": errors[source, k] / totals[source, k], "lines": lines[source, k]}
+                                      for k in ("seen", "unseen") if (source, k) in totals}
+                             for (source,) in sources}
+    return result
+
+
+def describe(result: dict) -> str:
+    """`iam=0.120（看過 0.050／30 行，沒看過 0.150／900 行）`"""
+    parts = []
+    for source, cer in sorted(result["by_source"].items()):
+        groups = result.get("by_seen", {}).get(source, {})
+        detail = "，".join(f"{'看過' if k == 'seen' else '沒看過'} {v['cer']:.3f}／{v['lines']} 行"
+                          for k, v in groups.items())
+        parts.append(f"{source}={cer:.3f}" + (f"（{detail}）" if detail else ""))
+    return "  ".join(parts)
 
 
 def _save(path: Path, data: dict) -> None:
@@ -293,12 +351,20 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
                     "mix": mix, "grad_checkpoint": grad_checkpoint}
     s = settings
     records, val_records = load_manifests(s["train"]), load_manifests(s["val"])
+    held = held_out_texts(s["val"])
+    kept = [r for r in records if _plain(r["text"]) not in held]
+    if len(kept) < len(records):
+        print(f"移除 {len(records) - len(kept)}/{len(records)} 行訓練資料：文字與驗證／測試集完全相同")
+    if not kept:
+        raise ValueError("訓練資料的文字全部都出現在驗證／測試集，移除後沒有資料可以訓練")
+    records = kept
     fits = [r for r in records if needed_steps(r["text"]) <= -(-r["width"] // 4)]
     if len(fits) < len(records):
         print(f"略過 {len(records) - len(fits)} 行：文字太長，圖片寬度不夠 CTC 對齊")
     if not fits:
         raise ValueError("沒有可以訓練的資料")
     records = fits
+    seen = SeenText(r["text"] for r in records)
     charset = last["charset"] if last else sorted({c for r in records for c in r["text"]} | {" "})
     unseen = {c for r in val_records for c in r["text"]} - set(charset)
     if unseen:
@@ -326,12 +392,14 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
         best = min(h["val_cer"] for h in history)
     criterion = nn.CTCLoss(blank=BLANK, zero_infinity=True)
     out_dir.mkdir(parents=True, exist_ok=True)
+    # 留給 --evaluate 判斷測試句子有沒有在訓練時看過
+    (out_dir / "train_texts.json").write_text(json.dumps(seen.texts, ensure_ascii=False), encoding="utf-8")
     print(f"{device}｜{len(records)} 行訓練／{len(val_records)} 行驗證｜{len(charset)} 個字｜"
           f"{sum(p.numel() for p in model.parameters()) / 1e6:.1f}M 參數", flush=True)
 
     for epoch in range(len(history) + 1, s["epochs"] + 1):
         model.train()
-        total, seen = 0.0, 0
+        total, count = 0.0, 0
         for images, widths, targets, target_lengths, _, _ in loader:
             with torch.autocast("cuda", enabled=amp):
                 log_probs, lengths = model(images.to(device), widths.to(device))
@@ -346,12 +414,11 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
             scaler.update()
             scheduler.step()
             total += loss.item() * len(images)
-            seen += len(images)
-        result = evaluate(model, val_records, charset, s["batch_size"], s["budget"], device)
-        history.append({"epoch": epoch, "train_loss": total / seen, "val_cer": result["cer"],
-                        "by_source": result["by_source"]})
-        detail = "  ".join(f"{k}={v:.3f}" for k, v in result["by_source"].items())
-        print(f"epoch {epoch:3d}  train_loss={total / seen:.4f}  val_CER={result['cer']:.3f}  ({detail})", flush=True)
+            count += len(images)
+        result = evaluate(model, val_records, charset, s["batch_size"], s["budget"], device, seen)
+        history.append({"epoch": epoch, "train_loss": total / count, "val_cer": result["cer"],
+                        "by_source": result["by_source"], "by_seen": result["by_seen"]})
+        print(f"epoch {epoch:3d}  train_loss={total / count:.4f}  val_CER={result['cer']:.3f}  {describe(result)}", flush=True)
         if epoch == 1 or epoch % 5 == 0:
             for text, predicted in result["examples"][:2]:
                 print(f"    正確：{text}\n    辨識：{predicted}", flush=True)
@@ -591,9 +658,13 @@ def main():
               args.mix, args.workers, args.grad_checkpoint, args.resume, args.init_from, stem=args.stem)
     elif args.evaluate:
         model, charset = load(args.out_dir)
+        texts = args.out_dir / "train_texts.json"
+        seen = SeenText(json.loads(texts.read_text(encoding="utf-8"))) if texts.exists() else None
         result = evaluate(model, load_manifests(args.evaluate), charset, args.batch_size, args.budget,
-                          str(next(model.parameters()).device))
-        print(f"CER={result['cer']:.4f}  {result['by_source']}")
+                          str(next(model.parameters()).device), seen)
+        print(f"CER={result['cer']:.4f}  {describe(result)}")
+        if seen is None:
+            print(f"找不到 {texts}，無法區分訓練時看過與沒看過的文字")
         for text, predicted in result["examples"]:
             print(f"正確：{text}\n辨識：{predicted}")
     elif args.read:
