@@ -173,8 +173,11 @@ class SwinDetector(nn.Module):
             c, b = self.cls_tower(level), self.box_tower(level)
             h, w = level.shape[-2:]
             cls.append(self.cls_out(c).flatten(2).transpose(1, 2))
-            # exp 在半精度下容易溢位，所以轉成 float32 並限制範圍
-            distance = (self.box_out(b).float() * self.scales[i]).clamp(max=8).exp() * stride
+            # 預測中心偏移與寬高，再換算成到四邊的距離。距離可以是負的，
+            # 所以比一格還小、格點落在框外的物件也表示得出來。exp 用 float32 並限制範圍以免溢位
+            raw = self.box_out(b).float() * self.scales[i]
+            offset, half = raw[:, :2], raw[:, 2:].clamp(max=8).exp()
+            distance = torch.cat([half - offset, half + offset], 1) * stride
             box.append(distance.flatten(2).transpose(1, 2))
             center.append(self.center_out(b).flatten(2).transpose(1, 2))
             ys, xs = torch.meshgrid(torch.arange(h, device=images.device),
@@ -223,9 +226,16 @@ def detection_loss(outputs, boxes, classes):
         d, t = distance[positive], target_box[positive]
         predicted = torch.cat([grid - d[:, :2], grid + d[:, 2:]], 1)
         loss = loss + generalized_box_iou_loss(predicted, t, reduction="sum") / count
-        goal = torch.cat([grid - t[:, :2], t[:, 2:] - grid], 1).clamp(min=1e-3)
+        # 預測框遠大於小物件時 GIoU 幾乎沒有梯度，會一路發散；補上相對於物件大小的誤差
+        size, t_size = d[:, :2] + d[:, 2:], (t[:, 2:] - t[:, :2]).clamp(min=1e-3)
+        shift = (predicted[:, :2] + predicted[:, 2:] - t[:, :2] - t[:, 2:]) / 2 / t_size
+        loss = loss + (F.smooth_l1_loss((size / t_size).log(), torch.zeros_like(size), reduction="sum")
+                       + F.smooth_l1_loss(shift, torch.zeros_like(shift), reduction="sum")) / count
+        goal = torch.cat([grid - t[:, :2], t[:, 2:] - grid], 1)
+        outside = goal.amin(1) <= 0       # 極小物件只有這一個格點負責，不能因為在框外就壓低分數
+        goal = goal.clamp(min=1e-3)
         lr, tb = goal[:, [0, 2]], goal[:, [1, 3]]
-        centerness = (lr.amin(1) / lr.amax(1) * tb.amin(1) / tb.amax(1)).sqrt()
+        centerness = (lr.amin(1) / lr.amax(1) * tb.amin(1) / tb.amax(1)).sqrt().masked_fill(outside, 1.0)
         loss = loss + F.binary_cross_entropy_with_logits(center[positive], centerness, reduction="sum") / count
     return loss
 

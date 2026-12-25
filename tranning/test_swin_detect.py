@@ -91,3 +91,20 @@ def test_same_object_is_not_reported_as_two_classes(tmp_path, monkeypatch):
                                                    "labels": torch.tensor([0, 1, 0])}])
     found = sd.detect(tmp_path / "a.png", loaded=(model, ["a", "b"], 64))
     assert [(d["label"], d["confidence"]) for d in found] == [("b", 0.9), ("a", 0.6)]
+
+
+def test_object_smaller_than_one_grid_cell_can_be_learned():
+    """(8,8)~(11,11) 裡沒有任何格點（最近的是 (12,12)），框仍要能學到、分數也不能被壓到 0。"""
+    torch.manual_seed(0)
+    model = sd.SwinDetector(1, sd.SwinConfig(**sd.PRESETS["tiny"]))
+    image = torch.ones(1, 3, 64, 64)
+    image[:, :, 8:11, 8:11] = -1
+    box, label = [torch.tensor([[8.0, 8, 11, 11]])], [torch.tensor([0])]
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    for _ in range(80):
+        optimizer.zero_grad()
+        sd.detection_loss(model(image), box, label).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 5)
+        optimizer.step()
+    found = sd.decode(model.eval()(image), conf=0.3)[0]
+    assert len(found["boxes"]) and sd.box_iou(found["boxes"][:1], box[0]).item() > 0.5
