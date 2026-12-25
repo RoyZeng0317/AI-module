@@ -36,6 +36,7 @@ def test_canonical_keeps_length_and_merges_scripts():
         assert len(canonical(text)) == len(text)
     assert canonical("應用") == canonical("应用")
     assert canonical("ＡＢＣ") == "abc"
+    assert len(canonical("İ期未考試")) == 5  # 回歸：İ.lower() 是兩個字元
 
 
 def test_segment_traditional_and_simplified_same_cut():
@@ -124,6 +125,16 @@ def test_bpe_with_segmenter_roundtrip_and_no_cross_word_merge(tmp_path):
     again = BPETokenizer.load(tmp_path)
     assert again.segmenter is not None
     assert again.encode(text) == wordy.encode(text)
+
+
+def test_plain_save_removes_stale_segmenter(tmp_path):
+    texts = ["人工智慧的應用很有趣"] * 30
+    BPETokenizer.train(texts, vocab_size=80, verbose=False, segmenter=_seg()).save(tmp_path)
+    assert (tmp_path / "segmenter").exists()
+    plain = BPETokenizer.train(texts, vocab_size=80, verbose=False)
+    plain.save(tmp_path)
+    again = BPETokenizer.load(tmp_path)
+    assert again.segmenter is None and again.encode("人工智慧") == plain.encode("人工智慧")
 
 
 def test_bpe_without_segmenter_unchanged(tmp_path):

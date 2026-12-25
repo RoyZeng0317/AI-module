@@ -79,7 +79,9 @@ def canonical_char(ch: str) -> str:
         simp = _T2S.convert(norm)
         if len(simp) == 1:
             norm = simp
-    return norm.lower()
+    low = norm.lower()
+    # 「İ」(U+0130).lower() 會變成兩個字元，一樣要守住「一字對一字」，不然位置會跑掉
+    return low if len(low) == 1 else norm
 
 
 def canonical(text: str) -> str:

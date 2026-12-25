@@ -257,7 +257,13 @@ class BPETokenizer:
         (out_dir / "bpe_merges.json").write_text(
             json.dumps(self.merges, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        if self.segmenter is not None:
+        if self.segmenter is None:
+            # 同一個輸出資料夾以前存過「有斷詞器」的版本時，要把舊的 segmenter/ 清掉，
+            # 不然 load() 會自動啟用它，跟這次訓練的 tokenizer 對不上
+            stale = out_dir / "segmenter"
+            if stale.is_dir():
+                shutil.rmtree(stale)
+        else:
             dest = out_dir / "segmenter"
             src = getattr(self.segmenter, "source_dir", None)
             if src is not None and Path(src).resolve() != dest.resolve():
