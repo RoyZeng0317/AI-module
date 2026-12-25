@@ -143,7 +143,7 @@ def test_consent_does_not_carry_over_to_a_different_target():
     answers = []
     agent = ControlAgent(d, lambda text, target=None: (answers.append(text), swap(), len(answers) == 1)[2], finder=FINDER)
     ok, _ = agent.run(parse("點擊 刪除"))
-    assert not ok and len(answers) == 2 and "周圍內容也不同" in answers[1] and d.events == []
+    assert not ok and len(answers) == 2 and "另一個按鈕" in answers[1] and d.events == []
 
 
 def test_lookalike_popup_while_moving_asks():
@@ -152,7 +152,7 @@ def test_lookalike_popup_while_moving_asks():
 
     def popup():
         if next(moves) == 2:
-            d.buttons = {"下載": (320, 200), "廣告": (280, 200)}
+            d.buttons = {"下載": (320, 200)}
             time.sleep(0.15)
     d.on_move = popup
     ok, _, asked = run(d, "點擊 下載", [False])
@@ -179,7 +179,7 @@ def test_duplicate_labels_are_not_guessed():
     assert run(d, "點擊 第2個 下載")[0] and d.events == [("click", "下載*")]
 
 
-def test_target_that_moves_while_approaching_is_followed():
+def test_target_that_moves_while_approaching_is_followed_after_asking():
     d = FakeDesktop({"登入": (60, 60)})
     moves = iter(range(1000))
 
@@ -188,8 +188,8 @@ def test_target_that_moves_while_approaching_is_followed():
             d.buttons = {"登入": (400, 200), "登出": (60, 60)}  # 原位換成另一顆按鈕
             time.sleep(0.15)
     d.on_move = shift
-    ok, report, _ = run(d, "點擊 登入")
-    assert ok and d.events == [("click", "登入")], report
+    ok, report, asked = run(d, "點擊 登入", [True])
+    assert ok and len(asked) == 1 and d.events == [("click", "登入")], report
 
 
 def test_user_moving_mouse_pauses_then_can_stop():

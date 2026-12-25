@@ -18,6 +18,7 @@ WAIT_FOR_TIMEOUT = 60.0
 MAX_ATTEMPTS = 3       # 目標在點下去之前移動了，最多重找幾次
 TAKEOVER_PIXELS = 8    # 游標偏離超過這麼多就算使用者動了滑鼠
 ESC_WINDOW = 1.0
+MAX_SHIFT = 25        # 目標移動超過這麼多像素就再確認一次
 _START_MENU_APPS = {"searchhost", "startmenuexperiencehost", "searchapp", "searchui", "shellexperiencehost"}
 
 
@@ -335,21 +336,21 @@ class ControlAgent:
         agreed = None  # 使用者同意的（或第一次看到的）目標周圍長什麼樣子
         for _ in range(MAX_ATTEMPTS + 2):  # 多的兩次留給「問完重找」與狀態列讓開
             m = self._locate(step, FIND_TIMEOUT)
-            changed = agreed is not None and not _same_surroundings(agreed, self._surroundings(m))
+            changed = agreed is not None and not _same_place(agreed, (m, self._surroundings(m)))
             if changed or agreed is None and (verdict == safety.CONFIRM or m.partial or m.doubtful or safety.is_risky_label(m.name)):
-                swapped = changed and f"原本的「{step.target}」不見了，現在出現在另一個地方，周圍內容也不同。框起來的是你要的嗎？"
+                swapped = changed and f"「{step.target}」的位置或周圍內容變了，可能已經是另一個按鈕。框起來的是你要的嗎？"
                 if step.short and m.name == step.short:
                     unsure = f"找不到「{step.target}」，只找到「{step.short}」。框起來的是你要的嗎？"
                 else:
                     unsure = m.doubtful and f"找到一段很像「{step.target}」的文字，但字太小或太模糊，我不確定。框起來的是你要的嗎？"
-                agreed = self._surroundings(m)
+                agreed = (m, self._surroundings(m))
                 if not self.ask(swapped or reason or unsure or f"找到「{m.name or step.target}」，但旁邊緊接著其他文字，"
                                           "它可能是另一個按鈕（例如找「儲存」卻配到「不要儲存」）。框起來的是你要的嗎？",
                                 (*self._to_screen(m.x, m.y), m.w, m.h)):
                     raise ControlError("你沒有同意這個動作")
                 continue  # 等你回答時畫面可能變了，重找；換成別的目標會再問一次
             if agreed is None:
-                agreed = self._surroundings(m)
+                agreed = (m, self._surroundings(m))
             patch = self._patch(m)
             x, y = self._to_screen(*point_of(m))
             if any(rx <= x < rx + rw and ry <= y < ry + rh for rx, ry, rw, rh in self.masks()):
@@ -485,8 +486,10 @@ class ControlAgent:
             raise ControlError("開始功能表沒有打開，沒有繼續")
 
 
-def _same_surroundings(a: np.ndarray, b: np.ndarray) -> bool:
-    if a.shape != b.shape:
+def _same_place(old: tuple, new: tuple) -> bool:
+    """同名的東西換了地方，就可能是另一個按鈕（例如跳出來的廣告也有「下載」）。"""
+    (m, a), (n, b) = old, new
+    if abs(m.x - n.x) > MAX_SHIFT or abs(m.y - n.y) > MAX_SHIFT or a.shape != b.shape:
         return False
     ink = (cv2.absdiff(a, np.full_like(a, int(np.median(a)))) > 40) | (cv2.absdiff(b, np.full_like(b, int(np.median(b)))) > 40)
     different = cv2.absdiff(a, b) > 40

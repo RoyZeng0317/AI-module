@@ -483,3 +483,11 @@
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
+
+57. [ ] 即時畫面電腦操作 `/control` 與模型自己的 Linux 電腦 `/cloud`（2026-12-25，比照 ChatGPT 的 Skydive）
+    - [x] `lib/screen_control/`：持續看畫面、自製文字比對找目標、滑鼠鍵盤控制、狀態列與停止鈕、風險動作先問；接上 CLI、桌面 GUI，並有 JSON 介面給其他前端
+    - [x] `/cloud`：Docker 裡的 Linux＋Chromium，可開網頁讀文字、操作、截圖；其他程式可用 `open_and_read(url)`
+    - [x] 測試：兩輪獨立測試共 27 項問題，見 `Agent/ErrorLog/Success/2026-12-25-即時畫面電腦操作測試報告.md`
+    - [ ] **你在 Windows 上驗收**（還沒在 Windows 執行過）：先開練習視窗，試 `/control preview 點擊 登入`，再試真的點擊、中文打字、Esc 兩下停止
+    - [ ] 安裝 Docker Desktop 後試 `/cloud start`；要不要放到付費的雲端主機由你決定
+    - [ ] 之後的方向：給一個目標自己決定步驟（要訓練動作模型）、看懂圖示、用語音下指令
