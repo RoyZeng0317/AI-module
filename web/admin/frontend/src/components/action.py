@@ -757,6 +757,9 @@ async def capture_and_send():
 
 def _draw_detections(data, ctx, overlay, results_el):
     ctx.clearRect(0, 0, overlay.width, overlay.height)
+    if data.get("error"):
+        results_el.textContent = data["error"]
+        return
     if not data.get("width") or not data.get("height"):
         return
 

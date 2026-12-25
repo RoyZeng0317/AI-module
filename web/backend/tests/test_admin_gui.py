@@ -18,12 +18,22 @@ PRIVATE = [("GET", "gui"), ("PUT", "gui"), ("GET", "background"), ("PUT", "backg
            ("DELETE", "background"), ("GET", "usage")]
 
 
+class Detector:
+    """固定回傳指定類別，代替 NudeNet。"""
+    def __init__(self, *labels):
+        self.labels = labels
+
+    def detect(self, image):
+        return [{"class": label, "score": 0.9} for label in self.labels]
+
+
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(admin_gui, "AUTH_PATH", tmp_path / "admin_auth.json")
     monkeypatch.setattr(admin_gui, "SETTINGS_PATH", tmp_path / "admin_gui.json")
     monkeypatch.setattr(admin_gui, "BACKGROUND_PATH", tmp_path / "admin_background.jpg")
     monkeypatch.setattr(backend.usage_store, "USAGE_PATH", tmp_path / "usage.json")
+    monkeypatch.setattr(backend.content_guard, "_detector", lambda: Detector())
     admin_gui._sessions.clear()
     admin_gui._login_attempts.clear()
     return tmp_path
@@ -224,3 +234,80 @@ def test_usage_summary_when_empty_or_broken(admin):
 def test_private_files_are_ignored_by_git():
     root = Path(backend.PROJECT_ROOT_DIR)
     assert "memory/admin_*" in (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.parametrize("labels,blocked", [
+    ([], False),
+    (["MALE_BREAST_EXPOSED", "BELLY_EXPOSED", "FACE_MALE", "ARMPITS_EXPOSED"], False),  # 男性腹肌／赤膊
+    (["FACE_FEMALE", "FEMALE_BREAST_COVERED", "BELLY_EXPOSED"], False),  # 一般穿著、泳裝
+    (["FEMALE_BREAST_EXPOSED"], True), (["FEMALE_GENITALIA_EXPOSED"], True),
+    (["BUTTOCKS_EXPOSED", "FACE_FEMALE"], True), (["BUTTOCKS_EXPOSED", "FACE_MALE"], False),
+    (["FACE_MALE", "MALE_BREAST_EXPOSED", "FEMALE_BREAST_EXPOSED"], True),
+])
+def test_content_rule(labels, blocked):
+    assert backend.content_guard.is_blocked(set(labels)) is blocked
+
+
+def _see(client, path):
+    return client.post("/api/chat", json={"message": f"/see {path}"}).json()["reply"]
+
+
+@pytest.fixture
+def photo(tmp_path, monkeypatch):
+    monkeypatch.setattr(backend, "detect", lambda image, conf: [{"label": "person"}])
+    monkeypatch.setattr("lib.components.see_image.see_image", lambda arg: "辨識結果")
+    backend._chat_request_log.clear()
+    path = tmp_path / "photo.png"
+    path.write_bytes(picture())
+    return path
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_admin_images_are_blocked_everywhere(admin, photo, monkeypatch, broken):
+    def detector():
+        if broken:
+            raise ImportError("nudenet")
+        return Detector("FEMALE_BREAST_EXPOSED")
+
+    guard = backend.content_guard
+    monkeypatch.setattr(guard, "_detector", detector)
+    reason = guard.UNAVAILABLE_MESSAGE if broken else guard.BLOCKED_MESSAGE
+    frame = {"frame": ("a.png", photo.read_bytes(), "image/png")}
+    assert admin.post("/api/detect", files=frame).json() == {
+        "detections": [], "width": 64, "height": 32, "error": reason}
+    with admin.websocket_connect("/ws/detect") as ws:
+        ws.send_bytes(photo.read_bytes())
+        assert ws.receive_json()["error"] == reason
+    assert _see(admin, photo) == _see(admin, f'"{photo}"') == reason
+    upload = admin.put("/api/admin/background", content=photo.read_bytes())
+    assert upload.status_code == 400 and upload.json()["detail"] == reason
+    assert not admin_gui.BACKGROUND_PATH.exists()
+
+
+def test_rule_only_applies_to_admins_and_lets_shirtless_men_through(admin, photo, monkeypatch):
+    frame = {"frame": ("a.png", photo.read_bytes(), "image/png")}
+    monkeypatch.setattr(backend.content_guard, "_detector", lambda: Detector("MALE_BREAST_EXPOSED", "BELLY_EXPOSED"))
+    assert admin.post("/api/detect", files=frame).json()["detections"] and _see(admin, photo) == "辨識結果"
+    monkeypatch.setattr(backend.content_guard, "_detector", lambda: Detector("FEMALE_BREAST_EXPOSED"))
+    visitor = TestClient(backend.app)
+    assert visitor.post("/api/detect", files=frame).json()["detections"] and _see(visitor, photo) == "辨識結果"
+
+
+def test_real_detector_accepts_ordinary_photos(monkeypatch):
+    nudenet = pytest.importorskip("nudenet")
+    ultralytics = pytest.importorskip("ultralytics")
+    detector, seen = nudenet.NudeDetector(), []
+
+    class Recorder:
+        def detect(self, image):
+            seen.append(detector.detect(image))
+            return seen[-1]
+
+    monkeypatch.setattr(backend.content_guard, "_detector", Recorder)
+    assets = Path(ultralytics.__file__).parent / "assets"
+    street = backend.cv2.imread(str(assets / "bus.jpg"))
+    # 穿西裝的男性近照：紅藍顛倒時會被誤判成女性裸露（見 content_guard.py）。
+    man = backend.cv2.imread(str(assets / "zidane.jpg"))[:, 600:1200].copy()
+    assert backend.content_guard.block_reason(street) is None
+    assert backend.content_guard.block_reason(man) is None
+    assert "FACE_MALE" in {item["class"] for item in seen[1]}  # 確認模型真的有在辨識

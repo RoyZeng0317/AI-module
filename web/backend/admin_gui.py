@@ -24,11 +24,15 @@ import warnings
 from pathlib import Path
 from typing import Literal
 
+import cv2
+import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import HTTPConnection
 
+import content_guard
 import usage_store
 
 MEMORY_DIR = Path(__file__).resolve().parents[2] / "memory"
@@ -119,7 +123,7 @@ def _credentials() -> tuple[bytes, str] | None:
     return None
 
 
-def is_admin(request: Request) -> bool:
+def is_admin(request: HTTPConnection) -> bool:
     token = request.cookies.get(COOKIE_NAME)
     credentials = _credentials()
     if not token or credentials is None:
@@ -298,6 +302,9 @@ async def put_background_endpoint(request: Request):
 
     def _store() -> dict:
         jpeg = _convert_image(bytes(data))
+        reason = content_guard.block_reason(cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR))
+        if reason:
+            raise HTTPException(status_code=400, detail=reason)
         with _lock:
             settings = load_settings()
             _write_atomic(BACKGROUND_PATH, jpeg)
