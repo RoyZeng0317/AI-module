@@ -80,6 +80,7 @@ import gemma_web
 
 import auto_learn
 import conversation_store as convo_store
+import live_api
 import notify_store
 # session_store.py 沒有 web 專屬的 schema 差異（不像 conversation_store.py
 # 多了 owner 欄位），直接吃 lib/components 那份共用檔案——/resume、/chat
@@ -645,6 +646,27 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
         convo_store.append_message(conversation_id, "assistant", reply)
 
     return {"reply": reply, "conversation_id": conversation_id, "trace": trace}
+
+
+def _live_charge(client_id: str, chars: int, check: bool = True) -> None:
+    """即時影像問答跟 /api/chat 共用同一份頻率限制與用量上限。"""
+    if check:
+        _check_chat_rate_limit(client_id)
+        if usage_store.get_usage(client_id) >= usage_store.USAGE_CHAR_LIMIT:
+            raise HTTPException(status_code=429, detail="已達字數使用上限，請稍後再試")
+    if chars:
+        usage_store.add_usage(client_id, chars)
+
+
+# 手機即時影像問答（/ws/live、/api/live/*）；接在通用靜態檔案路由之前。
+# 用 lambda 包起來，測試替換 detect／smart_reply_traced 時才會生效。
+live_api.register(
+    router,
+    detect=lambda image: detect(image),
+    chat=lambda text, history: smart_reply_traced(text, history=history or None),
+    charge=_live_charge,
+    client_id=_client_ip,
+)
 
 
 @router.get("/api/usage")

@@ -483,3 +483,10 @@
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
+
+56. [ ] 手機即時影像問答（2026-12-25）
+    - [x] 後端 `web/backend/live_vision.py`（問句解析、畫面穩定、回答）與 `live_api.py`（`/ws/live`、`/api/live/*`）；答案只由 YOLO 與像素計算組成，不交給聊天模型編造
+    - [x] Flutter 畫面 `mobile/packages/live_qa`：即時物件框、點物件發問、語音鈕、打字、朗讀
+    - [ ] 接進手機 App 外殼（`mobile/app`，另一個 PR）
+    - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
+    - [ ] 語音辨識模型訓練好後驗收「用說的發問」

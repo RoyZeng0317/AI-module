@@ -1,5 +1,9 @@
 # Error Log
 
+## 2026-12-25：手機即時影像問答——測試與修正
+
+完整報告（錯了什麼、改了什麼、建議）見 [Agent/ErrorLog/2026-12-25-mobile-live-qa.md](Agent/ErrorLog/2026-12-25-mobile-live-qa.md)。重點：看不到畫面的聊天模型會收到「這上面寫什麼」這類問題，問句解析已重寫；尚未在真的手機上測試。
+
 ## 2026-12-25：細粒度斷詞＋錯字容錯（取代 jieba 的方向）——三步測試紀錄
 
 **做了什麼**：新增 `tranning/fine_segmenter.py`（詞典＋BMES 平均感知器，word／fine／char 三層顆粒度，繁簡逐字正規化共用統計）、`tranning/typo_corrector.py`（同音／近音／形近字＋英文編輯距離，用斷詞分數＋字雙連當語境）、`tranning/segmentation_data.py`（下載 SIGHAN 2005 icwb2 四份人工斷詞語料、訓練、評估）。接進 transformer：`bpe_tokenizer.py` 可選 `segmenter=`（BPE 只在詞內合併）、`transformer_chat.py pretrain --segmenter-dir`、finetune 的錯字噪聲改用真實易混字、`reply()` 推論前先糾錯。全部預設關閉，舊 checkpoint 行為不變。
