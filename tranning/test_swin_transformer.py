@@ -13,15 +13,17 @@ def test_window_partition_is_reversible():
     assert torch.equal(window_reverse(window_partition(x, (4, 6)), (4, 6), 8, 12), x)
 
 
-def test_pyramid_shapes_for_sizes_that_do_not_divide_evenly():
-    model = SwinBackbone(SwinConfig(embed_dim=16, depths=(1, 1, 1, 1), num_heads=(1, 2, 4, 8)))
+@pytest.mark.parametrize("stem", ["patch", "conv"])
+def test_pyramid_shapes_for_sizes_that_do_not_divide_evenly(stem):
+    model = SwinBackbone(SwinConfig(stem=stem, embed_dim=16, depths=(1, 1, 1, 1), num_heads=(1, 2, 4, 8)))
     shapes = [tuple(f.shape) for f in model(torch.rand(1, 3, 97, 130))]
     assert shapes == [(1, 16, 25, 33), (1, 32, 13, 17), (1, 64, 7, 9), (1, 128, 4, 5)]
 
 
-@pytest.mark.parametrize("width", [5, 32, 33, 130, 200])
-def test_padding_never_changes_the_result(width):
-    cfg = SwinConfig(in_channels=1, windows=((4, 8), (2, 16)), merges=((2, 1),), **SMALL)
+@pytest.mark.parametrize("stem", ["patch", "conv"])
+@pytest.mark.parametrize("width", [1, 5, 32, 33, 130, 200])
+def test_padding_never_changes_the_result(width, stem):
+    cfg = SwinConfig(in_channels=1, stem=stem, windows=((4, 8), (2, 16)), merges=((2, 1),), **SMALL)
     model = SwinBackbone(cfg).eval()
     x = torch.zeros(2, 1, 16, 200)
     x[1, :, :, :width] = torch.rand(1, 16, width)
@@ -63,3 +65,7 @@ def test_bad_config_is_rejected():
         SwinConfig(embed_dim=10, num_heads=(3, 6, 12, 24))
     with pytest.raises(ValueError):
         SwinConfig(depths=(2, 2))
+    with pytest.raises(ValueError, match="stem"):
+        SwinConfig(stem="cnn")
+    with pytest.raises(ValueError, match="patch_size"):
+        SwinConfig(stem="conv", patch_size=2)

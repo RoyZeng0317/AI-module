@@ -306,7 +306,7 @@ def warmup_cosine(optimizer, total_steps: int):
 
 def train(data_yaml: Path, out_dir: Path = DEFAULT_OUT_DIR, preset: str = "tiny", img_size: int = 640,
           epochs: int = 100, batch_size: int = 4, lr: float = 3e-4, hflip: float = 0.5, workers: int = 0,
-          grad_checkpoint: bool = False, device: str | None = None) -> list[dict]:
+          grad_checkpoint: bool = False, device: str | None = None, stem: str = "patch") -> list[dict]:
     if img_size % 32:
         raise ValueError("--img-size 必須是 32 的倍數")
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -318,7 +318,7 @@ def train(data_yaml: Path, out_dir: Path = DEFAULT_OUT_DIR, preset: str = "tiny"
     train_loader = DataLoader(train_set, batch_size, shuffle=True, collate_fn=collate, num_workers=workers)
     val_loader = DataLoader(val_set, batch_size, collate_fn=collate, num_workers=workers)
 
-    cfg = SwinConfig(**PRESETS[preset], grad_checkpoint=grad_checkpoint)
+    cfg = SwinConfig(**PRESETS[preset], stem=stem, grad_checkpoint=grad_checkpoint)
     model = SwinDetector(len(names), cfg).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.05)
     scheduler = warmup_cosine(optimizer, epochs * len(train_loader))
@@ -403,6 +403,7 @@ def main():
     parser.add_argument("--detect", type=Path, metavar="IMAGE")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="tiny")
+    parser.add_argument("--stem", choices=("patch", "conv"), default="patch", help="conv = CNN 前端")
     parser.add_argument("--img-size", type=int, default=640)
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=4)
@@ -414,7 +415,7 @@ def main():
     args = parser.parse_args()
     if args.train:
         train(args.train, args.out_dir, args.preset, args.img_size, args.epochs, args.batch_size, args.lr,
-              args.hflip, args.workers, args.grad_checkpoint)
+              args.hflip, args.workers, args.grad_checkpoint, stem=args.stem)
     elif args.detect:
         print(json.dumps(detect(args.detect, args.out_dir, args.conf), ensure_ascii=False, indent=2))
     else:

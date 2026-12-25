@@ -12,6 +12,7 @@
     python tranning/swin_handwriting.py \
         --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json \
         --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
+    # 比較 CNN＋Swin：同樣的資料與參數，只多 --stem conv，並換一個 --out-dir
     python tranning/swin_handwriting.py --resume            # 中斷後接續
     python tranning/swin_handwriting.py --evaluate data/handwriting/iam/test.json
     python tranning/swin_handwriting.py --read page.jpg     # 讀整頁；--json 輸出候選字
@@ -278,7 +279,7 @@ def _save(path: Path, data: dict) -> None:
 def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path = DEFAULT_OUT_DIR,
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
-          init_from: Path | None = None, device: str | None = None) -> list[dict]:
+          init_from: Path | None = None, device: str | None = None, stem: str = "patch") -> list[dict]:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     out_dir = Path(out_dir)
     last = None
@@ -288,7 +289,7 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
     else:
         settings = {"train": [str(Path(p).resolve()) for p in train_manifests],
                     "val": [str(Path(p).resolve()) for p in val_manifests],
-                    "preset": preset, "epochs": epochs, "batch_size": batch_size, "budget": budget, "lr": lr,
+                    "preset": preset, "stem": stem, "epochs": epochs, "batch_size": batch_size, "budget": budget, "lr": lr,
                     "mix": mix, "grad_checkpoint": grad_checkpoint}
     s = settings
     records, val_records = load_manifests(s["train"]), load_manifests(s["val"])
@@ -303,7 +304,8 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
     if unseen:
         print(f"驗證集有 {len(unseen)} 個字沒在訓練集出現，一定會認錯：{''.join(sorted(unseen))[:40]}")
 
-    cfg = SwinConfig(**PRESETS[s["preset"]], **LINE_LAYOUT, grad_checkpoint=s["grad_checkpoint"])
+    cfg = SwinConfig(**PRESETS[s["preset"]], **LINE_LAYOUT, stem=s.get("stem", "patch"),
+                     grad_checkpoint=s["grad_checkpoint"])
     model = SwinLineRecognizer(len(charset), cfg).to(device)
     if init_from and not resume:
         load_partial(model, charset, Path(init_from))
@@ -366,6 +368,8 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
 def load_partial(model: SwinLineRecognizer, charset: list[str], checkpoint: Path) -> None:
     """從另一個自己訓練的 checkpoint 起步（例如先練合成字、再練真實手寫），字表可以不同。"""
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    if SwinConfig(**saved["config"]) != model.backbone.cfg:
+        raise ValueError(f"{checkpoint} 的模型架構不同（--preset 或 --stem），不能拿來起步")
     state, own = saved["model"], model.state_dict()
     old = {c: i + 1 for i, c in enumerate(saved["charset"])}
     pairs = [(0, 0)] + [(i + 1, old[c]) for i, c in enumerate(charset) if c in old]
@@ -570,6 +574,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="輸出每個字的信心與候選字")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="small")
+    parser.add_argument("--stem", choices=("patch", "conv"), default="patch",
+                        help="patch = 原版 Swin；conv = CNN 前端＋Swin")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--budget", type=int, default=16000, help="每批像素總寬上限；顯存不足就調小")
@@ -582,7 +588,7 @@ def main():
         if args.train and not args.val:
             parser.error("--train 需要搭配 --val")
         train(args.train, args.val, args.out_dir, args.preset, args.epochs, args.batch_size, args.budget, args.lr,
-              args.mix, args.workers, args.grad_checkpoint, args.resume, args.init_from)
+              args.mix, args.workers, args.grad_checkpoint, args.resume, args.init_from, stem=args.stem)
     elif args.evaluate:
         model, charset = load(args.out_dir)
         result = evaluate(model, load_manifests(args.evaluate), charset, args.batch_size, args.budget,

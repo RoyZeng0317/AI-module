@@ -484,6 +484,7 @@
     - [x] 給語意理解／錯字修正用的介面：`read_page()` 的 `lines[].chars[]` 有每個字的 `confidence` 與 `alternatives`（候選字）。
     - [x] 資料 `tranning/handwriting_data.py`：IAM（英文）與 CASIA-HWDB2（簡體中文）自動下載；繁體單字圖、HWDB1 .gnt、字型檔可合成文字行。IAM 全部 10,373 行、CASIA 每個 split 400 行已用真實檔案驗證匯入。
     - [x] 三步驗證（跑起來／破壞／怎麼修）見 [ErrorLog 2026-12-25](ErrorLog.md)。
+    - [x] 2026-12-26：新增 CNN＋Swin 版本（`--stem conv`，3x3 卷積前端取代 4x4 切塊），與原版 `patch` 並存，偵測與手寫都可用。參數多 0.2%，CPU 每步慢約 5～8%。哪個比較準還沒比較，要等真實資料訓練。
     - [ ] **目標尚未達成**：還沒有用真實手寫訓練過的模型，現在不能讀你的手寫。雲端只有 CPU，三次試訓練都是 40 個字的印刷字型小資料，只證明「學得起來」。依 #43 需你核准後在 RTX 4060 上正式訓練。
     - [ ] 8GB 顯存用量尚未實測；不足時調小 `--budget` 或加 `--grad-checkpoint`。
     - [ ] 繁體手寫：CASIA 是簡體，繁體要另外下載 AI-FREE-Team 的繁體單字資料集再合成；雲端無法存取該 repo，只用同格式的假資料測過。

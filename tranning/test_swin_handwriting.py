@@ -122,7 +122,8 @@ def manifest(tmp_path):
 OPTIONS = dict(preset="tiny", batch_size=4, budget=4000, device="cpu")
 
 
-def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch):
+@pytest.mark.parametrize("stem", ["patch", "conv"])
+def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch, stem):
     first, val = manifest("zh", ["你好", "我們", "你們"]), manifest("en", ["ab", "你x"])
     out = tmp_path / "out"
 
@@ -136,14 +137,18 @@ def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch):
 
     monkeypatch.setattr(sh, "_save", crash_after_first_epoch)
     with pytest.raises(KeyboardInterrupt):
-        sh.train([first], [val], out, epochs=2, mix=1.0, **OPTIONS)
+        sh.train([first], [val], out, epochs=2, mix=1.0, stem=stem, **OPTIONS)
     history = sh.train([], [], out, resume=True, device="cpu")
     assert [h["epoch"] for h in history] == [1, 2]
     assert history[0]["by_source"].keys() == {"en"}
+    assert sh.load(out, "cpu")[0].backbone.cfg.stem == stem      # 接續後仍是同一種前端
 
     monkeypatch.setattr(sh, "_save", real_save)
     second = manifest("more", ["好x", "abc"])
-    sh.train([second], [val], tmp_path / "out2", epochs=1, init_from=out / "best_model.pt", **OPTIONS)
+    sh.train([second], [val], tmp_path / "out2", epochs=1, init_from=out / "best_model.pt", stem=stem, **OPTIONS)
+    with pytest.raises(ValueError, match="架構不同"):
+        sh.train([second], [val], tmp_path / "out3", epochs=1, init_from=out / "best_model.pt",
+                 stem="conv" if stem == "patch" else "patch", **OPTIONS)
 
     result = sh.read_page(page(), tmp_path / "out2", device="cpu")
     assert set(result) == {"text", "lines"}
@@ -153,7 +158,7 @@ def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch):
 def test_init_from_keeps_known_characters_when_charset_changes(tmp_path):
     cfg = sh.SwinConfig(**sh.PRESETS["tiny"], **sh.LINE_LAYOUT)
     old, new = sh.SwinLineRecognizer(2, cfg), sh.SwinLineRecognizer(3, cfg)
-    torch.save({"model": old.state_dict(), "charset": ["b", "c"]}, tmp_path / "m.pt")
+    torch.save({"model": old.state_dict(), "config": sh.asdict(cfg), "charset": ["b", "c"]}, tmp_path / "m.pt")
     sh.load_partial(new, ["a", "b", "c"], tmp_path / "m.pt")
     assert torch.equal(new.head.weight[2], old.head.weight[1]) and torch.equal(new.head.weight[0], old.head.weight[0])
 

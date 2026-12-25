@@ -27,8 +27,9 @@ def dataset(tmp_path):
     return path
 
 
-def test_train_save_and_detect(dataset, tmp_path):
-    history = sd.train(dataset, tmp_path / "out", img_size=64, epochs=1, batch_size=4, device="cpu")
+@pytest.mark.parametrize("stem", ["patch", "conv"])
+def test_train_save_and_detect(dataset, tmp_path, stem):
+    history = sd.train(dataset, tmp_path / "out", stem=stem, img_size=64, epochs=1, batch_size=4, device="cpu")
     assert np.isfinite(history[0]["train_loss"])
     found = sd.detect(tmp_path / "images/val/0.png", tmp_path / "out", conf=0.0)
     assert found and all(0 <= d["box"][0] <= d["box"][2] <= 120 and 0 <= d["box"][1] <= d["box"][3] <= 80 for d in found)

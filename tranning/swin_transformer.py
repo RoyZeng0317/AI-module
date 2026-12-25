@@ -23,6 +23,7 @@ Pair = tuple[int, int]
 class SwinConfig:
     in_channels: int = 3
     patch_size: int = 4
+    stem: str = "patch"                           # "patch"：4x4 切塊（原版）；"conv"：CNN 前端
     embed_dim: int = 96
     depths: tuple[int, ...] = (2, 2, 6, 2)
     num_heads: tuple[int, ...] = (3, 6, 12, 24)
@@ -38,6 +39,10 @@ class SwinConfig:
         self.depths, self.num_heads = tuple(self.depths), tuple(self.num_heads)
         self.windows = tuple(tuple(w) for w in self.windows)
         self.merges = tuple(tuple(m) for m in self.merges)
+        if self.stem not in ("patch", "conv"):
+            raise ValueError(f"stem 只能是 patch 或 conv，收到 {self.stem!r}")
+        if self.stem == "conv" and self.patch_size != 4:
+            raise ValueError("CNN 前端固定縮小 4 倍，patch_size 必須是 4")
         n = len(self.depths)
         if not (len(self.num_heads) == len(self.windows) == n and len(self.merges) == n - 1):
             raise ValueError("depths、num_heads、windows 長度要相同，merges 要少一個")
@@ -176,6 +181,30 @@ class PatchMerging(nn.Module):
         return self.reduce(self.norm(x)), valid
 
 
+class ConvStem(nn.Module):
+    """CNN 前端：用重疊的 3x3 卷積看筆畫與轉角，縮小 4 倍後交給 Swin。
+
+    跟 4x4 切塊的輸出形狀完全相同，後面的層不用改。正規化只在通道方向做，
+    每層之後把補白欄清成 0，結果才不會因為同一批的補白寬度而改變。
+    """
+
+    def __init__(self, in_channels: int, dim: int):
+        super().__init__()
+        widths, strides = (in_channels, dim // 2, dim // 2, dim), (2, 1, 2)
+        self.convs = nn.ModuleList(nn.Conv2d(a, b, 3, s, 1) for a, b, s in zip(widths, widths[1:], strides))
+        self.norms = nn.ModuleList(nn.LayerNorm(w) for w in widths[1:])
+        self.project = nn.Conv2d(dim, dim, 1)
+
+    def forward(self, x, cols=None):
+        """cols: (B,) 每張圖縮小 4 倍後的有效欄數。"""
+        for i, (conv, norm) in enumerate(zip(self.convs, self.norms)):
+            x = F.gelu(norm(conv(x).permute(0, 2, 3, 1)).permute(0, 3, 1, 2))
+            if cols is not None:
+                limit = cols * (1 if i == len(self.convs) - 1 else 2)
+                x = x * (torch.arange(x.shape[-1], device=x.device)[None] < limit[:, None])[:, None, None]
+        return self.project(x)
+
+
 class SwinBackbone(nn.Module):
     """輸入 (B, C, H, W)，輸出每個 stage 的特徵圖 (B, dim, h, w)，解析度由大到小。"""
 
@@ -183,7 +212,8 @@ class SwinBackbone(nn.Module):
         super().__init__()
         self.cfg = cfg
         dims = cfg.out_dims
-        self.patch_embed = nn.Conv2d(cfg.in_channels, dims[0], cfg.patch_size, cfg.patch_size)
+        self.patch_embed = (ConvStem(cfg.in_channels, dims[0]) if cfg.stem == "conv" else
+                            nn.Conv2d(cfg.in_channels, dims[0], cfg.patch_size, cfg.patch_size))
         self.patch_norm = nn.LayerNorm(dims[0])
         rates = torch.linspace(0, cfg.drop_path, sum(cfg.depths)).tolist()
         self.stages, self.merges, self.norms = nn.ModuleList(), nn.ModuleList(), nn.ModuleList()
@@ -207,11 +237,14 @@ class SwinBackbone(nn.Module):
         """widths: (B,) 每張圖補白前的實際像素寬度；不給就當作整張都有效。"""
         p = self.cfg.patch_size
         images = F.pad(images, (0, -images.shape[-1] % p, 0, -images.shape[-2] % p))
-        x = self.patch_norm(self.patch_embed(images).permute(0, 2, 3, 1))
+        cols = None
+        if widths is not None:
+            cols = torch.div(widths.to(images.device) + p - 1, p, rounding_mode="floor")
+        x = self.patch_embed(images, cols) if self.cfg.stem == "conv" else self.patch_embed(images)
+        x = self.patch_norm(x.permute(0, 2, 3, 1))
         b, h, w, _ = x.shape
         valid = torch.ones(b, h, w, dtype=torch.bool, device=x.device)
-        if widths is not None:
-            cols = torch.div(widths.to(x.device) + p - 1, p, rounding_mode="floor")
+        if cols is not None:
             valid &= (torch.arange(w, device=x.device)[None] < cols[:, None])[:, None, :]
         outputs = []
         for i, blocks in enumerate(self.stages):
