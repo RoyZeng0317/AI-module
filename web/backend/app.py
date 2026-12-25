@@ -277,6 +277,16 @@ async def health():
     return {"status": "ok"}
 
 
+@router.get("/api/features")
+async def features_endpoint():
+    """給原生 App（desktop/、mobile/app/）判斷這台伺服器有哪些功能：App 每個
+    功能按鈕各自宣告需要的路由，這裡沒列出就鎖住。新增路由會自動出現，不用
+    另外登記。路徑不含 MOUNT_PREFIX。"""
+    paths = {getattr(route, "path", "") for route in router.routes}
+    paths = {path.removeprefix(MOUNT_PREFIX) for path in paths}
+    return {"api_version": 1, "routes": sorted(p for p in paths if p.startswith(("/api/", "/ws/")))}
+
+
 @router.get("/api/gpu_info")
 async def gpu_info_endpoint():
     return get_gpu_info()

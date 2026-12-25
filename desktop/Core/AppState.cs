@@ -1,0 +1,145 @@
+using System.Text.Json;
+
+namespace Sinco.Core;
+
+public enum LinkState { Connecting, Online, Offline }
+
+public sealed class Settings
+{
+    public string Server { get; set; } = "http://localhost:8080";
+    public string ProjectDir { get; set; } = "";
+    public string Accent { get; set; } = "薄荷";
+    public bool ReduceMotion { get; set; }
+    public string Mode { get; set; } = "auto";
+    public string Persona { get; set; } = "sinco";
+    public bool ControlPreview { get; set; } = true;
+}
+
+/// <summary>全 App 共用的狀態：設定、連線、伺服器提供的功能與用量。</summary>
+public sealed class AppState
+{
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true, RespectNullableAnnotations = true };
+
+    readonly string _path;
+    readonly Func<Uri, SincoApi> _factory;
+
+    public AppState(string? settingsPath = null, Func<Uri, SincoApi>? factory = null)
+    {
+        _path = settingsPath ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create), "Sinco", "settings.json");
+        _factory = factory ?? (uri => new SincoApi(uri));
+        try
+        {
+            Settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_path), Json) ?? new();
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            Settings = new(); // 第一次啟動，或設定檔壞了：用預設值
+        }
+        if (!LocalServer.IsProject(Settings.ProjectDir)) Settings.ProjectDir = LocalServer.FindProject(AppContext.BaseDirectory) ?? "";
+        Api = _factory(SincoApi.ParseServer(Settings.Server) ?? new Uri("http://localhost:8080"));
+    }
+
+    public Settings Settings { get; }
+    public SincoApi Api { get; private set; }
+    public LinkState Link { get; private set; } = LinkState.Connecting;
+    public string LinkError { get; private set; } = "";
+    public HashSet<string> Routes { get; private set; } = [];
+    public CommandCatalog Commands { get; private set; } = CommandCatalog.Empty;
+    public Usage? Usage { get; private set; }
+    public GpuInfo? Gpu { get; private set; }
+    public Notice[] Notices { get; private set; } = [];
+    public LocalServer Server { get; } = new();
+
+    public event Action? Changed;
+
+    public bool HasRoute(string? route) => route is null || (Link == LinkState.Online && Routes.Contains(route));
+
+    /// <summary>改設定、存檔並通知畫面。</summary>
+    public void Update(Action<Settings> change)
+    {
+        change(Settings);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            File.WriteAllText(_path, JsonSerializer.Serialize(Settings, Json));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // 存不了檔只影響下次啟動，這次照常使用
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>先測試再切換；失敗時丟出 <see cref="ApiException"/>，原本的設定不變。</summary>
+    public async Task Connect(string input)
+    {
+        var uri = SincoApi.ParseServer(input) ?? throw new ApiException("網址格式不對，例如 localhost:8080 或 https://名稱.ts.net/AI-Module");
+        var next = _factory(uri);
+        try
+        {
+            await next.CheckHealth();
+        }
+        catch
+        {
+            next.Dispose();
+            throw;
+        }
+        var old = Api;
+        Api = next;
+        old.Dispose();
+        Update(s => s.Server = uri.AbsoluteUri.TrimEnd('/'));
+        await Refresh();
+    }
+
+    public async Task Refresh()
+    {
+        var api = Api;
+        if (Link == LinkState.Offline)
+        {
+            Link = LinkState.Connecting;
+            Changed?.Invoke();
+        }
+        try
+        {
+            var routes = api.Routes();
+            var commands = api.Commands();
+            await Task.WhenAll(routes, commands);
+            if (api != Api) return;
+            (Routes, Commands, Link, LinkError) = (await routes, await commands, LinkState.Online, "");
+        }
+        catch (ApiException e)
+        {
+            if (api != Api) return;
+            (Link, LinkError) = (LinkState.Offline, e.Message);
+            Changed?.Invoke();
+            return;
+        }
+        Changed?.Invoke();
+        // 這三項只是輔助資訊，任何一項失敗都不影響連線狀態。
+        await Task.WhenAll(
+            Optional(api, api.Usage(), v => Usage = v),
+            Optional(api, api.Gpu(), v => Gpu = v),
+            Optional(api, api.Notifications(), v => Notices = v));
+        if (api == Api) Changed?.Invoke();
+    }
+
+    async Task Optional<T>(SincoApi api, Task<T> task, Action<T> store)
+    {
+        try
+        {
+            var value = await task;
+            if (api == Api) store(value);
+        }
+        catch (ApiException)
+        {
+        }
+    }
+
+    public async Task MarkNoticesRead()
+    {
+        if (Notices.All(n => n.Read)) return;
+        await Optional(Api, Api.MarkNotificationsRead(), v => Notices = v);
+        Changed?.Invoke();
+    }
+}

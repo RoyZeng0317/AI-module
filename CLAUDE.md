@@ -41,6 +41,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   或路由邏輯
 - **網頁**：`web/backend/app.py`（FastAPI），`/api/chat` 接 `smart_reply`、`/api/detect`
   丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面
+- **原生電腦版**：`desktop/`（C# / Avalonia，.NET 10），透過 HTTP 連 `web/backend/app.py`，可以一鍵啟動
+  後端；電腦操作則是直接執行 `python -m lib.screen_control --json`。見 [desktop/README.md](desktop/README.md)
+- **原生手機版**：`mobile/app/`（Flutter，Android 與 iOS），一樣連 `web/backend/app.py`。見
+  [mobile/app/README.md](mobile/app/README.md)。兩個 App 的功能按鈕靠 `GET /api/features` 自動解鎖：
+  新功能只要加後端路由，再到 `desktop/Core/Feature.cs`、`mobile/app/lib/core/features.dart` 填畫面
 - **共用小工具**：`lib/components/function.py`（純函式，讀檔/去 Markdown 標籤，故意
   不依賴 Tkinter，command.py 跟 conversation.py 都從這裡 import）、
   `lib/components/memory_store.py`（`/memory` 指令的 JSON 持久記憶，存在 `memory/memory.json`，
@@ -114,6 +119,11 @@ python tranning/chats.py --chat   # 互動測試
 
 # 啟動桌面 GUI（在專案根目錄執行，讓 lib.components.* 這種絕對匯入找得到）
 python -m lib.main
+
+# 原生 App（見 desktop/README.md、mobile/app/README.md）
+dotnet run --project desktop
+dotnet test desktop/tests
+cd mobile/app && flutter run        # 測試用 flutter test
 
 # 啟動終端機 CLI
 python lib/components/cli.py

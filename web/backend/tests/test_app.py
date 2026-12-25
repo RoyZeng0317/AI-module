@@ -293,3 +293,10 @@ def test_local_command_data_usage_and_missing(tmp_path):
     assert kind == "reply" and text.startswith("用法")
     kind, text = _run_local_command(f"/data analyze {tmp_path / 'nope.csv'}")
     assert kind == "reply" and "找不到" in text
+
+
+def test_features_lists_api_and_websocket_routes_only():
+    data = client.get("/api/features").json()
+    assert data["api_version"] == 1
+    assert {"/api/chat", "/api/detect", "/ws/detect"} <= set(data["routes"])
+    assert all(route.startswith(("/api/", "/ws/")) for route in data["routes"])
