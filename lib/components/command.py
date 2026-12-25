@@ -36,7 +36,7 @@ from lib.components.session_store import (
 # .md 指令定義檔跟這支程式檔不是同一個資料夾：這支在 app/components/，
 # 指令檔在旁邊的 app/command/ 底下
 COMMAND_DIR = Path(__file__).resolve().parent.parent / "command"
-BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data"}
+BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data", "control", "cloud"}
 COMMANDS = sorted(BUILTIN_COMMANDS | {p.stem for p in COMMAND_DIR.glob("*.md")})
 
 # @ 檔案附加：預設候選清單以整個專案資料夾為根，打相對路徑、即使打出 "../"
@@ -77,6 +77,8 @@ MODEL_LABELS = {
 # （需求 #01：「選項框顯示，一樣可以 tab 快速鍵入」），用跟指令名稱建議
 # 完全相同的 Listbox/Tab/上下鍵機制，不是另外做一套 UI。
 ARG_SUGGESTIONS = {"model": MODEL_MODES, "resume": ["clear"], "conversations": ["list", "new", "open"],
+                   "control": ["preview", "help"],
+                   "cloud": ["start", "open", "do", "read", "shot", "status", "stop", "reset"],
                    "data": ["analyze", "split", "kfold"]}
 
 # /resume 還原歷史時，補回 self.conversation.history 要跟 conversation.py 的
@@ -235,6 +237,12 @@ class CommandPalette:
         if name == "data":
             self._run_data(arg)
             return
+        if name == "control":
+            self._run_control(arg)
+            return
+        if name == "cloud":
+            self._run_cloud(arg)
+            return
         if name == "see":
             self._run_see(arg)
             return
@@ -360,6 +368,54 @@ class CommandPalette:
         from lib.components.data_tools import run_data
         self._system_message("資料處理中…")
         threading.Thread(target=lambda: self.windows.after(0, self._system_message, run_data(arg)), daemon=True).start()
+
+    # /control <要做的事>：看著螢幕操作滑鼠鍵盤（見 control_tools.py）。在子程序執行，
+    # 有自己的狀態列與停止鈕；一次只跑一個，避免兩邊搶滑鼠。
+    def _run_control(self, arg: str):
+        from lib.components.control_tools import run_control
+        self._run_exclusive(lambda: run_control(arg))
+
+    # /cloud <動作>：模型自己的 Linux 電腦（見 lib/screen_control/cloud_computer.py）。
+    def _run_cloud(self, arg: str):
+        import threading
+        from tkinter import messagebox
+        from lib.screen_control.cloud_computer import run_cloud
+
+        def ask(question: str) -> bool:  # 從背景執行緒呼叫，要回到 Tk 主執行緒才能跳視窗
+            done, answer = threading.Event(), []
+
+            def show():
+                answer.append(messagebox.askyesno("模型的電腦", question, default="no", parent=self.windows))
+                done.set()
+            self.windows.after(0, show)
+            return done.wait(120) and answer[0]
+
+        if arg.strip().lower() == "stop":  # 正在操作時也要能直接關機
+            threading.Thread(target=lambda: self.windows.after(0, self._system_message, run_cloud("stop")), daemon=True).start()
+            return
+        self._system_message("處理中…（第一次開機要建置，會等幾分鐘）" if arg == "start" else "處理中…")
+        self._run_exclusive(lambda: run_cloud(arg, ask))
+
+    def _run_exclusive(self, task):
+        """在背景執行 task() 並顯示回傳的文字；同時只准跑一個。"""
+        import threading
+        if getattr(self, "_control_busy", False):
+            self._system_message("電腦操作還在進行中，請先停止或等它完成。")
+            return
+        self._control_busy = True
+
+        def finish(text: str):
+            self._control_busy = False
+            self._system_message(text)
+
+        def work():
+            try:
+                text = task()
+            except Exception as exc:
+                text = f"電腦操作啟動失敗：{type(exc).__name__}: {exc}"
+            self.windows.after(0, finish, text)
+
+        threading.Thread(target=work, daemon=True).start()
 
     # /character：開啟獨立的角色卡瀏覽器視窗（需求 #02：不是 home_screen.py
     # 這個 GUI 本身），選好角色後回呼切換 self.conversation 的 persona。

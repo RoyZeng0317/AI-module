@@ -122,7 +122,7 @@ def _character_names() -> list[str]:
 
 
 _BUILTIN_SLASH_COMMANDS = {
-    "help", "clear", "open", "preview", "character", "memory", "model", "resume", "chat", "conversations", "see", "data",
+    "help", "clear", "open", "preview", "character", "memory", "model", "resume", "chat", "conversations", "see", "data", "control", "cloud",
 }
 
 
@@ -147,6 +147,10 @@ def _arg_suggestions(name: str) -> list[str] | None:
         return ["list", "new", "open"]
     if name == "data":
         return ["analyze", "split", "kfold"]
+    if name == "control":
+        return ["preview", "help"]
+    if name == "cloud":
+        return ["start", "open", "do", "read", "shot", "status", "stop", "reset"]
     return None
 
 
@@ -208,6 +212,10 @@ def print_help(state: dict):
     lines.append("<圖片>      YOLO 偵測圖片內容並回報（不送進模型）\n")
     lines.append("  /data ", style="bold")
     lines.append("<動作> <路徑> 資料分析／拆分／k-fold（analyze/split/kfold，數字由程式計算）\n")
+    lines.append("  /control ", style="bold")
+    lines.append("<要做的事> 看著螢幕操作滑鼠鍵盤（風險動作會先問；Esc 兩下停止）\n")
+    lines.append("  /cloud ", style="bold")
+    lines.append("<動作>      模型自己的 Linux 電腦與瀏覽器（start/open/do/read/shot/stop，需要 Docker）\n")
     lines.append("  /model ", style="bold")
     lines.append("<模式>    切換 auto/sinco/code/nvidia（不帶模式＝查看目前模式）\n")
     lines.append("  /character ", style="bold")
@@ -641,6 +649,18 @@ def process_input(text: str, state: dict) -> bool:
         with console.status("資料處理中…"):
             result = run_data(arg)
         console.print(Markdown(result) if result.startswith("#") else escape(result))
+        return True
+    if cmd == "control":
+        from lib.components.control_tools import run_control
+        with console.status("電腦操作中…（Esc 兩下停止）"):
+            result = run_control(arg)
+        console.print(escape(result))
+        return True
+    if cmd == "cloud":
+        from lib.screen_control.cloud_computer import run_cloud
+        console.print("[dim]處理中…（第一次開機要建置，會等幾分鐘）[/dim]" if arg == "start" else "[dim]處理中…[/dim]")
+        result = run_cloud(arg, lambda q: console.input(f"[yellow]{escape(q)}[/yellow] [y/N] ").strip().lower() in {"y", "yes"})
+        console.print(escape(result))
         return True
     if cmd == "character":
         switch_character(arg, state)
