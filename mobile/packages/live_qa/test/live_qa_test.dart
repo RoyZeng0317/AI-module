@@ -243,6 +243,27 @@ void main() {
     });
   });
 
+  testWidgets('等太久的答案不會變成下一題的答案', (tester) async {
+    final opened = <_Channel>[];
+    final client = _client(opened);
+    final answers = <Answer>[];
+    client.answers.listen(answers.add);
+    await client.open();
+    client.ask('第一題');
+    await tester.pump(LiveClient.answerTimeout);
+    expect(answers.single.isError, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(client.ask('第二題'), isTrue);
+    opened.first.push({'type': 'answer', 'text': '第一題的答案', 'lang': 'zh'});
+    await tester.pump();
+    expect(answers, hasLength(1));
+    opened.last.push({'type': 'answer', 'text': '第二題的答案', 'lang': 'zh'});
+    await tester.pump();
+    expect(answers.last.text, '第二題的答案');
+    client.dispose();
+  });
+
   testWidgets('暫停後舊連線才失敗，不會在背景重連或弄斷新連線', (tester) async {
     final first = Completer<void>();
     final opened = <_Channel>[];

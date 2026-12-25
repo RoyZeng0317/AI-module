@@ -175,8 +175,12 @@ class LiveClient extends ChangeNotifier {
   /// [target] 是使用者點選的框，後端只針對那一個回答顏色與位置。
   bool ask(String text, {Rect? target}) {
     if (!online || waitingForAnswer) return false;
-    _answerTimer = Timer(answerTimeout, () => _finish(const Answer('等太久沒有回覆，請再問一次。', isError: true)));
-    _channel!.sink.add(
+    final channel = _channel!;
+    _answerTimer = Timer(answerTimeout, () {
+      _finish(const Answer('等太久沒有回覆，請再問一次。', isError: true));
+      _lost(channel); // 換一條連線，遲來的答案才不會被當成下一題的
+    });
+    channel.sink.add(
       jsonEncode({
         'type': 'ask',
         'text': text,
