@@ -89,6 +89,8 @@ public partial class ControlView : UserControl
             case "confirm_result" when _questions.Remove(e.Id, out var actions):
                 actions.Children.Clear();
                 actions.Children.Add(Ui.Text(e.Allowed ? "已允許" : "已拒絕", "dim"));
+                // 也可能是在畫面上方的狀態列按了允許，一樣要讓開
+                if (e.Allowed) _main.WindowState = WindowState.Minimized;
                 break;
             case "warning":
                 Log.Children.Add(Ui.Text(e.Text, "error").Rise());
