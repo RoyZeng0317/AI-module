@@ -207,6 +207,11 @@ output/test_character_image_close_review.py
 tranning/schmitt_pretrain_runs/checkpoint/
 tranning/schmitt_chat_runs/checkpoint/
 
+# Swin 偵測／手寫辨識的資料與 checkpoint（可重新下載、重新訓練，不進版控）
+/data/handwriting/
+/data/tc_chars/
+/tranning/swin_detect_runs/
+/tranning/swin_handwriting_runs/
 # 斷詞訓練語料（segmentation_data.py --download 可重新下載）與訓練產物
 data/segmentation/icwb2/
 tranning/segmenter_runs/
@@ -216,6 +221,11 @@ output/cloud_computer/
 
 # 上網判斷模型的公開資料集（search_intent_data.py --download 可重新下載，不進版控）
 data/web_search/raw/
+# PCB 轉檔輸出（約 7GB，可重新產生）
+data/pcb_yolo/
+data/pcb_crops/
+data/pcb_split/
+
 /lib/stocks_runs/
 
 # 照片辨識第一次使用時自動下載的權重（見 web/backend/detector.py）
