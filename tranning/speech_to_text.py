@@ -497,8 +497,9 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     if device.startswith("cuda") and gpu_memory < 1:
         # CUDA itself takes about 0.5 GB that PyTorch's own limit does not count
-        total = torch.cuda.get_device_properties(device).total_memory
-        torch.cuda.set_per_process_memory_fraction(max(gpu_memory - 0.5 * 2 ** 30 / total, 0.05), device)
+        card = torch.device(device).index or 0            # some PyTorch versions refuse a bare "cuda"
+        total = torch.cuda.get_device_properties(card).total_memory
+        torch.cuda.set_per_process_memory_fraction(max(gpu_memory - 0.5 * 2 ** 30 / total, 0.05), card)
     audio_root = Path(audio_root) if audio_root else Path(train_manifest).resolve().parent
     train_raw = json.loads(Path(train_manifest).read_text(encoding="utf-8"))
     val_raw = json.loads(Path(val_manifest).read_text(encoding="utf-8"))
