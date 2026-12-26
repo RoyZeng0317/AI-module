@@ -36,7 +36,7 @@ def providers(monkeypatch, **named):
 @pytest.mark.parametrize("message, expected", [
     ("請問一下輝達執行長是誰啊?", "輝達執行長是誰"),
     ("聽說特斯拉又降價了,是真的嗎", "特斯拉又降價了"),
-    ("昨天中華職棒誰贏了", "12月24日中華職棒誰贏了"),
+    ("昨天中華職棒誰贏了", "2026年12月24日中華職棒誰贏了"),
     ("今年金馬獎最佳影片", "2026年金馬獎最佳影片"),
     ("who won the nba finals this year", "who won the nba finals 2026"),
     ("嗎", "嗎"), ("那", "那"),
@@ -138,11 +138,26 @@ def test_repeat_question_uses_cache(monkeypatch):
     assert "沿用結果" in web_answer.answer("輝達執行長是誰")[1] and len(calls) == 1
 
 
-def test_news_shows_date_and_only_queried_for_news(monkeypatch):
+def test_news_is_dated_and_only_a_last_resort_for_other_questions(monkeypatch):
     news = hit(title="花蓮近海地震 規模5.1", url="https://news.google.com/a", snippet="", news=True, date="2026-12-25")
     providers(monkeypatch, **{"Google News": lambda q, l: [news], "Bing": lambda q, l: []})
     assert "2026-12-25" in web_answer.answer("最近地震的消息")[0]
-    assert web_answer.answer("地震規模怎麼計算")[0] is None
+    web_answer._cache.clear()
+    providers(monkeypatch, **{"Google News": lambda q, l: [news], "Wikipedia": lambda q, l: [hit(title="地震規模", snippet="地震規模是依地震儀振幅計算。")]})
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    assert "2026-12-25" not in web_answer.answer("地震規模怎麼計算")[0]
+
+
+def test_trace_says_which_source_failed_and_why(monkeypatch):
+    def refused(q, l):
+        raise web_answer.SourceRefused("要求真人驗證")
+    def limited(q, l):
+        response = requests.Response()
+        response.status_code = 429
+        raise requests.HTTPError(response=response)
+    providers(monkeypatch, DuckDuckGo=refused, Wikipedia=limited)
+    trace = web_answer.answer("輝達執行長是誰")[1]
+    assert "DuckDuckGo（要求真人驗證）" in trace and "Wikipedia（請求太頻繁" in trace
 
 
 def test_page_markup_is_escaped(monkeypatch):
@@ -341,3 +356,31 @@ def test_refusal_wording(message, refused):
 def test_chat_references_and_arithmetic_stay_local(monkeypatch, message):
     monkeypatch.setattr(tools, "_lookup", lambda *a, **k: pytest.fail("不該上網"))
     assert tools.route_reply(message) is None and route(monkeypatch, message)[0] is None
+
+
+def test_heading_that_repeats_the_question_is_not_an_answer():
+    page = "Mount Fuji\nMount Fuji is an active volcano with a summit elevation of 3,776 m.\nIt is near Tokyo."
+    assert "3,776" in web_answer.best_passages("how tall is mount fuji", [page])[0][2]
+
+
+def test_news_search_prefers_recent_window(monkeypatch):
+    asked = []
+    def feed(url, params):
+        asked.append(params["q"])
+        item = "<item><title>黃金價格上漲</title><link>https://news.google.com/x</link></item>" if "90d" in params["q"] else ""
+        return f"<rss><channel>{item}</channel></rss>".encode()
+    monkeypatch.setattr(web_answer, "_fetch_provider", feed)
+    assert len(web_answer._google_news("黃金價格", "zh")) == 1
+    assert [q.split()[-1] for q in asked] == ["when:7d", "when:90d"]
+
+
+def test_headline_only_answer_says_so(monkeypatch):
+    providers(monkeypatch, **{"Google News": lambda q, l: [hit(title="輝達執行長致歉", url="https://news.google.com/" + "a" * 300, snippet="", news=True)]})
+    text = web_answer.answer("輝達執行長的消息")[0]
+    assert "沒有讀到內文" in text and "[開啟新聞](<https://news.google.com/" in text
+
+
+def test_same_date_different_sport_is_not_relevant():
+    query = "2026年12月25日NBA誰贏了"
+    assert web_answer.coverage(query, "大埔聖誕日激戰東方 20261225 體育 12月25日") < web_answer.MIN_COVERAGE
+    assert web_answer.coverage(query, "NBA聖誕大戰 馬刺贏雷霆") >= web_answer.MIN_COVERAGE

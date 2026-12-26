@@ -1,5 +1,9 @@
 # Error Log
 
+## 2026-12-26：上網能力不足
+
+60 題自然問法只有 1 題會去查網路，修正後 58 題；五輪修正、真實網路測試結果、未解決項目與建議見 [完整報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)。
+
 ## 2026-12-25：細粒度斷詞＋錯字容錯（取代 jieba 的方向）——三步測試紀錄
 
 **做了什麼**：新增 `tranning/fine_segmenter.py`（詞典＋BMES 平均感知器，word／fine／char 三層顆粒度，繁簡逐字正規化共用統計）、`tranning/typo_corrector.py`（同音／近音／形近字＋英文編輯距離，用斷詞分數＋字雙連當語境）、`tranning/segmentation_data.py`（下載 SIGHAN 2005 icwb2 四份人工斷詞語料、訓練、評估）。接進 transformer：`bpe_tokenizer.py` 可選 `segmenter=`（BPE 只在詞內合併）、`transformer_chat.py pretrain --segmenter-dir`、finetune 的錯字噪聲改用真實易混字、`reply()` 推論前先糾錯。全部預設關閉，舊 checkpoint 行為不變。

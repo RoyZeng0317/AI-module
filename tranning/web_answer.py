@@ -12,6 +12,7 @@
 import ipaddress
 import json
 import math
+import os
 import re
 import socket
 import threading
@@ -32,13 +33,15 @@ from urllib3.exceptions import HTTPError
 from fine_segmenter import canonical, canonical_char
 from url_display import source_link
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; sinco-bot/1.0)", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8"}
+# 誠實標示自己是誰：維基百科對假冒瀏覽器的通用標頭限流更嚴
+HEADERS = {"User-Agent": "sinco-AI-module/1.0 (local desktop app; no contact URL)", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8"}
 TIMEOUT = (4, 6)
 PAGE_SECONDS = 8          # 單頁讀取總時間上限，避免對方一次只吐幾個 byte 拖住回覆
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PAGES = 3
 MAX_REDIRECTS = 4
 CACHE_SECONDS = 600
+MIN_COVERAGE = 0.34       # 搜尋結果至少要含這麼多比例的查詢詞，否則視為無關
 _CJK = r"㐀-鿿"
 
 # --- 查詢字整理 -------------------------------------------------------------
@@ -117,6 +120,10 @@ def resolve_followup(message: str, history) -> str:
     return rest + (kept.group() if kept and kept.group() not in rest else "") + asked if asked and len(rest) <= 12 else message
 
 
+def _zh_date(day: datetime) -> str:
+    return f"{day.year}年{day.month}月{day.day}日"  # 沒寫年份會查到去年同一天
+
+
 def build_query(message: str, history=None, now: datetime | None = None) -> str:
     """去掉口語贅字、把相對日期換成實際日期，代名詞追問時補上前一題的主題。"""
     now = now or datetime.now()
@@ -124,8 +131,8 @@ def build_query(message: str, history=None, now: datetime | None = None) -> str:
     yesterday, tomorrow = now - timedelta(days=1), now + timedelta(days=1)
     if re.search(f"[{_CJK}]", query):
         for word, value in (("今年", f"{now.year}年"), ("去年", f"{now.year - 1}年"), ("明年", f"{now.year + 1}年"),
-                            ("昨天", f"{yesterday.month}月{yesterday.day}日"), ("昨晚", f"{yesterday.month}月{yesterday.day}日"),
-                            ("明天", f"{tomorrow.month}月{tomorrow.day}日")):
+                            ("昨天", _zh_date(yesterday)), ("昨晚", _zh_date(yesterday)),
+                            ("明天", _zh_date(tomorrow))):
             query = query.replace(word, value)
     else:
         query = re.sub(r"\bthis year\b", str(now.year), query, flags=re.I)
@@ -139,7 +146,7 @@ _STOP = set("a an the of in on at to for and or is are was were be been do does 
             "many much long far old tall can could would should i you my your me it its this that with by from there have has had "
             "about tell please latest news".split())
 _ZH_FUNCTION = re.compile(r"是不是|為什麼|為何|什麼時候|什麼|甚麼|怎麼樣|怎麼|如何|哪一年|哪一|哪裡|哪位|哪個|哪家|哪些|哪|誰|多少|幾|請問|是否|有沒有|"
-                          r"現在|目前|今天|最近|最新|新聞|消息|的|了|嗎|呢|是|在|有|會|要|被|和|與|跟")
+                          r"要來|來了|現在|目前|今天|最近|最新|新聞|消息|的|了|嗎|呢|是|在|有|會|要|被|和|與|跟")
 # 常見簡繁差異字：只供比對，不改動顯示的原文
 
 
@@ -156,6 +163,10 @@ def _fold_pattern(pattern: str) -> str:
     return re.sub(r"(?<!\\)[A-Z]", lambda m: m.group().lower(), canonical(pattern))
 
 
+_SAME_WORD = {"won": "win", "winner": "win", "winning": "win", "wrote": "write", "written": "write", "author": "write",
+              "invented": "invent", "inventor": "invent", "born": "birth", "costs": "cost"}
+
+
 def terms(text: str, is_query: bool = False) -> list[str]:
     text = _fold(text)
     if is_query:
@@ -164,16 +175,24 @@ def terms(text: str, is_query: bool = False) -> list[str]:
     words = [w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in words]
     for run in re.findall(f"[{_CJK}]+", text):
         words += [run[i:i + 2] for i in range(len(run) - 1)] or ([run] if is_query else [])
-    return words
+    return [_SAME_WORD.get(w, w) for w in words]
 
 
 def coverage(query: str, text: str) -> float:
     """查詢詞有多少比例出現在 text（0~1）。"""
     wanted = set(terms(query, is_query=True))
+    # 日期幾乎每則新聞都有，不能靠它算相關（曾把港足當成 NBA 結果）
+    wanted = {w for w in wanted if not w.isdigit() and w not in "年月日"} or wanted
     if not wanted:
         return 0.0
     folded = _fold(text)
-    return sum(w in folded for w in wanted) / len(wanted)
+    found = set(terms(text))
+    score = sum(w in found or w in folded for w in wanted) / len(wanted)
+    # 中文問句夾的英文（NBA、iPhone）通常就是主題，沒出現就不算相關
+    names = [w for w in wanted if w.isascii() and not w.isdigit()]
+    if re.search(f"[{_CJK}]", query) and names and not any(w in folded for w in names):
+        return score * 0.4
+    return score
 
 
 # --- 安全抓取 -----------------------------------------------------------------
@@ -280,11 +299,15 @@ def _plain(html: str) -> str:
     return " ".join(BeautifulSoup(html or "", "html.parser").get_text(" ").split())
 
 
+class SourceRefused(RuntimeError):
+    pass
+
+
 def _duckduckgo(query: str, lang: str) -> list[dict]:
     soup = BeautifulSoup(_fetch_provider("https://html.duckduckgo.com/html/", {
         "q": query, "kl": "us-en" if lang == "en" else "tw-tzh"}), "html.parser")
     if soup.select_one("#challenge-form, #anomaly-modal, .anomaly-modal"):
-        return []
+        raise SourceRefused("要求真人驗證")  # 不繞過，改用其他來源
     found = []
     for item in soup.select(".result:not(.result--ad)"):
         anchor, snippet = item.select_one("a.result__a"), item.select_one(".result__snippet")
@@ -313,16 +336,32 @@ def _rss(content: bytes) -> list[dict]:
 
 
 def _bing(query: str, lang: str) -> list[dict]:
-    market = "en-US" if lang == "en" else "zh-TW"
-    results = _rss(_fetch_provider("https://www.bing.com/search", {"q": query, "format": "rss", "mkt": market}))
+    # 不要帶 mkt／setlang：實測 2026-12-26 加了之後會回傳跟查詢無關的內容
+    results = _rss(_fetch_provider("https://www.bing.com/search", {"q": query, "format": "rss"}))
     for r in results:  # Bing 的 pubDate 是收錄時間，不是文章日期，顯示出來會誤導
         r.pop("date", None)
     return results
 
 
+def _serper(query: str, lang: str) -> list[dict]:
+    """使用者自己設了 SERPER_API_KEY 才會用；只取 Google 索引，不是 AI。"""
+    resp = requests.post("https://google.serper.dev/search", timeout=TIMEOUT,
+                         headers={"X-API-KEY": os.environ["SERPER_API_KEY"], "Content-Type": "application/json"},
+                         json={"q": query, "num": 6, **({"hl": "en", "gl": "us"} if lang == "en" else {"hl": "zh-tw", "gl": "tw"})})
+    resp.raise_for_status()
+    return [{"title": str(r.get("title", "")), "snippet": str(r.get("snippet", "")), "url": str(r.get("link", ""))}
+            for r in resp.json().get("organic") or [] if isinstance(r, dict)]
+
+
 def _google_news(query: str, lang: str) -> list[dict]:
     locale = {"hl": "en-US", "gl": "US", "ceid": "US:en"} if lang == "en" else {"hl": "zh-TW", "gl": "TW", "ceid": "TW:zh-Hant"}
-    results = _rss(_fetch_provider("https://news.google.com/rss/search", {"q": query, **locale}))[:8]
+    # 先找一週內，再找三個月內，最後才不限時間；否則「今天金價」會查到半年前的標題
+    results: list[dict] = []
+    for window in (" when:7d", " when:90d", ""):
+        results = [r for r in _rss(_fetch_provider("https://news.google.com/rss/search", {"q": query + window, **locale}))
+                   if coverage(query, r["title"]) >= MIN_COVERAGE][:8]
+        if results:
+            break
     return [{**r, "snippet": "", "news": True} for r in results]  # description 只是標題的重複
 
 
@@ -338,7 +377,8 @@ def _wikipedia(query: str, lang: str) -> list[dict]:
 
 
 PROVIDERS = {"DuckDuckGo": _duckduckgo, "Bing": _bing, "Wikipedia": _wikipedia, "Google News": _google_news}
-MIN_COVERAGE = 0.34
+if os.environ.get("SERPER_API_KEY"):
+    PROVIDERS = {"Google（Serper）": _serper, **PROVIDERS}
 
 
 def _gather(jobs: dict, seconds: float) -> dict:
@@ -351,16 +391,35 @@ def _gather(jobs: dict, seconds: float) -> dict:
     for future in done:
         try:
             results[futures[future]] = future.result()
-        except Exception:  # 外部資料格式不可預期；失敗＝這個來源沒有結果
-            results[futures[future]] = None
+        except Exception as exc:  # 外部資料格式不可預期；失敗＝這個來源沒有結果
+            results[futures[future]] = exc
     return results
 
 
-def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6) -> list[dict]:
-    """問所有來源、去重、依查詢詞覆蓋率排序；明顯無關的結果直接丟掉。"""
-    names = [n for n in PROVIDERS if news or n != "Google News"]
+def _why(result) -> str | None:
+    """來源為什麼沒資料，寫進處理經過，方便在自己的電腦上查問題。"""
+    if isinstance(result, SourceRefused):
+        return str(result)
+    code = getattr(getattr(result, "response", None), "status_code", None)
+    if code is not None:
+        return "請求太頻繁，暫時被限制" if code == 429 else f"HTTP {code}"
+    return "連線失敗" if isinstance(result, (requests.RequestException, OSError)) else type(result).__name__
+
+
+def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6, problems: dict | None = None) -> list[dict]:
+    """問所有來源、去重、依查詢詞覆蓋率排序；明顯無關的結果直接丟掉。
+
+    新聞標題平常只給新聞類問題用；其他來源全部落空時才拿來當備援。
+    """
+    names = [n for n in PROVIDERS if not (news and n == "Wikipedia")]  # 百科回答不了「最近」「昨天」
     gathered = _gather({n: (lambda n=n: PROVIDERS[n](query, lang)) for n in names}, seconds=10)
     ranked, seen, hosts = [], set(), Counter()
+    for name in names:
+        result = gathered.get(name, TimeoutError())
+        if isinstance(result, Exception):
+            if problems is not None:
+                problems[name] = "逾時" if isinstance(result, TimeoutError) else _why(result)
+            gathered[name] = []
     for name in names:
         for rank, item in enumerate(gathered.get(name) or []):
             url = item.get("url", "")
@@ -370,6 +429,8 @@ def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6) -> 
             if cover >= MIN_COVERAGE:
                 ranked.append({**item, "provider": name, "score": cover + 0.25 / (rank + 1)
                                + (0.15 if item.get("news") else 0)})
+    if not news and any(not r.get("news") for r in ranked):
+        ranked = [r for r in ranked if not r.get("news")]
     results = []
     for item in sorted(ranked, key=lambda r: -r["score"]):
         parts = urllib.parse.urlsplit(item["url"])
@@ -396,7 +457,7 @@ _TYPES = (
     (r"多少|幾|多大|多久|多重|股價|匯率|人口|熱量|how (?:many|long|old|big|much)|population",
      rf"\d|{_NUMBER}{{2,}}|{_NUMBER}(?:個|人|元|公尺|公里|歲|年|次|種)", None, 0.2),
     (r"誰|作者|執行長|總統|創辦人|冠軍|得主|\bwho\b|\bceo\b|author|president",
-     r"執行長|總統|作者|創辦|發明|冠軍|獲得|擔任|由.{2,12}(?:創|寫|發明|執導)|·|\b[A-Z][a-z]+ [A-Z][a-z]+", None, 0.2),
+     r"執行長|總統|作者|創辦|發明|冠軍|獲得|擔任|\b(?:defeated|beat|won|champions?)\b|由.{2,12}(?:創|寫|發明|執導)|·|\b[A-Z][a-z]+ [A-Z][a-z]+", None, 0.2),
     (r"哪裡|在哪|何處|哪個(?:國家|城市|縣|地)|\bwhere\b", r"位於|位在|在.{1,12}(?:市|縣|省|州|國|區|島|鎮|村)|\b(?:located|in [A-Z])", None, 0.2),
     (r"為什麼|為何|原因|\bwhy\b|causes?", r"因為|由於|導致|造成|所以|因此|原因|\b(?:because|due to|caused? by)\b", None, 0.2),
     (r"什麼是|是什麼|介紹|意思|\bwhat (?:is|are)\b", r"是(?:一|指|由|位|個|種)|指的是|又稱|\b(?:is|are) (?:a|an|the)\b", None, 0.2),
@@ -445,6 +506,8 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
             size = sum(b.values())
             base.append(sum(idf[w] * b[w] * 2.2 / (b[w] + 1.2 * (0.6 + 0.4 * size / average)) for w in wanted) / total)
         for i, sentence in enumerate(doc):
+            if len(sentence) < 40 and set(doc_bags[i]) <= set(wanted):
+                continue  # 只是把題目重複一次的小標題
             near = max(base[i - 1] if i else 0, base[i + 1] if i + 1 < len(doc) else 0)
             folded = _fold(sentence)
             cased = canonical(sentence)
@@ -514,13 +577,15 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
         hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
         return hit[1], hit[2] + "（10 分鐘內查過，沿用結果）"
-    results = search(query, lang, news)
+    problems: dict = {}
+    results = search(query, lang, news, problems=problems)
+    note = "；無法使用：" + "、".join(f"{name}（{why}）" for name, why in problems.items()) if problems else ""
     if not results:
-        return None, f"查詢「{query}」，各來源都沒有相關結果"
+        return None, f"查詢「{query}」，各來源都沒有相關結果{note}"
     # Google News 的連結是轉址頁，沒有內文可讀，只用標題
     readable = [r for r in results if not r.get("news")][:MAX_PAGES]
     pages = _gather({i: (lambda u=r["url"]: fetch_page(u)) for i, r in enumerate(readable)}, seconds=PAGE_SECONDS + 2)
-    texts = [((pages.get(i) or "") + "\n" + r["snippet"]).strip() for i, r in enumerate(readable)]
+    texts = [((pages.get(i) if isinstance(pages.get(i), str) else "") + "\n" + r["snippet"]).strip() for i, r in enumerate(readable)]
     question = query if len(query) >= len(_strip(message)) else message
     picked: dict[int, list[str]] = {}
     ranked = best_passages(f"{question} {message}" if history else question, texts, [r["title"] for r in readable], top=12)
@@ -535,16 +600,26 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
             r = readable[doc]
             chosen.sort(key=texts[doc].find)
             body = " ".join(_display(s, traditional) for s in chosen)
-            blocks.append(f"{_plain_markdown(body)}\n{_plain_markdown(_display(r['title'], traditional, 80))}\n{source_link(r['url'])}")
-    for r in (r for r in results if r.get("news")):
+            # 標題放前面：網頁常常只在標題寫出人名，內文用「他」
+            blocks.append(f"【{_plain_markdown(_display(r['title'], traditional, 80))}】\n{_plain_markdown(body)}\n{source_link(r['url'])}")
+    headlines = []
+    for r in sorted((r for r in results if r.get("news")), key=lambda r: r.get("date", ""), reverse=True):
         date = f"（{r['date']}）" if r.get("date") else ""
-        blocks.append(f"{_plain_markdown(_display(r['title'], traditional))}{date}\n{source_link(r['url'])}")
+        # Google 新聞的網址有好幾百字，顯示成短標籤
+        link = source_link(r["url"], "Open the news story" if lang == "en" else "開啟新聞")
+        headlines.append(f"{_plain_markdown(_display(r['title'], traditional))}{date}\n{link}")
+    quoted = bool(blocks)
+    blocks = headlines[:3] + blocks if news else blocks + headlines
     if not blocks:
-        return None, f"查詢「{query}」，找到 {len(results)} 筆結果，但沒有能回答問題的內容"
-    head = "I looked this up online. These lines are quoted from the pages below:" if lang == "en" else "我上網查到以下內容（摘自各網頁原文，請以來源為準）："
+        return None, f"查詢「{query}」，找到 {len(results)} 筆結果，但沒有能回答問題的內容{note}"
+    if quoted:
+        head = "I looked this up online. These lines are quoted from the pages below:" if lang == "en" else "我上網查到以下內容（摘自各網頁原文，請以來源為準）："
+    else:
+        head = ("I only found these news headlines. I have not read the full stories:" if lang == "en"
+                else "目前只查到這些新聞標題（沒有讀到內文，請點開確認）：")
     text = head + "\n\n" + "\n\n".join(blocks[:4])
     used = "、".join(dict.fromkeys(r["provider"] for r in results))
-    trace = f"查詢「{query}」，來源 {used}，讀取 {sum(bool(v) for v in pages.values())} 個網頁"
+    trace = f"查詢「{query}」，來源 {used}，讀取 {sum(isinstance(v, str) for v in pages.values())} 個網頁{note}"
     with _cache_lock:
         if len(_cache) > 200:
             _cache.clear()

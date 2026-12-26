@@ -483,3 +483,10 @@
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
+
+55. [ ] 上網能力（2026-12-26）
+    - [x] `tranning/search_intent.py`：從零訓練的「要不要上網查」判斷模型；`search_intent_data.py` 下載資料、訓練、評估
+    - [x] `tranning/web_answer.py`：多來源搜尋、讀網頁、挑句子、附來源；時間日期、明後天天氣、追問
+    - [x] 另一個模型獨立測試、真實網路測試；紀錄見 [報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)
+    - [ ] 你在自己的電腦實際問幾題，確認 DuckDuckGo／維基百科在家用網路可用
+    - [ ] 決定要不要申請 Serper 金鑰（中文搜尋最穩的作法）

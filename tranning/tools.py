@@ -424,7 +424,7 @@ def _is_solve_last_request(message: str) -> bool:
 def get_weather(location: str, lang: str = "zh") -> str:
     resp = requests.get(
         f"https://wttr.in/{urllib.parse.quote(location)}",
-        params={"format": "3", "lang": "en" if lang == "en" else "zh"},
+        params={"format": "3", "m": "", "lang": "en" if lang == "en" else "zh"},
         timeout=WEATHER_TIMEOUT,
     )
     resp.raise_for_status()
