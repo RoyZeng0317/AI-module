@@ -1,0 +1,6 @@
+mss>=9
+pynput>=1.8
+opencv-python>=4.8
+numpy
+Pillow>=10.1
+uiautomation>=2.0.20; sys_platform == "win32"

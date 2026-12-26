@@ -209,5 +209,8 @@ tranning/schmitt_chat_runs/checkpoint/
 data/segmentation/icwb2/
 tranning/segmenter_runs/
 
+# /cloud shot 的截圖
+output/cloud_computer/
+
 # 上網判斷模型的公開資料集（search_intent_data.py --download 可重新下載，不進版控）
 data/web_search/raw/

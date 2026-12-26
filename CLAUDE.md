@@ -80,6 +80,11 @@ LTX-Video 0.9，程式碼 Apache 2.0、權重另有 LTX 社群授權，年營收
 cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，這次只完成
 後端模組跟測試，`/image`、`/video` 指令本身的 UI 層還沒接，是刻意分開的下一步。**
 
+**即時畫面電腦操作**（2026-12-25）：`lib/screen_control/`，`/control` 看著螢幕操作滑鼠鍵盤（比照
+ChatGPT 的 Skydive），`/cloud` 是模型自己的 Linux 電腦（Docker）。看畫面與拆指令都是自製的比對規則，
+沒有用任何模型。兩者都在子程序執行；`/control` 刻意不接網頁後端，否則遠端的人就能操作這台電腦。
+安全規則集中在 `safety.py`，新增動作時一定要經過 `check_step()`。說明見 `lib/screen_control/README.md`。
+
 ### sinco 核心模型（`tranning/`）
 
 字元級 seq2seq（GRU encoder + Luong attention GRU decoder），兩個獨立 checkpoint 不能混
@@ -189,12 +194,19 @@ python tranning/region_refer.py --make-data tranning/region_refer_data --n 300
 python tranning/region_refer.py --train tranning/region_refer_data --epochs 30
 python tranning/region_refer.py --refer photo.jpg "左邊的紅色圓形" --yolo-weights <YOLO權重>
 
+# 即時畫面電腦操作與模型的 Linux 電腦（見 lib/screen_control/README.md）
+pip install -r lib/screen_control/requirements.txt
+python -m lib.screen_control.demo_window            # 練習視窗
+python -m lib.screen_control --preview "點擊 登入"   # 只找位置，不動滑鼠鍵盤
+python -m lib.screen_control.cloud_computer start   # 需要 Docker
+
 # 手機即時影像問答（Flutter，見 mobile/packages/live_qa/README.md；後端就是 web/backend/app.py）
 cd mobile/packages/live_qa && flutter analyze && flutter test
 
 # 跑測試（各元件分開跑，彼此 requirements 不共用；沒有集中的 pytest.ini/conftest.py）
 pytest tranning/
 pytest lib/components/
+pytest lib/screen_control/
 pytest lib/test_img.py
 pytest web/backend/tests/
 pytest shape-vision/tests/
