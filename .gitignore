@@ -217,3 +217,8 @@ output/cloud_computer/
 # 上網判斷模型的公開資料集（search_intent_data.py --download 可重新下載，不進版控）
 data/web_search/raw/
 /lib/stocks_runs/
+
+# 照片辨識第一次使用時自動下載的權重（見 web/backend/detector.py）
+/yolo26m.pt
+/yolo26m-cls.pt
+/yolov8m-oiv7.pt

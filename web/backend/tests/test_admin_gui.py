@@ -328,7 +328,7 @@ def _see(client, path):
 
 @pytest.fixture
 def photo(tmp_path, monkeypatch):
-    monkeypatch.setattr(backend, "detect", lambda image, conf: [{"label": "person"}])
+    monkeypatch.setattr(backend, "detect_photo", lambda image, conf: [{"label": "person"}])
     monkeypatch.setattr("lib.components.see_image.see_image", lambda arg: "辨識結果")
     backend._chat_request_log.clear()
     path = tmp_path / "photo.png"

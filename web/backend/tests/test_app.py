@@ -248,6 +248,11 @@ def test_detect_endpoint_returns_real_detections():
     assert data["width"] > 0 and data["height"] > 0
 
 
+@pytest.mark.parametrize("conf", ["-1", "2", "nan"])
+def test_detect_endpoint_rejects_impossible_confidence(conf):
+    assert client.post(f"/api/detect?conf={conf}", files={"frame": ("a.png", b"x")}).status_code == 422
+
+
 def test_detect_ws_endpoint_streams_detections_over_one_connection():
     import ultralytics
     sample = Path(ultralytics.__file__).resolve().parent / "assets" / "bus.jpg"
