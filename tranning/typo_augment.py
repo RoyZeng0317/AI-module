@@ -33,6 +33,7 @@ import random
 import string
 from pathlib import Path
 
+from data_split import assign_groups
 from dataset_import import write_manifest
 
 _QWERTY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
@@ -130,6 +131,28 @@ def augment_pairs(entries: list[dict], variants: int, rate: float, seed: int = 4
     return augmented
 
 
+def split_pairs(entries: list[dict], val_ratio: float, seed: int = 42) -> tuple[list[dict], list[dict]]:
+    """先切分、再擴增，同一句的變形才不會同時出現在訓練與驗證。
+
+    問題相同或回答相同的都算同一組：資料可能已經擴增過（同一個回答配好幾種打錯的問題）。
+    """
+    parent = list(range(len(entries)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first = {}
+    for i, entry in enumerate(entries):
+        for field in ("prompt", "reply"):
+            key = field, "".join(entry[field].split()).lower()
+            parent[root(i)] = root(first.setdefault(key, i))
+    parts = assign_groups([root(i) for i in range(len(entries))], {"train": 1 - val_ratio, "val": val_ratio}, seed)
+    return tuple([e for e, part in zip(entries, parts) if part == name] for name in ("train", "val"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, required=True, help='原始 [{"prompt", "reply"}, ...] JSON')
@@ -137,10 +160,23 @@ def main():
     parser.add_argument("--variants", type=int, default=2, help="每筆額外產生幾個錯字版本")
     parser.add_argument("--rate", type=float, default=0.15, help="每個字元觸發噪聲的機率")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--val-ratio", type=float, default=0.0)
+    parser.add_argument("--val-ratio", type=float, default=0.0,
+                        help="大於 0 時先切出驗證集再擴增，輸出 <out>_train.json／<out>_val.json；驗證集不加錯字")
     args = parser.parse_args()
+    if not 0 <= args.val_ratio < 1:
+        parser.error("--val-ratio 必須是 0 以上、小於 1")
 
     entries = json.loads(args.data.read_text(encoding="utf-8"))
+    if args.val_ratio > 0:
+        train, val = split_pairs(entries, args.val_ratio, args.seed)
+        train = augment_pairs(train, variants=args.variants, rate=args.rate, seed=args.seed)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        for name, rows in (("train", train), ("val", val)):
+            path = args.out.with_name(f"{args.out.stem}_{name}{args.out.suffix}")
+            path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"  {name}: {path}（{len(rows)} 筆）")
+        return
+
     augmented = augment_pairs(entries, variants=args.variants, rate=args.rate, seed=args.seed)
 
     if args.out.resolve() == args.data.resolve():
@@ -151,13 +187,9 @@ def main():
         print(f"共 {len(augmented)} 筆（含原始 {len(entries)} 筆）就地寫入 {args.out}")
         return
 
-    summary = write_manifest(augmented, args.out, val_ratio=args.val_ratio, seed=args.seed)
+    summary = write_manifest(augmented, args.out)
     print(f"共 {summary['total']} 筆（含原始 {len(entries)} 筆）")
-    if summary["val_path"]:
-        print(f"  train: {summary['train_path']}（{summary['train_count']} 筆）")
-        print(f"  val:   {summary['val_path']}（{summary['val_count']} 筆）")
-    else:
-        print(f"  寫入: {summary['train_path']}")
+    print(f"  寫入: {summary['train_path']}")
 
 
 if __name__ == "__main__":
