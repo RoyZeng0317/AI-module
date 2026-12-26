@@ -4,3 +4,5 @@ zip/*.7z filter=lfs diff=lfs merge=lfs -text
 *.pt filter=lfs diff=lfs merge=lfs -text
 *.msi filter=lfs diff=lfs merge=lfs -text
 *.task filter=lfs diff=lfs merge=lfs -text
+# 語音辨識權重約 18MB（半精度），直接放在 git，clone 後不需要 LFS 就能用
+tranning/speech_syllable_runs/**/*.pt -filter -diff -merge binary

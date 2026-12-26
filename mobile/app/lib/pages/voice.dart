@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../core/voice_controller.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/linked_text.dart';
 import '../widgets/orb.dart';
 
 /// 語音對話。關閉時回傳 1，代表要切到「對話」分頁看全文。
@@ -263,7 +264,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 170),
-            child: SingleChildScrollView(child: SelectableText(last.text, style: text.bodyLarge)),
+            child: SingleChildScrollView(child: LinkedText(last.text, style: text.bodyLarge, selectable: true)),
           ),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [

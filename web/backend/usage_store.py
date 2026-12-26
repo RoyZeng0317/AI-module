@@ -25,6 +25,7 @@ USAGE_PATH = MEMORY_DIR / "usage.json"
 
 USAGE_WINDOW_SEC = 24 * 60 * 60
 USAGE_CHAR_LIMIT = 20000
+ADMIN_CLIENT_ID = "管理員"  # 登入的管理員沒有上限，用量記在這個名稱下
 
 
 def _resolve_path(path: Path | None) -> Path:
@@ -89,6 +90,7 @@ def summarize(path: Path | None = None) -> dict:
             "chars": sum(e["chars"] for e in entries),
             "requests": len(entries),
             "last_used": max(e["ts"] for e in entries),
+            "unlimited": client_id == ADMIN_CLIENT_ID,
         })
     clients.sort(key=lambda c: c["chars"], reverse=True)
     return {

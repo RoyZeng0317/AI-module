@@ -131,7 +131,8 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
 
     public async Task Speak(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        text = ReplyText.Spoken(text);
+        if (text.Length == 0) return;
         var turn = Begin(VoiceStage.Preparing);
         var stop = _stop.Token;
         Shortened = text.Length > SpeakLimit;

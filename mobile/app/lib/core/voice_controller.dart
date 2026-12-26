@@ -6,6 +6,7 @@ import 'api.dart';
 import 'app_state.dart';
 import 'audio.dart';
 import 'chat_controller.dart';
+import 'reply.dart';
 
 enum VoiceStage { idle, starting, recording, transcribing, thinking, preparing, speaking }
 
@@ -156,7 +157,8 @@ class VoiceController extends ChangeNotifier {
   }
 
   Future<void> speak(String text) async {
-    if (text.trim().isEmpty) return;
+    text = spokenText(text);
+    if (text.isEmpty) return;
     final turn = _begin(VoiceStage.preparing);
     final stop = _stop.future;
     // 用完整的字元切，表情符號才不會被切成一半

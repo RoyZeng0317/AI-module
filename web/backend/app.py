@@ -7,7 +7,7 @@ Run:
 Then open http://localhost:8080/
 """
 
-import json, os, sys, time
+import io, json, os, sys, time, wave
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -73,6 +73,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
+from starlette.requests import HTTPConnection
 from starlette.concurrency import run_in_threadpool
 
 sys.path.insert(0, str(PROJECT_ROOT_DIR))
@@ -147,7 +148,7 @@ CHAT_RATE_LIMIT = 20
 CHAT_RATE_WINDOW_SEC = 60
 _chat_request_log: dict[str, list[float]] = defaultdict(list)
 
-def _client_ip(request: Request) -> str:
+def _client_ip(request: HTTPConnection) -> str:
     """request.client 的型別是 Address | None --不是純粹型別檢查器吹毛求疵,
     某些 ASGI 情境(例如測試用的 TestClient、某些反向代理設定) 下真的會是
     None。沒有真實來源位址時退回 "unknow"，讓 rate limit/用量統計照樣用
@@ -164,6 +165,25 @@ def _check_chat_rate_limit(client_ip: str) -> None:
             detail=f"請求過於頻繁，請 {CHAT_RATE_WINDOW_SEC} 秒後再試",
         )
     log.append(now)
+
+
+def _start_charge(connection: HTTPConnection) -> str:
+    """檢查頻率與字數上限，回傳這次用量要記在誰名下。
+
+    登入的管理員沒有上限。用量另外記在管理員名下，不能算進來源 IP：
+    同一台電腦或同一個反向代理後面的一般使用者會因此被擋。
+    """
+    if admin_gui.is_admin(connection):
+        return usage_store.ADMIN_CLIENT_ID
+    client_id = _client_ip(connection)
+    _check_chat_rate_limit(client_id)
+    if usage_store.get_usage(client_id) >= usage_store.USAGE_CHAR_LIMIT:
+        window_hours = usage_store.USAGE_WINDOW_SEC // 3600
+        raise HTTPException(
+            status_code=429,
+            detail=f"已達 {window_hours} 小時內的字數使用上限（{usage_store.USAGE_CHAR_LIMIT} 字），請稍後再試",
+        )
+    return client_id
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -278,6 +298,73 @@ async def json_error_handler(request: Request, exc: Exception):
     # 未處理的例外在 middleware 之外回應，標頭要自己補。
     return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"},
                         headers=security_headers(PYSCRIPT_CSP))
+
+
+# ═══════════════════════════════════════════════════════════════
+# 語音：原生 App／手機端把錄音丟上來轉文字、把回覆轉成聲音。辨識跟桌面版、CLI
+# 用的是同一顆 speech_to_text.py，合成是本機的 lib/KokoroTTS.py，都不連雲端。
+# 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
+# ═══════════════════════════════════════════════════════════════
+MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
+MAX_VOICE_SECONDS = 60                    # 檔案小不代表錄音短：取樣率寫很低的檔案，重新取樣後會吃光記憶體
+MAX_SPEAK_CHARS = 2000
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_SPEAK_CHARS)
+    voice: Optional[str] = None           # Kokoro 聲音編號 "0"～"102"，不給就用預設
+
+
+def _transcribe(data: bytes) -> str:
+    import speech_to_text as stt
+    try:
+        with wave.open(io.BytesIO(data)) as wf:
+            rate, seconds = wf.getframerate(), wf.getnframes() / wf.getframerate()
+        if not 8000 <= rate <= 192000:
+            raise HTTPException(status_code=400, detail="錄音的取樣率要在 8000 到 192000 之間")
+        if seconds > MAX_VOICE_SECONDS:
+            raise HTTPException(status_code=413, detail=f"錄音太長，一次最多 {MAX_VOICE_SECONDS} 秒")
+        waveform = stt.load_waveform(io.BytesIO(data))
+    except (wave.Error, EOFError, ValueError, ZeroDivisionError) as exc:
+        raise HTTPException(status_code=400, detail="只支援 16-bit PCM 的 WAV 音檔") from exc
+    if stt._load(stt.DEFAULT_OUT_DIR) is None:
+        raise HTTPException(status_code=503, detail="語音辨識模型尚未訓練")
+    return stt.recognize_waveform(waveform)
+
+
+def _speak_wav(text: str, voice: str | None) -> bytes:
+    from lib import KokoroTTS
+    if voice is not None and not (voice.isascii() and voice.isdigit()):
+        raise HTTPException(status_code=400, detail="voice 必須是聲音編號，例如 3")
+    try:
+        pieces = list(KokoroTTS.stream(text, int(voice) if voice is not None else None))
+    except RuntimeError as exc:           # 沒裝 sherpa-onnx 或沒下載權重
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not pieces:
+        raise HTTPException(status_code=400, detail="這段文字沒有可以唸的內容")
+    samples = np.concatenate([p for p, _ in pieces])
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(pieces[0][1])
+        wf.writeframes((np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes())
+    return out.getvalue()
+
+
+@router.post("/api/voice/transcribe")
+async def voice_transcribe_endpoint(request: Request, audio: UploadFile = File(...)):
+    _check_chat_rate_limit(_resolve_client_id(request))
+    data = await audio.read(MAX_VOICE_BYTES + 1)
+    if len(data) > MAX_VOICE_BYTES:
+        raise HTTPException(status_code=413, detail="錄音太長，請分段說")
+    return {"text": await run_in_threadpool(_transcribe, data)}
+
+
+@router.post("/api/voice/speak")
+async def voice_speak_endpoint(payload: SpeakRequest, request: Request):
+    _check_chat_rate_limit(_resolve_client_id(request))
+    return Response(content=await run_in_threadpool(_speak_wav, payload.text, payload.voice), media_type="audio/wav")
 
 
 @router.get("/api/health")
@@ -600,7 +687,7 @@ _build_nvidia_history = _build_chat_history
 @router.post("/api/chat")
 async def chat_endpoint(payload: ChatRequest, request: Request):
     client_id = _client_ip(request)
-    _check_chat_rate_limit(client_id)
+    usage_id = _start_charge(request)
 
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
@@ -616,13 +703,6 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     assessment = region_signals.assess_region(payload.message, payload.client_timezone, client_id)
     request.state.region_assessment = assessment
     app.state.region_assessments.append(assessment)
-
-    if usage_store.get_usage(client_id) >= usage_store.USAGE_CHAR_LIMIT:
-        window_hours = usage_store.USAGE_WINDOW_SEC // 3600
-        raise HTTPException(
-            status_code=429,
-            detail=f"已達 {window_hours} 小時內的字數使用上限（{usage_store.USAGE_CHAR_LIMIT} 字），請稍後再試",
-        )
 
     conversation_id = payload.conversation_id
     if conversation_id is not None:
@@ -671,7 +751,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 
     # 用量算輸入+輸出的字元總和，比較貼近實際運算量——sinco 是字元級模型，
     # 沒有 subword/BPE token 這種單位（見 usage_store.py 開頭說明）。
-    usage_store.add_usage(client_id, len(payload.message) + len(reply))
+    usage_store.add_usage(usage_id, len(payload.message) + len(reply))
 
     if conversation_id is not None:
         if use_gemma:
@@ -681,24 +761,15 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     return {"reply": reply, "conversation_id": conversation_id, "trace": trace}
 
 
-def _live_charge(client_id: str, chars: int, check: bool = True) -> None:
-    """即時影像問答跟 /api/chat 共用同一份頻率限制與用量上限。"""
-    if check:
-        _check_chat_rate_limit(client_id)
-        if usage_store.get_usage(client_id) >= usage_store.USAGE_CHAR_LIMIT:
-            raise HTTPException(status_code=429, detail="已達字數使用上限，請稍後再試")
-    if chars:
-        usage_store.add_usage(client_id, chars)
-
-
 # 手機即時影像問答（/ws/live、/api/live/*）；接在通用靜態檔案路由之前。
 # 用 lambda 包起來，測試替換 detect／smart_reply_traced 時才會生效。
 live_api.register(
     router,
     detect=lambda image: detect(image),
     chat=lambda text, history: smart_reply_traced(text, history=history or None),
-    charge=_live_charge,
-    client_id=_client_ip,
+    # 即時影像問答跟 /api/chat 共用同一份頻率限制與用量上限
+    start_charge=_start_charge,
+    add_usage=lambda usage_id, chars: usage_store.add_usage(usage_id, chars),
 )
 
 
@@ -706,9 +777,10 @@ live_api.register(
 async def usage_endpoint(request: Request):
     """查詢呼叫端目前的用量 vs 上限，用來確認 rate limit／用量上限有沒有生效
     （例如手動測試，或之後接進 admin 端畫面）。"""
-    used = usage_store.get_usage(_client_ip(request))
+    admin = admin_gui.is_admin(request)
     return {
-        "chars_used": used,
+        "chars_used": usage_store.get_usage(usage_store.ADMIN_CLIENT_ID if admin else _client_ip(request)),
+        "unlimited": admin,
         "char_limit": usage_store.USAGE_CHAR_LIMIT,
         "window_hours": usage_store.USAGE_WINDOW_SEC // 3600,
     }

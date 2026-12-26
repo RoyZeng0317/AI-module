@@ -425,6 +425,9 @@
     - [x] 接上介面：桌面 GUI 麥克風按鈕說完話後，sinco 的回覆會自動唸出來；CLI 新增 `/voice` 語音對話模式（Enter 開始／結束錄音，回覆唸完才能再錄，避免錄到自己）。尚未訓練／尚未錄音時顯示提示而不是當掉。
     - [x] 測試：`test_speech_to_text.py`（合成音調、只驗證訓練流程）、`test_syllable_lm.py`、`test_syllable_tts.py`、`test_cli.py` 的 /voice 測試，共通過。**沒有任何辨識準確度或音質的宣稱**——雲端環境沒有你的語音資料與麥克風。
     - [x] 2026-10-31：新增 `tranning/aishell_import.py`，把下載解壓好的 AISHELL-1（openslr.org/33，約 178 小時）轉成專案的 train/val/test.json（沿用官方說話者切分，不複製 wav）；`--to-traditional` 用 OpenCC 轉繁體，只有轉過繁體的 manifest 才能給 `syllable_lm.py --extra-text`。測試 9 項通過。`.gitignore` 加上 `speech_syllable_runs/`、`aishell1/`、`data/voice_syllables/`（你自己的錄音不推上 GitHub）。
+    - [x] 2026-12-26：第一個真的訓練過的辨識模型、語音回覆（Kokoro，離線）、網頁語音 API（`/api/voice/transcribe`、`/api/voice/speak`）、照片改用 yolo26m。前後數據與未解決問題見 [ErrorLog 報告](Agent/ErrorLog/2026-12-26-語音對話與照片辨識.md)。
+    - [ ] 語音辨識在你的 RTX 4060 上訓練更多輪（依 #43 需要你先核准；雲端只有 CPU，輪數不夠）。
+    - [ ] 你用自己的麥克風驗收 `/voice` 與桌面版麥克風按鈕（雲端沒有麥克風與 tkinter）。
     - [ ] **你在自己電腦上要做的事**：① `pip install pypinyin opencc-python-reimplemented sounddevice`；② 用 Common Voice 等資料訓練辨識模型（指令見 CLAUDE.md「常用指令」）；③ `python tranning/syllable_tts.py --record` 錄音節；④ 實際用麥克風對話驗收。
 
 ## 2026-10-28：開放式電學首輪試驗
@@ -490,6 +493,8 @@
     - [x] 自訂背景：預設／純色／上傳圖片（可調遮罩深度），只套用在登入的管理員
     - [x] 使用量：側邊欄小工具（可關閉）、24 小時總量、每小時長條圖、各使用者用量
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25「管理員自訂介面」
+    - [x] 改用帳號＋密碼登入（2026-12-26）：`--set-username` 只加帳號、密碼不變；沒設定帳號前舊密碼仍可登入
+    - [x] 登入的管理員沒有使用上限（2026-12-26）：不受每分鐘 20 次與 24 小時 20,000 字限制，用量仍記錄在「管理員」名下；一般使用者上限不變
     - [x] 管理員影像內容規則（使用者 2026-12-25 選用 NudeNet，Rule 06 例外）：女性成人內容一律阻擋，男性腹肌／赤膊不擋；檢查 `/see`、相機偵測、背景上傳；`web/backend/content_guard.py`
     - [ ] 內容規則的漏判／誤判率還沒用真實圖片量過；`web/image_processing/` 是沒有管理員登入的獨立服務，不在檢查範圍
     - [ ] 你在本機 `pip install nudenet`、設定密碼後實際操作確認
@@ -526,6 +531,7 @@
     - [x] 語音對話畫面（電腦版與手機版），紀錄見 [Agent/ErrorLog/2026-12-26-native-voice.md](Agent/ErrorLog/2026-12-26-native-voice.md)；語音路由合併後自動解鎖
     - [ ] 有訓練好的語音辨識模型後，用真的麥克風重測
     - [x] 即時影像問答（#56）接進手機版
+    - [x] 回覆裡的連結可以直接點，紀錄見 [Agent/ErrorLog/2026-12-26-native-links.md](Agent/ErrorLog/2026-12-26-native-links.md)
     - [x] 電腦操作（#57）合併後用真模組重測：預演、真的點擊、確認後允許
 
 62. [ ] 網頁安全標頭與來源連結（2026-12-26）

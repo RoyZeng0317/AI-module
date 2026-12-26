@@ -4,9 +4,12 @@
 同一份介面，沒有任何「管理員」身分。也不能用「來自 127.0.0.1」判斷，因為
 Tailscale Serve 這類反向代理轉進來的連線，來源一樣是 127.0.0.1。
 
-第一次使用先在跑後端的電腦設定密碼（只存 scrypt 雜湊，不碰 .env）：
+第一次使用先在跑後端的電腦設定帳號與密碼（密碼只存 scrypt 雜湊，不碰 .env）：
     python web/backend/admin_gui.py --set-password
-沒設定密碼時，所有管理功能一律關閉（fail closed）。
+只想設定或更換帳號、密碼不變：
+    python web/backend/admin_gui.py --set-username
+沒設定密碼時，所有管理功能一律關閉（fail closed）。加入帳號之前就設定好密碼的，
+在設定帳號之前仍可只用密碼登入，不會被鎖在外面。
 
 登入狀態存在記憶體，後端重啟或改密碼後要重新登入。
 """
@@ -20,6 +23,7 @@ import secrets
 import tempfile
 import threading
 import time
+import unicodedata
 import warnings
 from pathlib import Path
 from typing import Literal
@@ -44,6 +48,7 @@ COOKIE_NAME = "sinco_admin"
 SESSION_SEC = 12 * 60 * 60
 MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 256
+MAX_USERNAME_LEN = 64
 LOGIN_LIMIT = 5
 LOGIN_WINDOW_SEC = 60
 
@@ -68,7 +73,7 @@ DEFAULT_SETTINGS = {
 }
 
 _lock = threading.Lock()
-_sessions: dict[str, tuple[float, str]] = {}  # token → (到期時間, 登入當時的密碼雜湊)
+_sessions: dict[str, tuple[float, tuple]] = {}  # token → (到期時間, 登入當時的帳號密碼設定)
 _login_attempts: list[float] = []
 
 
@@ -99,26 +104,50 @@ def _write_json(path: Path, data: dict) -> None:
     _write_atomic(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
-# ── 密碼與登入狀態 ────────────────────────────────────────────
+# ── 帳號密碼與登入狀態 ────────────────────────────────────────────
 
 def _hash_password(password: str, salt: bytes) -> str:
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1).hex()
 
 
-def set_password(password: str) -> None:
+def _normal_username(username: str) -> str:
+    """全半形、大小寫、前後空白都不影響登入，手機鍵盤自動大寫也能通過。"""
+    return unicodedata.normalize("NFKC", username).strip().casefold()
+
+
+def _checked_username(username: str) -> str:
+    username = username.strip()
+    if not _normal_username(username) or len(username) > MAX_USERNAME_LEN or not username.isprintable():
+        raise ValueError(f"帳號長度需為 1 到 {MAX_USERNAME_LEN} 個字元，且不能含有控制字元")
+    return username
+
+
+def set_username(username: str) -> None:
+    """設定或更換帳號，密碼不變。"""
+    credentials = _credentials()
+    if credentials is None:
+        raise ValueError("尚未設定密碼，請先執行 --set-password")
+    salt, digest, _ = credentials
+    _write_json(AUTH_PATH, {"username": _checked_username(username), "salt": salt.hex(), "hash": digest})
+
+
+def set_password(username: str, password: str) -> None:
+    username = _checked_username(username)
     if not MIN_PASSWORD_LEN <= len(password) <= MAX_PASSWORD_LEN:
         raise ValueError(f"密碼長度需為 {MIN_PASSWORD_LEN} 到 {MAX_PASSWORD_LEN} 個字元")
     salt = secrets.token_bytes(16)
-    _write_json(AUTH_PATH, {"salt": salt.hex(), "hash": _hash_password(password, salt)})
+    _write_json(AUTH_PATH, {"username": username, "salt": salt.hex(), "hash": _hash_password(password, salt)})
 
 
-def _credentials() -> tuple[bytes, str] | None:
+def _credentials() -> tuple[bytes, str, str | None] | None:
+    """(鹽, 密碼雜湊, 帳號)；帳號是 None 代表檔案是加入帳號之前建立的，只有密碼。"""
     data = _read_json(AUTH_PATH)
     try:
         salt, digest = bytes.fromhex(data["salt"]), data["hash"]
+        username = _checked_username(data["username"]) if "username" in data else None
         if len(salt) == 16 and len(bytes.fromhex(digest)) == 64:
-            return salt, digest
-    except (KeyError, TypeError, ValueError):
+            return salt, digest, username
+    except (AttributeError, KeyError, TypeError, ValueError):
         pass
     return None
 
@@ -132,8 +161,8 @@ def is_admin(request: HTTPConnection) -> bool:
         session = _sessions.get(token)
         if session is None:
             return False
-        expires, digest = session
-        if time.time() >= expires or digest != credentials[1]:
+        expires, used = session
+        if time.time() >= expires or used != credentials:
             del _sessions[token]
             return False
     return True
@@ -158,6 +187,7 @@ def _count_login_attempt() -> None:
 # ── 介面設定 ──────────────────────────────────────────────────
 
 class LoginRequest(BaseModel):
+    username: str = Field(default="", max_length=MAX_USERNAME_LEN)
     password: str = Field(max_length=MAX_PASSWORD_LEN)
 
 
@@ -228,7 +258,11 @@ private = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin), D
 
 @public.get("/session")
 def session_endpoint(request: Request):
-    return {"authenticated": is_admin(request), "configured": _credentials() is not None}
+    credentials = _credentials()
+    result = {"authenticated": is_admin(request), "configured": credentials is not None}
+    if result["authenticated"] and credentials:
+        result["username"] = credentials[2]  # 帳號只給已登入的人看
+    return result
 
 
 @public.post("/login")
@@ -237,18 +271,22 @@ def login_endpoint(payload: LoginRequest, request: Request, response: Response):
     if credentials is None:
         raise HTTPException(
             status_code=503,
-            detail="尚未設定管理員密碼，請在後端電腦執行 python web/backend/admin_gui.py --set-password",
+            detail="尚未設定管理員帳號與密碼，請在後端電腦執行 python web/backend/admin_gui.py --set-password",
         )
     _count_login_attempt()
-    salt, digest = credentials
-    if not hmac.compare_digest(_hash_password(payload.password, salt), digest):
-        raise HTTPException(status_code=401, detail="密碼錯誤")
+    salt, digest, username = credentials
+    # 帳號錯也照樣算密碼雜湊，而且訊息相同，看不出錯的是哪一個。
+    password_ok = hmac.compare_digest(_hash_password(payload.password, salt), digest)
+    username_ok = username is None or hmac.compare_digest(
+        *(_normal_username(name).encode("utf-8") for name in (payload.username, username)))
+    if not (password_ok and username_ok):
+        raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
     token, now = secrets.token_urlsafe(32), time.time()
     with _lock:
         _login_attempts.clear()
         for old in [t for t, (expires, _) in _sessions.items() if now >= expires]:
             del _sessions[old]
-        _sessions[token] = (now + SESSION_SEC, digest)
+        _sessions[token] = (now + SESSION_SEC, credentials)
     https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
     response.set_cookie(COOKIE_NAME, token, max_age=SESSION_SEC, httponly=True, samesite="strict", secure=https)
     return {"authenticated": True}
@@ -343,14 +381,25 @@ if __name__ == "__main__":
     import argparse
     import getpass
 
-    parser = argparse.ArgumentParser(description="設定網頁版管理員密碼")
-    parser.add_argument("--set-password", action="store_true", required=True)
-    parser.parse_args()
-    first = getpass.getpass(f"新的管理員密碼（至少 {MIN_PASSWORD_LEN} 個字元）：")
-    if first != getpass.getpass("再輸入一次："):
-        raise SystemExit("兩次輸入不同，沒有變更密碼")
+    parser = argparse.ArgumentParser(description="設定網頁版管理員帳號與密碼")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--set-password", action="store_true", help="設定帳號與密碼")
+    action.add_argument("--set-username", action="store_true", help="只設定或更換帳號，密碼不變")
+    args = parser.parse_args()
+    saved = _credentials()
+    current = saved[2] if saved else None
     try:
-        set_password(first)
+        if args.set_username:
+            if saved is None:
+                raise ValueError("尚未設定密碼，請先執行 --set-password")
+            set_username(input("新的管理員帳號："))
+        else:
+            hint = f"（直接按 Enter 沿用「{current}」）" if current else ""
+            name = _checked_username(input(f"管理員帳號{hint}：") or current or "")
+            first = getpass.getpass(f"新的管理員密碼（至少 {MIN_PASSWORD_LEN} 個字元，輸入時不會顯示）：")
+            if first != getpass.getpass("再輸入一次："):
+                raise ValueError("兩次輸入不同，沒有變更")
+            set_password(name, first)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
-    print("已設定管理員密碼；先前的登入會全部失效")
+    print("已儲存；先前的登入會全部失效，請用新的帳號密碼登入")

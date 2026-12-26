@@ -31,13 +31,14 @@ memory/admin_*
 
 # 可重新下載/重新產生的訓練資料與訓練產物（不進版控）
 tranning/commonvoice_zhTW/
+tranning/commonvoice_tw/
 tranning/gpt_chat_runs/
 tranning/gpt_pretrain_runs/
 tranning/gpt_code_pretrain_runs/
 tranning/dist/
 tranning/speech_runs/
 tranning/speech_data/
-tranning/speech_syllable_runs/
+tranning/speech_syllable_runs/**/training_state.pt
 tranning/aishell1/
 tranning/aishell1_zhTW/
 data/voice_syllables/
@@ -65,6 +66,7 @@ lib/ltxvideo_checkpoints/
 # 的第三方內容，不是本專案自己的程式碼/訓練產物，不進版控
 lib/index-tts/
 lib/indextts2_checkpoints/
+lib/kokoro_checkpoints/
 
 # nova 指令的 PyInstaller 打包產物（可用 pyinstaller 重新產生，機器相依、體積大，不進版控）
 /nova.exe
