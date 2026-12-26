@@ -160,7 +160,7 @@ def svg_span(html_str: str, cls: str | None = None):
 
 def icon_button(icon_key: str, label: str, on_click=None, btn_id: str | None = None, **extra_attrs):
     """建立帶有圖示與文字的按鈕。"""
-    btn = el("button", cls="btn-action", html=f'{ICONS.get(icon_key, "")}<span>{label}</span>')
+    btn = el("button", cls="btn-action", html=f'{ICONS.get(icon_key, "")}<span>{_escape(label)}</span>')
     if btn_id:
         btn.id = btn_id
     for k, v in extra_attrs.items():
@@ -582,7 +582,7 @@ def _draw_detections(data, ctx, overlay, results_el):
 
     results_el.innerHTML = ""
     for lbl, n in counts.items():
-        chip = el("span", cls="chip", html=f'<span class="dot"></span>{lbl} × {n}')
+        chip = el("span", cls="chip", html=f'<span class="dot"></span>{_escape(str(lbl))} × {n}')
         results_el.appendChild(chip)
     if not counts:
         results_el.textContent = "沒有偵測到物件"

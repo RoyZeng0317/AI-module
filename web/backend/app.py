@@ -91,6 +91,7 @@ import notify_store
 import session_store
 import usage_store
 import region_signals
+from security_headers import PYSCRIPT_CSP, SecurityHeadersMiddleware, security_headers
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
 from detector import detect
 from function import read_as_chat_content
@@ -262,6 +263,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# 安全標頭（說明見 web/SECURITY.md）：最後加入＝最外層，靜態檔、JSON、404、轉址都會帶到。
+app.add_middleware(SecurityHeadersMiddleware, policy=PYSCRIPT_CSP)
 
 
 # Starlette's default handler for an uncaught exception returns plain text
@@ -272,7 +275,9 @@ app.add_middleware(
 # uncaught error on /api/* to still be valid JSON.
 @app.exception_handler(Exception)
 async def json_error_handler(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"})
+    # 未處理的例外在 middleware 之外回應，標頭要自己補。
+    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"},
+                        headers=security_headers(PYSCRIPT_CSP))
 
 
 @router.get("/api/health")
