@@ -495,6 +495,13 @@
     - [ ] 你在本機 `pip install nudenet`、設定密碼後實際操作確認
     - [ ] 「發送通知」按鈕目前任何人都能用，是否一併改成只限管理員，由你決定
 
+56. [ ] 手機即時影像問答（2026-12-25）
+    - [x] 後端 `web/backend/live_vision.py`（問句解析、畫面穩定、回答）與 `live_api.py`（`/ws/live`、`/api/live/*`）；答案只由 YOLO 與像素計算組成，不交給聊天模型編造
+    - [x] Flutter 畫面 `mobile/packages/live_qa`：即時物件框、點物件發問、語音鈕、打字、朗讀
+    - [ ] 接進手機 App 外殼（`mobile/app`，另一個 PR）
+    - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
+    - [ ] 語音辨識模型訓練好後驗收「用說的發問」
+
 60. [ ] 上網能力（2026-12-26）
     - [x] `tranning/search_intent.py`：從零訓練的「要不要上網查」判斷模型；`search_intent_data.py` 下載資料、訓練、評估
     - [x] `tranning/web_answer.py`：多來源搜尋、讀網頁、挑句子、附來源；時間日期、明後天天氣、追問

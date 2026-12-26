@@ -41,6 +41,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   或路由邏輯
 - **網頁**：`web/backend/app.py`（FastAPI），`/api/chat` 接 `smart_reply`、`/api/detect`
   丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面
+- **手機即時影像問答**：`mobile/packages/live_qa`（Flutter 套件，匯出 `LiveQaScreen`）連到
+  `web/backend/live_api.py` 的 `/ws/live`；畫面問題由 `live_vision.py` 用 YOLO 結果與規則回答，
+  不可以改交給看不到畫面的聊天模型，其餘問題才走 `smart_reply_traced()`
 - **共用小工具**：`lib/components/function.py`（純函式，讀檔/去 Markdown 標籤，故意
   不依賴 Tkinter，command.py 跟 conversation.py 都從這裡 import）、
   `lib/components/memory_store.py`（`/memory` 指令的 JSON 持久記憶，存在 `memory/memory.json`，
@@ -185,6 +188,9 @@ python tranning/search_intent_data.py --evaluate           # 列出判斷錯的�
 python tranning/region_refer.py --make-data tranning/region_refer_data --n 300
 python tranning/region_refer.py --train tranning/region_refer_data --epochs 30
 python tranning/region_refer.py --refer photo.jpg "左邊的紅色圓形" --yolo-weights <YOLO權重>
+
+# 手機即時影像問答（Flutter，見 mobile/packages/live_qa/README.md；後端就是 web/backend/app.py）
+cd mobile/packages/live_qa && flutter analyze && flutter test
 
 # 跑測試（各元件分開跑，彼此 requirements 不共用；沒有集中的 pytest.ini/conftest.py）
 pytest tranning/

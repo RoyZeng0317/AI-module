@@ -13,3 +13,5 @@ torch>=2.0
 requests>=2.31
 beautifulsoup4>=4.12
 schemdraw>=0.19  # tranning/circuit_schemdraw_render.py：偵測結果畫成原理圖
+pandas>=2.0  # tranning/MentalHealth/action.py（chats.py 啟動時載入）
+markdown>=3.5  # lib/components/function.py

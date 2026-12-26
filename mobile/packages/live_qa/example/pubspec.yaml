@@ -1,0 +1,19 @@
+name: live_qa_example
+description: 單獨試用即時影像問答畫面。
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  live_qa:
+    path: ..
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
