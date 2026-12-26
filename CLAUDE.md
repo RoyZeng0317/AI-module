@@ -171,7 +171,9 @@ python tranning/data_analysis.py kfold data/mental.csv --target score --k 5
 # 細粒度斷詞＋錯字容錯（見 to_do_list.md #54；語料約 75MB 不進版控，模型約 34MB 也不進版控）
 python tranning/segmentation_data.py --download          # SIGHAN 2005 icwb2（AS/CityU 繁、MSR/PKU 簡）
 python tranning/segmentation_data.py --build             # CPU 約 8 分鐘 → tranning/segmenter_runs/
-python tranning/segmentation_data.py --evaluate --evaluate-typos
+python tranning/segmentation_data.py --check-leakage --split test   # 訓練檔 vs 測試檔重複句
+python tranning/segmentation_data.py --evaluate --evaluate-typos   # 預設量驗證集（挑版本用）
+python tranning/segmentation_data.py --evaluate --split test       # 測試集，最後只量一次
 python tranning/fine_segmenter.py --segment "人工智慧的應用越來越廣泛" --granularity fine
 python tranning/transformer_chat.py pretrain --corpus data/corpus_zh_starter.txt --segmenter-dir tranning/segmenter_runs
 
