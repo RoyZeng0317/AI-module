@@ -13,6 +13,7 @@ from web.backend import app as backend
 
 admin_gui = backend.admin_gui
 PASSWORD = "正確的密碼 1234"
+USERNAME = "Roy管理"
 SETTINGS = {"background": "color", "color": "#141c2b", "dim": 75, "show_usage": True}
 PRIVATE = [("GET", "gui"), ("PUT", "gui"), ("GET", "background"), ("PUT", "background"),
            ("DELETE", "background"), ("GET", "usage")]
@@ -46,8 +47,8 @@ def visitor():
 
 @pytest.fixture
 def admin(visitor):
-    admin_gui.set_password(PASSWORD)
-    assert visitor.post("/api/admin/login", json={"password": PASSWORD}).status_code == 200
+    admin_gui.set_password(USERNAME, PASSWORD)
+    assert visitor.post("/api/admin/login", json={"username": USERNAME, "password": PASSWORD}).status_code == 200
     return visitor
 
 
@@ -59,7 +60,7 @@ def picture(fmt="PNG", size=(64, 32), color=(200, 30, 30), **options):
 
 @pytest.mark.parametrize("method,path", PRIVATE)
 def test_visitors_cannot_use_admin_endpoints(visitor, method, path):
-    admin_gui.set_password(PASSWORD)
+    admin_gui.set_password(USERNAME, PASSWORD)
     for cookies in ({}, {admin_gui.COOKIE_NAME: "forged"}):
         client = TestClient(backend.app, cookies=cookies)
         # 本機連線也不例外：反向代理轉進來的外部使用者來源同樣是 127.0.0.1。
@@ -80,10 +81,10 @@ def test_broken_password_file_stays_closed(visitor, content):
 
 def test_login_cookie_and_logout(admin):
     admin_gui._login_attempts.clear()
-    cookie = admin.post("/api/admin/login", json={"password": PASSWORD}).headers["set-cookie"]
+    cookie = admin.post("/api/admin/login", json={"username": USERNAME, "password": PASSWORD}).headers["set-cookie"]
     assert "HttpOnly" in cookie and "SameSite=strict" in cookie and "Secure" not in cookie
     https = TestClient(backend.app).post(
-        "/api/admin/login", json={"password": PASSWORD}, headers={"X-Forwarded-Proto": "https"})
+        "/api/admin/login", json={"username": USERNAME, "password": PASSWORD}, headers={"X-Forwarded-Proto": "https"})
     assert "Secure" in https.headers["set-cookie"]
     token = admin.cookies[admin_gui.COOKIE_NAME]
     assert admin.get("/api/admin/session").json()["authenticated"]
@@ -95,9 +96,9 @@ def test_login_cookie_and_logout(admin):
 
 def test_session_ends_on_expiry_and_password_change(admin, monkeypatch):
     assert admin.get("/api/admin/gui").status_code == 200
-    admin_gui.set_password("another password")
+    admin_gui.set_password(USERNAME, "another password")
     assert admin.get("/api/admin/gui").status_code == 401
-    admin.post("/api/admin/login", json={"password": "another password"})
+    admin.post("/api/admin/login", json={"username": USERNAME, "password": "another password"})
     assert admin.get("/api/admin/gui").status_code == 200
     now = time.time()
     monkeypatch.setattr(admin_gui.time, "time", lambda: now + admin_gui.SESSION_SEC + 1)
@@ -105,18 +106,62 @@ def test_session_ends_on_expiry_and_password_change(admin, monkeypatch):
 
 
 def test_password_guessing_is_limited(visitor):
-    admin_gui.set_password(PASSWORD)
-    codes = [visitor.post("/api/admin/login", json={"password": "wrong"}).status_code for _ in range(6)]
+    admin_gui.set_password(USERNAME, PASSWORD)
+    codes = [visitor.post("/api/admin/login", json={"username": USERNAME, "password": "wrong"}).status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
-    assert visitor.post("/api/admin/login", json={"password": PASSWORD}).status_code == 429
+    assert visitor.post("/api/admin/login", json={"username": USERNAME, "password": PASSWORD}).status_code == 429
+
+
+def test_login_needs_both_and_does_not_say_which_is_wrong(visitor):
+    admin_gui.set_password(USERNAME, PASSWORD)
+    replies = []
+    for body in ({"username": "other", "password": PASSWORD}, {"username": USERNAME, "password": "wrong"},
+                 {"password": PASSWORD}):
+        reply = visitor.post("/api/admin/login", json=body)
+        replies.append((reply.status_code, reply.text))
+    assert replies[0][0] == 401 and replies == [replies[0]] * 3
+    admin_gui._login_attempts.clear()
+    assert visitor.post("/api/admin/login", json={"username": " ｒＯＹ管理 ", "password": PASSWORD}).status_code == 200
+    assert visitor.get("/api/admin/session").json()["username"] == USERNAME
+    assert "username" not in TestClient(backend.app).get("/api/admin/session").json()
+
+
+def test_password_set_before_accounts_existed_still_works(visitor):
+    admin_gui.set_password(USERNAME, PASSWORD)
+    old = json.loads(admin_gui.AUTH_PATH.read_text(encoding="utf-8"))
+    del old["username"]
+    admin_gui.AUTH_PATH.write_text(json.dumps(old), encoding="utf-8")
+    assert visitor.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
+    assert visitor.post("/api/admin/login", json={"password": PASSWORD}).status_code == 200
+    assert visitor.get("/api/admin/session").json()["username"] is None
+
+    admin_gui.set_username("roy")  # 密碼不變，但舊的登入失效
+    assert visitor.get("/api/admin/gui").status_code == 401
+    assert visitor.post("/api/admin/login", json={"password": PASSWORD}).status_code == 401
+    assert visitor.post("/api/admin/login", json={"username": "roy", "password": PASSWORD}).status_code == 200
+
+
+def test_bad_usernames_are_rejected(visitor):
+    with pytest.raises(ValueError):
+        admin_gui.set_username("roy")  # 還沒有密碼
+    for bad in ("", "  ", "a\nb", "x" * 65):
+        with pytest.raises(ValueError):
+            admin_gui.set_password(bad, PASSWORD)
+    assert not admin_gui.AUTH_PATH.exists()
+    # 檔案裡的帳號壞掉時要關閉，不能退回只驗證密碼
+    admin_gui.set_password(USERNAME, PASSWORD)
+    data = json.loads(admin_gui.AUTH_PATH.read_text(encoding="utf-8"))
+    for broken in (None, "", 1):
+        admin_gui.AUTH_PATH.write_text(json.dumps({**data, "username": broken}), encoding="utf-8")
+        assert visitor.post("/api/admin/login", json={"password": PASSWORD}).status_code == 503
 
 
 def test_password_is_stored_hashed_and_length_checked():
-    admin_gui.set_password(PASSWORD)
+    admin_gui.set_password(USERNAME, PASSWORD)
     assert PASSWORD not in admin_gui.AUTH_PATH.read_text(encoding="utf-8")
     for bad in ("short", "x" * 257):
         with pytest.raises(ValueError):
-            admin_gui.set_password(bad)
+            admin_gui.set_password(USERNAME, bad)
 
 
 def test_settings_round_trip(admin):
