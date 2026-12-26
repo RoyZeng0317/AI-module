@@ -85,7 +85,7 @@ def test_other_pages_work_while_answering(client, model, pool):
 @pytest.mark.parametrize("stream", [False, True])
 def test_other_pages_work_while_detecting(client, monkeypatch, pool, stream):
     held = Held([])
-    monkeypatch.setattr(backend, "detect", held)
+    monkeypatch.setattr(backend, "detect" if stream else "detect_photo", held)
 
     def look():
         if not stream:

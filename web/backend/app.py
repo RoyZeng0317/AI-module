@@ -66,6 +66,7 @@ from fastapi import (
     FastAPI,
     File,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -96,7 +97,7 @@ import usage_store
 import region_signals
 from security_headers import PYSCRIPT_CSP, SecurityHeadersMiddleware, security_headers
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
-from detector import detect, load_image
+from detector import detect, detect_photo, load_image
 from function import read_as_chat_content
 from gpu_info import get_gpu_info
 from memory_store import CATEGORIES as MEMORY_CATEGORIES
@@ -424,8 +425,8 @@ async def commands_endpoint(request: Request):
     }
 
 
-def _detect_payload(connection, data: bytes, conf: float) -> dict:
-    """/api/detect 與 /ws/detect 共用：管理員的畫面先過內容規則，再做物件偵測。"""
+def _detect_payload(connection, data: bytes, conf: float, find) -> dict:
+    """/api/detect 與 /ws/detect 共用：管理員的畫面先過內容規則，再用 find 做物件偵測。"""
     image = load_image(data)
     if image is None:
         return {"detections": [], "width": 0, "height": 0, "error": "could not decode image"}
@@ -433,17 +434,18 @@ def _detect_payload(connection, data: bytes, conf: float) -> dict:
     reason = content_guard.block_reason(image) if admin_gui.is_admin(connection) else None
     if reason:
         return {"detections": [], "width": w, "height": h, "error": reason}
-    return {"detections": detect(image, conf=conf), "width": w, "height": h}
+    return {"detections": find(image, conf=conf), "width": w, "height": h}
 
 
 @router.post("/api/detect")
-async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = 0.35):
+async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = Query(0.25, ge=0, le=1)):
+    """單張照片用較準、認得較多東西的 detect_photo()；即時畫面要快，用 detect()。"""
     data = await frame.read()
-    return await _run_on(_LOOKING, _detect_payload, request, data, conf)
+    return await _run_on(_LOOKING, _detect_payload, request, data, conf, detect_photo)
 
 
 @router.websocket("/ws/detect")
-async def detect_stream(ws: WebSocket, conf: float = 0.35):
+async def detect_stream(ws: WebSocket, conf: float = Query(0.35, ge=0, le=1)):
     # action.py 開一條連線就一直用（相機開著就不斷），取代原本 /api/detect
     # 每一格畫面都重開一次 HTTP 連線的做法——部署到 Pi5 這種效能較弱的裝置
     # 上，省掉的 TCP/TLS handshake 開銷對即時串流的延遲影響會比較明顯。
@@ -451,7 +453,7 @@ async def detect_stream(ws: WebSocket, conf: float = 0.35):
     try:
         while True:
             data = await ws.receive_bytes()
-            await ws.send_json(await _run_on(_LOOKING, _detect_payload, ws, data, conf))
+            await ws.send_json(await _run_on(_LOOKING, _detect_payload, ws, data, conf, detect))
     except WebSocketDisconnect:
         pass
 

@@ -877,7 +877,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     assert image is not None  # _load_image_bgr 的合約：error 是 None 時 image 一定不是 None
 
     try:
-        detections = detect_photo(image, conf=0.35)
+        detections = detect_photo(image, conf=0.25)
     except Exception as exc:  # ultralytics/模型端任何未預期錯誤都要看得到原因
         return _bilingual(lang, f"圖片辨識失敗：{exc}", f"Image recognition failed: {exc}")
 
@@ -887,7 +887,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     if lang == "en":
         items = ", ".join(f'{d["label"]} (confidence {d["confidence"]:.0%})' for d in detections[:10])
         return f"Detected {len(detections)} object(s): {items}"
-    items = "、".join(f'{d["label"]}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
+    items = "、".join(f'{d.get("name", d["label"])}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
     return f"偵測到 {len(detections)} 個物件：{items}"
 
 
