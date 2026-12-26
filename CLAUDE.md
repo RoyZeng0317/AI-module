@@ -242,9 +242,9 @@ pytest lib/test_img.py
 pytest web/backend/tests/
 pytest shape-vision/tests/
 
-# 股票漲跌預測（Keras LSTM，見 to_do_list.md #64；需要 pip install tensorflow pandas openpyxl）
-python lib/stocks_predict.py --stock 6116              # 訓練＋回測＋預測，CPU 約 30 秒
-python lib/stocks_predict.py --stock 6116 --predict    # 用上次的模型直接預測
+# 股票漲跌預測（自己的價量＋前一晚美股，ExtraTrees，見 to_do_list.md #64；需要 pip install scikit-learn pandas openpyxl pyarrow huggingface_hub）
+python lib/stocks_predict.py --stock 0050     # 每次重新訓練、回測、預測，約 5 秒；第一次會下載美股資料
+python lib/stocks_predict.py --stock all      # 全部股票；美股日期必須早於台股日期，否則就是偷看答案
 
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）
 python tranning/circuit_ic_generator.py --ic mega2560 --out output/mega.kicad_sch --check --render output/mega.png

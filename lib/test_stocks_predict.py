@@ -25,48 +25,75 @@ def write_excel(path, data):
         table.to_excel(book, startrow=1, index=False)
 
 
+def fake_us(start="2021-06-01", days=1500, seed=1):
+    change = np.random.default_rng(seed).normal(0, 0.01, (days, 2))
+    return pd.DataFrame(100 * np.cumprod(1 + change, axis=0), columns=["SPY", "TSM"],
+                        index=pd.bdate_range(start, periods=days))
+
+
+def samples(data, us=None, limit=sp.PRICE_LIMIT):
+    return sp.make_samples(data, fake_us() if us is None else us, limit)
+
+
 def test_answers_are_the_following_day():
     data = fake_prices()
-    x, y, dates, usable = sp.make_samples(data)
-    assert x.shape == (len(data) - sp.WARMUP - sp.WINDOW + 1, sp.WINDOW, len(sp.FEATURES))
-    assert len(x) == len(y) + 1 == len(dates) + 1
-    first = sp.WARMUP + sp.WINDOW
-    # 第一個視窗的最後一天是 first-1，答案是 first 那天
-    assert x[0, -1, 0] == pytest.approx(data["close"][first - 1] / data["close"][first - 2] - 1, rel=1e-4)
+    x, y, dates, usable = samples(data)
+    assert len(x) == len(y) + 1 == len(dates) + 1 == len(usable) + 1
+    first = sp.WARMUP
+    assert x["漲跌幅"].iloc[0] == pytest.approx(data["close"][first - 1] / data["close"][first - 2] - 1)
     assert y[0] == (data["close"][first] > data["close"][first - 1])
     assert dates[0] == data["date"][first]
 
 
+def test_us_session_ends_before_the_taiwan_open():
+    data, us = fake_prices(), fake_us()
+    x, _, dates, _ = samples(data, us)
+    # 兩邊每天都開盤時，要用的是台股前一個交易日當晚的美股，不是同一天的
+    i = us.index.get_loc(dates[5])
+    assert x["SPY"].iloc[5] == pytest.approx(np.log(us["SPY"].iloc[i - 1] / us["SPY"].iloc[i - 2]))
+    # 改掉答案那天（含）以後的美股，特徵不可以變
+    changed = us.copy()
+    changed.loc[dates[5]:] *= 2
+    pd.testing.assert_frame_equal(x.iloc[:6], samples(data, changed)[0].iloc[:6])
+
+
 def test_features_do_not_see_the_future():
     data = fake_prices()
-    before = sp.make_samples(data)[0]
+    before = samples(data)[0]
     changed = data.copy()
     changed.loc[100:, ["close", "value"]] *= 1.05
-    after = sp.make_samples(changed)[0]
-    last_safe = 100 - sp.WARMUP - sp.WINDOW + 1   # 這些視窗都在第 100 天之前結束
-    np.testing.assert_array_equal(before[:last_safe], after[:last_safe])
-    assert not np.array_equal(before[last_safe], after[last_safe])
+    after = samples(changed)[0]
+    pd.testing.assert_frame_equal(before.loc[:99], after.loc[:99])
+    assert not before.loc[100].equals(after.loc[100])
+
+
+def test_taiwan_holiday_adds_up_the_us_sessions():
+    data, us = fake_prices(), fake_us()
+    data = data.drop(index=range(80, 85)).reset_index(drop=True)   # 台股休市五天，美股照常
+    x, _, dates, _ = samples(data, us)
+    row = list(dates).index(data["date"][80])
+    end, start = us.index.get_loc(data["date"][80]) - 1, us.index.get_loc(data["date"][79]) - 1
+    assert end - start == 6
+    assert x["TSM"].iloc[row] == pytest.approx(np.log(us["TSM"].iloc[end] / us["TSM"].iloc[start]))
 
 
 def test_split_is_not_treated_as_a_crash():
-    data = fake_prices(140)
-    plain, _, _, _ = sp.make_samples(data)
+    data = fake_prices(200)
     split = data.copy()
     split.loc[80:, "close"] /= 4
     split.loc[80:, "volume"] *= 4                 # 一股變四股，成交值不變
-    x, _, dates, usable = sp.make_samples(split)
-    assert list(dates[~usable]) == [data["date"][80].to_datetime64()]
-    assert np.abs(x[:, :, 0]).max() < sp.PRICE_LIMIT
-    np.testing.assert_allclose(x[-1], plain[-1], atol=1e-5)
+    x, _, dates, usable = samples(split)
+    assert list(dates[~usable]) == [data["date"][80]]
+    assert x["漲跌幅"].abs().max() < sp.PRICE_LIMIT
+    np.testing.assert_allclose(x.iloc[-1], samples(data)[0].iloc[-1], atol=1e-9)
 
 
 def test_leveraged_etf_keeps_real_moves_up_to_20_percent():
     data = fake_prices(140)
     data.loc[80:, ["close", "value"]] *= 1.18     # 兩倍槓桿 ETF 的真實大漲
     data.loc[100:, "close"] /= 22                 # 1 拆 22
-    day = lambda i: data["date"][i].to_datetime64()
-    for code, excluded in (("00631L", [day(100)]), ("00632R", [day(80), day(100)])):
-        _, _, dates, usable = sp.make_samples(data, sp.price_limit(code))
+    for code, excluded in (("00631L", [data["date"][100]]), ("00632R", [data["date"][80], data["date"][100]])):
+        _, _, dates, usable = samples(data, limit=sp.price_limit(code))
         assert list(dates[~usable]) == excluded
 
 
@@ -82,7 +109,7 @@ def test_bad_input_gives_a_clear_message(tmp_path):
     with pytest.raises(SystemExit, match="找不到股票"):
         sp.find_file("9999", tmp_path)
     with pytest.raises(SystemExit, match="至少需要"):
-        sp.make_samples(fake_prices(20))
+        samples(fake_prices(20))
     pd.DataFrame({"a": [1]}).to_excel(tmp_path / "1111-a.xlsx")
     with pytest.raises(SystemExit, match="欄位不符"):
         sp.read_prices(tmp_path / "1111-a.xlsx")
@@ -111,27 +138,66 @@ def test_newest_file_is_used(tmp_path):
     assert sp.find_file("2409", tmp_path).name.endswith("20261218.xlsx")
 
 
-def test_date_split_has_no_overlap():
-    dates = pd.date_range("2022-12-30", "2025-01-02").to_numpy()
-    train, val, test = sp.split_by_date(dates)
-    assert (train.astype(int) + val + test == 1).all()
-    assert dates[train].max() < dates[val].min() and dates[val].max() < dates[test].min()
-
-
 def test_score_against_fixed_guess():
     result = sp.score(np.array([0, 0, 1]), np.array([1, 0, 0, 1]), np.array([0.9, 0.2, 0.6, 0.1]))
     assert result["accuracy"] == 0.5 and result["baseline"] == 0.5
-    assert (result["said_up"], result["said_up_correct"]) == (2, 1)
+    assert sp.score(np.array([0]), np.array([], int), np.array([]))["days"] == 0
 
 
-def test_train_then_predict_give_the_same_answer(tmp_path):
-    pytest.importorskip("tensorflow")
-    write_excel(tmp_path / "1234-a.xlsx", fake_prices(900, start="2022-01-03"))
-    first = sp.train("1234", epochs=1, data_dir=tmp_path, out_dir=tmp_path / "runs", verbose=0)
-    second = sp.predict("1234", data_dir=tmp_path, out_dir=tmp_path / "runs")
-    assert 0 < first < 1 and second == pytest.approx(first, abs=1e-5)
-    (tmp_path / "runs" / "1234.json").write_text("{}")
-    with pytest.raises(SystemExit, match="請重新訓練"):
-        sp.predict("1234", data_dir=tmp_path, out_dir=tmp_path / "runs")
-    with pytest.raises(SystemExit, match="還沒訓練過"):
-        sp.predict("5678", data_dir=tmp_path, out_dir=tmp_path / "runs")
+def test_threshold_needs_real_accuracy():
+    rng = np.random.default_rng(0)
+    chance = rng.uniform(0, 1, 500)
+    assert sp.pick_threshold((chance > 0.5).astype(int), chance) == 0 or \
+        sp.pick_threshold((chance > 0.5).astype(int), chance) < 0.01
+    assert sp.pick_threshold(rng.integers(0, 2, 500), chance) is None
+
+
+def test_backtest_finds_a_real_link_but_not_a_fake_one():
+    data = fake_prices(1500, start="2020-01-02")
+    us = fake_us("2019-06-03", 2000)
+    assert not sp.beats_baseline(sp.backtest(*known(data, us))["all"])
+    # 讓台股跟著前一晚的美股走
+    night = np.log(us["TSM"]).diff().shift(1).reindex(data["date"]).to_numpy()
+    data["close"] = 20 * np.cumprod(1 + night)
+    data["value"] = data["close"] * data["volume"]
+    result = sp.backtest(*known(data, us))
+    assert result["all"]["accuracy"] > 0.85 and sp.beats_baseline(result["all"])
+
+
+def known(data, us):
+    x, y, dates, usable = samples(data, us)
+    return x[:-1][usable], y[usable], dates[usable]
+
+
+def test_run_needs_the_latest_us_session(tmp_path, capsys):
+    data, us = fake_prices(1500, start="2020-01-02"), fake_us("2019-06-03", 2000)
+    write_excel(tmp_path / "1234-a.xlsx", data)
+    chance, _ = sp.run("1234", tmp_path, us)
+    assert 0 < chance < 1 and "這一天已經過去了" in capsys.readouterr().out
+    chance, _ = sp.run("1234", tmp_path, us[us.index < data["date"].iloc[-1]])
+    assert chance is None and "還不能預測" in capsys.readouterr().out
+
+
+def test_us_holidays():
+    # 台股 7/7（一）開盤前，最後一場美股是 7/3：7/4 國慶日休市
+    assert pd.Timestamp("2025-07-07") - sp.US_BUSINESS_DAY == pd.Timestamp("2025-07-03")
+    assert pd.Timestamp("2026-12-21") - sp.US_BUSINESS_DAY == pd.Timestamp("2026-12-18")
+
+
+def test_damaged_us_file_is_downloaded_again(tmp_path, monkeypatch):
+    path = tmp_path / "us.csv"
+    good = pd.DataFrame(1.0, index=pd.bdate_range("2026-01-01", "2026-12-18"), columns=sp.US_SYMBOLS)
+    needed = pd.Timestamp("2026-12-18")
+    text = good.to_csv()
+    monkeypatch.setattr(sp, "download_us", lambda p: Path(p).write_text(text))
+    for damaged in ("", "<html>", text.splitlines()[0], text[:-30], "date,SPY\n2026-12-18,1\n"):
+        path.write_text(damaged)
+        assert len(sp.load_us(needed, path)) == len(good)
+
+    def offline(path):
+        raise OSError("offline")
+    monkeypatch.setattr(sp, "download_us", offline)
+    assert len(sp.load_us(pd.Timestamp("2026-12-24"), path)) == len(good)   # 離線時先用舊資料
+    path.write_text("")
+    with pytest.raises(SystemExit, match="無法下載美股資料"):
+        sp.load_us(needed, path)

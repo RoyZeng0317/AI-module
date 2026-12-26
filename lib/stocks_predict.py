@@ -1,39 +1,62 @@
-"""用過去 30 個交易日的價量，預測下一個交易日的收盤價會不會上漲。
+"""用自己過去的價量，加上前一晚已收盤的美股，預測下一個交易日的收盤價會不會上漲。
 
-需要的套件：pip install tensorflow pandas openpyxl
-    python lib/stocks_predict.py                    # 訓練、回測、預測 6116
+需要的套件：pip install scikit-learn pandas openpyxl pyarrow huggingface_hub
+    python lib/stocks_predict.py                    # 回測並預測 6116
     python lib/stocks_predict.py --stock 2330       # 換一檔股票（data/Stocks Info/ 裡有的都可以）
-    python lib/stocks_predict.py --predict          # 用上次訓練好的模型直接預測，不重新訓練
+    python lib/stocks_predict.py --stock all        # 全部股票
 
+美股在台北時間清晨收盤，台股 9 點才開盤，所以開盤前就能知道。每次執行都會重新訓練，只要幾秒。
+預測的是「和前一天收盤價相比」，美股的影響多半在開盤那一刻就反映了，所以猜對不等於開盤買進會賺。
 股價沒有還原除權息：超過漲跌幅上限的分割、減資會排除，但小於 10% 的除息仍會被當成下跌。
 僅供學習，不是投資建議。
 """
 import argparse
-import json
 import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.holiday import (AbstractHolidayCalendar, GoodFriday, Holiday, USLaborDay,
+                                    USMartinLutherKingJr, USMemorialDay, USPresidentsDay,
+                                    USThanksgivingDay, nearest_workday, sunday_to_monday)
+from pandas.tseries.offsets import CustomBusinessDay
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "data" / "Stocks Info"
-OUT_DIR = BASE_DIR / "lib" / "stocks_runs"
+US_CACHE = BASE_DIR / "lib" / "stocks_runs" / "us_market.csv"
+US_SOURCE = "hf://datasets/defeatbeta/yahoo-finance-data/data/US/stock_prices.parquet"   # 每天更新，ODC-BY 授權
 
-WINDOW = 30
-FEATURES = ["漲跌幅", "收盤／當日均價", "收盤／5日均價", "收盤／20日均價", "成交值／20日均值"]
-WARMUP = 19          # 20 日均線需要先有 19 天
+# 大盤、台積電與聯電的美國掛牌，以及和台灣電子業連動的公司
+US_SYMBOLS = ["SPY", "TSM", "UMC", "ASX", "MU", "AMD", "NVDA", "AMAT", "LRCX", "AAPL",
+              "GLW", "INTC", "QCOM", "MSFT", "CHT"]
+
+
+class USMarketHolidays(AbstractHolidayCalendar):
+    rules = [Holiday("元旦", month=1, day=1, observance=sunday_to_monday), USMartinLutherKingJr, USPresidentsDay,
+             GoodFriday, USMemorialDay,
+             Holiday("六月節", month=6, day=19, start_date="2022-06-19", observance=nearest_workday),
+             Holiday("國慶日", month=7, day=4, observance=nearest_workday), USLaborDay, USThanksgivingDay,
+             Holiday("聖誕節", month=12, day=25, observance=nearest_workday)]
+
+
+US_BUSINESS_DAY = CustomBusinessDay(calendar=USMarketHolidays())
+WARMUP = 60           # 60 日均線需要的天數
 PRICE_LIMIT = 0.1005  # 台股漲跌幅上限 10%，超過的一定是分割、減資或除權息，不是真的漲跌
 LEVERAGED_LIMIT = 0.2005  # 國內兩倍槓桿 ETF（代號結尾是 L，例如 00631L）的上限是 20%
 VAL_START, TEST_START = "2023-01-01", "2025-01-01"
+TARGET = 0.75         # 「有把握」的標準：扣掉誤差後，驗證期間的準確率仍有 75%
+
+
+def stock_codes(data_dir=DATA_DIR):
+    return sorted({p.name.split("-")[0] for p in Path(data_dir).glob("[!~]*-*.xlsx")})
 
 
 def find_file(code, data_dir=DATA_DIR):
     """同一檔股票有多份時，用檔名結束日期最新的那份。"""
     files = sorted(Path(data_dir).glob(f"{code}-*.xlsx"), key=lambda p: p.stem.split("-")[-1])
     if not files:
-        codes = sorted({p.name.split("-")[0] for p in Path(data_dir).glob("[!~]*-*.xlsx")})
-        raise SystemExit(f"找不到股票 {code} 的資料，目前有：{'、'.join(codes) or '（沒有任何檔案）'}")
+        codes = "、".join(stock_codes(data_dir))
+        raise SystemExit(f"找不到股票 {code} 的資料，目前有：{codes or '（沒有任何檔案）'}")
     return files[-1]
 
 
@@ -65,71 +88,109 @@ def price_limit(code):
     return LEVERAGED_LIMIT if code.upper().endswith("L") else PRICE_LIMIT
 
 
-def make_samples(data, limit=PRICE_LIMIT):
-    """回傳 x、y、答案日期、答案是否可用；最後一筆的答案是還沒發生的下一個交易日。"""
-    if len(data) < WARMUP + WINDOW:
-        raise SystemExit(f"至少需要 {WARMUP + WINDOW} 個交易日，只有 {len(data)} 個")
+def download_us(path=US_CACHE):
+    """下載美股收盤價，存成一個小 CSV。"""
+    rows = pd.read_parquet(US_SOURCE, columns=["symbol", "report_date", "close"],
+                           filters=[("symbol", "in", US_SYMBOLS), ("report_date", ">=", "2008-06-01")])
+    table = rows.assign(close=rows["close"].astype(float)).pivot(index="report_date", columns="symbol", values="close")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # 先寫到暫存檔再換名字，中途斷掉才不會留下壞掉的檔案
+    temporary = path.with_suffix(".tmp")
+    table[US_SYMBOLS].sort_index().ffill().dropna().to_csv(temporary)
+    os.replace(temporary, path)
+
+
+def read_us(path):
+    """讀取存好的美股資料；沒有檔案或內容不完整就回傳 None，讓它重新下載。"""
+    try:
+        table = pd.read_csv(path, index_col=0, parse_dates=True)
+    except (OSError, ValueError):
+        return None
+    complete = (list(table.columns) == US_SYMBOLS and len(table) and isinstance(table.index, pd.DatetimeIndex)
+                and not table.isna().any().any())
+    return table if complete else None
+
+
+def load_us(needed, path=US_CACHE):
+    """needed 是這次預測需要的最後一個美股交易日，手上的資料不夠新就重新下載。"""
+    table = read_us(path)
+    if table is not None and table.index[-1] >= needed:
+        return table
+    print("下載美股資料…")
+    try:
+        download_us(path)
+    except Exception as error:   # 網路、套件、來源格式都可能出錯，有舊資料就先用舊的
+        if table is None:
+            raise SystemExit(f"無法下載美股資料，請檢查網路與套件（{type(error).__name__}: {error}）")
+        print(f"下載失敗，先用舊資料（{type(error).__name__}）")
+    table = read_us(path)
+    if table is None:
+        raise SystemExit("下載的美股資料不完整，請稍後再試")
+    return table
+
+
+def next_weekday(date):
+    """下一個平日。台股如果剛好休市，實際會是更晚的日子，要等開盤前再跑一次。"""
+    return date + pd.offsets.BDay(1)
+
+
+def make_samples(data, us, limit=PRICE_LIMIT):
+    """回傳特徵、答案、答案日期、答案是否可用；最後一列是還沒發生的下一個交易日，沒有答案。"""
+    if len(data) <= WARMUP:
+        raise SystemExit(f"至少需要 {WARMUP + 1} 個交易日，只有 {len(data)} 個")
     change = data["close"].pct_change().fillna(0)
     event = change.abs() > limit
     change = change.mask(event, 0)
     price = (1 + change).cumprod()    # 去掉分割、減資造成的假漲跌
-    average = data["value"] / data["volume"]
-    table = np.column_stack([
-        change,
-        data["close"] / average - 1,
-        price / price.rolling(5).mean() - 1,
-        price / price.rolling(20).mean() - 1,
-        np.log(data["value"] / data["value"].rolling(20).mean()),
-    ])[WARMUP:]
-    x = np.lib.stride_tricks.sliding_window_view(table, WINDOW, axis=0).transpose(0, 2, 1)
-    first = WARMUP + WINDOW           # 第一個答案所在的列
-    y = (change[first:] > 0).to_numpy(int)
-    return x.astype("float32"), y, data["date"][first:].to_numpy(), ~event[first:].to_numpy()
+    value = data["value"]
+    own = pd.DataFrame({
+        "漲跌幅": change, "前1天漲跌幅": change.shift(1), "前2天漲跌幅": change.shift(2),
+        "收盤／5日均價": price / price.rolling(5).mean() - 1,
+        "收盤／20日均價": price / price.rolling(20).mean() - 1,
+        "收盤／60日均價": price / price.rolling(60).mean() - 1,
+        "收盤／當日均價": data["close"] / (value / data["volume"]) - 1,
+        "成交值／20日均值": np.log(value / value.rolling(20).mean()),
+        "20日波動": change.rolling(20).std(),
+    })
+    # 第 i 列用到第 i 天收盤為止的資料，答案是第 i+1 天
+    days = pd.DatetimeIndex([*data["date"], next_weekday(data["date"].iloc[-1])])
+    # 美股日期必須早於台股日期：同一天的美股要到隔天清晨才收盤，用了就是偷看
+    latest = us.index.searchsorted(days, side="left") - 1
+    if latest[0] < 0:
+        raise SystemExit("美股資料開始的日期太晚，涵蓋不到這檔股票")
+    overnight = np.diff(np.log(us.to_numpy())[latest], axis=0)
+    x = own.join(pd.DataFrame(overnight, columns=us.columns, index=own.index)).iloc[WARMUP - 1:]
+    y = (change[WARMUP:] > 0).to_numpy(int)
+    return x, y, days[WARMUP:-1], ~event[WARMUP:].to_numpy()
 
 
-def build_model(train_x):
-    from tensorflow.keras import Sequential, layers
-    normalize = layers.Normalization()
-    normalize.adapt(train_x)          # 平均與標準差只看訓練資料
-    model = Sequential([
-        layers.Input(shape=(WINDOW, len(FEATURES))),
-        normalize,
-        layers.LSTM(64, return_sequences=True),
-        layers.LSTM(32),
-        layers.Dense(16, activation="relu"),
-        layers.Dropout(0.3),
-        layers.Dense(1, activation="sigmoid"),
-    ])
-    model.compile(optimizer="adam", loss="binary_crossentropy", metrics=["accuracy"])
-    return model
+def build_model():
+    from sklearn.ensemble import ExtraTreesClassifier
+    # 只用四分之一的 CPU 執行緒，電腦不會吵也不會卡
+    return ExtraTreesClassifier(300, min_samples_leaf=20, max_features=0.4, random_state=0,
+                                n_jobs=max(1, (os.cpu_count() or 4) // 4))
 
 
-def limit_cpu():
-    """只用四分之一的 CPU 執行緒，訓練時電腦不會吵也不會卡。要在 TensorFlow 開始計算前呼叫。"""
-    import tensorflow as tf
-    tf.config.threading.set_intra_op_parallelism_threads(max(1, (os.cpu_count() or 4) // 4))
-    tf.config.threading.set_inter_op_parallelism_threads(1)
+def fit_predict(x, y, train_rows, test_rows):
+    model = build_model().fit(x[train_rows], y[train_rows])
+    return model.predict_proba(x[test_rows])[:, 1]
 
 
-def split_by_date(dates):
-    """依時間先後切成訓練、驗證、測試，不能隨機打散，否則會用未來預測過去。"""
-    is_train = dates < np.datetime64(VAL_START)
-    is_test = dates >= np.datetime64(TEST_START)
-    return is_train, ~is_train & ~is_test, is_test
+def pick_threshold(y, chance):
+    """找出把握要多高，驗證期間的準確率扣掉誤差後才有 75%；找不到就回傳 None。
 
-
-def backtest(x, y, dates, epochs=40, verbose=2):
-    """用驗證集決定訓練幾輪，再用沒看過的測試期間評分。"""
-    from tensorflow.keras.callbacks import EarlyStopping
-    is_train, is_val, is_test = split_by_date(dates)
-    if not (is_train.any() and is_val.any() and is_test.any()):
-        raise SystemExit(f"資料太短，需要從 {VAL_START} 之前涵蓋到 {TEST_START} 之後")
-    model = build_model(x[is_train])
-    stopper = EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)
-    history = model.fit(x[is_train], y[is_train], validation_data=(x[is_val], y[is_val]),
-                        epochs=epochs, batch_size=128, callbacks=[stopper], verbose=verbose)
-    chance = model.predict(x[is_test], verbose=0)[:, 0]
-    return int(np.argmin(history.history["val_loss"])) + 1, score(y[is_train], y[is_test], chance)
+    門檻是從好幾個裡挑出來的，剛好 75% 多半是運氣，換一段期間就會掉下來，所以要扣掉誤差。
+    """
+    confidence = np.abs(chance - 0.5)
+    correct = (chance >= 0.5) == y
+    for share in np.arange(1, 0.05, -0.1):
+        threshold = np.quantile(confidence, 1 - share)
+        chosen = confidence >= threshold
+        accuracy, days = correct[chosen].mean(), chosen.sum()
+        if days >= 30 and accuracy - 1.96 * np.sqrt(accuracy * (1 - accuracy) / days) >= TARGET:
+            return float(threshold)
+    return None
 
 
 def score(train_y, test_y, chance):
@@ -137,105 +198,94 @@ def score(train_y, test_y, chance):
     guess = int(train_y.mean() > 0.5)
     correct, baseline = (chance >= 0.5) == test_y, test_y == guess
     difference = correct.astype(float) - baseline
-    said_up = chance >= 0.5
+    days = len(test_y)
     return {
-        "days": len(test_y),
-        "accuracy": float(correct.mean()),
-        "baseline": float(baseline.mean()),
-        "baseline_guess": "上漲" if guess else "未上漲",
-        "margin": float(1.96 * difference.std() / np.sqrt(len(test_y))),   # 95% 誤差範圍
-        "said_up": int(said_up.sum()),
-        "said_up_correct": int(test_y[said_up].sum()),
+        "days": days,
+        "accuracy": float(correct.mean()) if days else 0.0,
+        "baseline": float(baseline.mean()) if days else 0.0,
+        "margin": float(1.96 * difference.std() / np.sqrt(days)) if days else 0.0,   # 95% 誤差範圍
     }
 
 
-def print_score(result):
-    gap = result["accuracy"] - result["baseline"]
-    print(f"\n回測（{TEST_START} 之後，{result['days']} 個交易日，訓練時沒看過）")
-    print(f"  模型準確率 {result['accuracy']:.1%}，永遠猜{result['baseline_guess']} {result['baseline']:.1%}，"
-          f"差距 {gap * 100:+.1f} 個百分點（誤差範圍 ±{result['margin'] * 100:.1f}）")
-    print(f"  模型說會漲 {result['said_up']} 天，真的漲 {result['said_up_correct']} 天")
-    if gap > result["margin"]:
-        print("  結論：這段期間比固定猜法好")
-    elif gap < -result["margin"]:
-        print("  結論：比固定猜法差，不要相信這個模型")
-    elif result["margin"] == 0:
-        print("  結論：模型每天都猜同一邊，等於固定猜法，沒有預測能力")
-    else:
-        print("  結論：和固定猜法分不出高下，還不能說它會預測")
+def backtest(x, y, dates):
+    """依時間先後切分：用驗證期間決定把握門檻，再用沒看過的測試期間評分。"""
+    is_train = np.asarray(dates < VAL_START)
+    is_test = np.asarray(dates >= TEST_START)
+    is_val = ~is_train & ~is_test
+    if min(is_train.sum(), is_val.sum(), is_test.sum()) < 30:
+        raise SystemExit(f"資料太短，需要從 {VAL_START} 之前涵蓋到 {TEST_START} 之後")
+    threshold = pick_threshold(y[is_val], fit_predict(x, y, is_train, is_val))
+    known, test_y = y[~is_test], y[is_test]
+    chance = fit_predict(x, y, ~is_test, is_test)
+    result = {"all": score(known, test_y, chance), "threshold": threshold, "confident": None}
+    if threshold is not None:
+        chosen = np.abs(chance - 0.5) >= threshold
+        result["confident"] = score(known, test_y[chosen], chance[chosen])
+    return result
 
 
-def print_prediction(code, data, model, result):
-    x = make_samples(data, price_limit(code))[0]
-    chance = float(model.predict(x[-1:], verbose=0)[0, 0])
-    print(f"\n{code} 資料到 {data['date'].iloc[-1]:%Y-%m-%d}，收盤 {data['close'].iloc[-1]:g} 元")
-    print(f"下一個交易日預測：{'上漲' if chance >= 0.5 else '未上漲（下跌或平盤）'}")
-    print(f"模型分數 {chance:.3f}（0.5 以上算上漲；這不是實際的上漲機率）")
-    if result["accuracy"] - result["baseline"] <= result["margin"]:
-        print("注意：回測沒有贏過固定猜法，這個預測不能當作依據。")
-    print("僅供學習，不是投資建議。")
-    return chance
+def describe(result):
+    return (f"{result['accuracy']:.1%}（固定猜法 {result['baseline']:.1%}，"
+            f"差距 {(result['accuracy'] - result['baseline']) * 100:+.1f} ±{result['margin'] * 100:.1f} 個百分點）")
 
 
-def train(code, epochs=40, seed=0, data_dir=DATA_DIR, out_dir=OUT_DIR, verbose=2):
-    from tensorflow import keras
-    keras.utils.set_random_seed(seed)
+def beats_baseline(result):
+    return result["accuracy"] - result["baseline"] > result["margin"]
+
+
+def run(code, data_dir=DATA_DIR, us=None):
     data = read_prices(find_file(code, data_dir))
-    x, y, dates, usable = make_samples(data, price_limit(code))
+    target_day = next_weekday(data["date"].iloc[-1])
+    last_session = target_day - US_BUSINESS_DAY   # 目標日開盤前，最後一個已收盤的美股交易日
+    if us is None:
+        us = load_us(last_session)
+    x, y, dates, usable = make_samples(data, us, price_limit(code))
     known_x, known_y = x[:-1][usable], y[usable]
-    best, result = backtest(known_x, known_y, dates[usable], epochs, verbose)
-    print_score(result)
+    result = backtest(known_x, known_y, dates[usable])
+    everyday, confident = result["all"], result["confident"]
 
-    # 回測完，用全部資料以同樣輪數重新訓練，預測時才學得到最近的走勢
-    print(f"\n用全部資料重新訓練 {best} 輪，供預測使用（上面的準確率是重新訓練前量的）…")
-    model = build_model(known_x)
-    model.fit(known_x, known_y, epochs=best, batch_size=128, verbose=0)
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    model.save(out_dir / f"{code}.keras")
-    info = {"epochs": best, "trained_to": f"{data['date'].iloc[-1]:%Y-%m-%d}", "backtest": result}
-    (out_dir / f"{code}.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-    return print_prediction(code, data, model, result)
+    print(f"\n{code} 回測（{TEST_START} 之後，{everyday['days']} 個交易日，訓練時沒看過）")
+    print(f"  每天都預測：準確率 {describe(everyday)}")
+    if confident is None:
+        print(f"  有把握才預測：驗證期間找不到能穩定達到 {TARGET:.0%} 的條件")
+    elif confident["days"] == 0:
+        print("  有把握才預測：測試期間沒有符合條件的日子")
+    else:
+        print(f"  有把握才預測：準確率 {describe(confident)}，"
+              f"共 {confident['days']} 天，占 {confident['days'] / everyday['days']:.0%}")
 
-
-def predict(code, data_dir=DATA_DIR, out_dir=OUT_DIR):
-    from tensorflow import keras
-    path = Path(out_dir) / f"{code}.keras"
-    if not path.exists():
-        raise SystemExit(f"還沒訓練過 {code}，請先執行：python lib/stocks_predict.py --stock {code}")
-    data = read_prices(find_file(code, data_dir))
-    try:
-        info = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
-        trained_to, result = info["trained_to"], info["backtest"]
-        model = keras.models.load_model(path)
-    except (OSError, ValueError, KeyError) as error:
-        raise SystemExit(f"{code} 的模型檔損壞，請重新訓練：python lib/stocks_predict.py --stock {code}"
-                         f"（{type(error).__name__}）")
-    print(f"使用訓練到 {trained_to} 的模型")
-    print_score(result)
-    return print_prediction(code, data, model, result)
+    print(f"資料到 {data['date'].iloc[-1]:%Y-%m-%d}，收盤 {data['close'].iloc[-1]:g} 元")
+    if us.index[-1] < last_session:
+        # 少了最近一晚，美股特徵會變成 0，模型會以為美股沒漲沒跌
+        print(f"還不能預測 {target_day:%Y-%m-%d}：需要美股 {last_session:%Y-%m-%d} 的收盤，"
+              f"目前只到 {us.index[-1]:%Y-%m-%d}，請等資料更新後再執行。")
+        return None, result
+    chance = float(build_model().fit(known_x, known_y).predict_proba(x[-1:])[0, 1])
+    sure = result["threshold"] is not None and abs(chance - 0.5) >= result["threshold"]
+    print(f"預測 {target_day:%Y-%m-%d}：{'上漲' if chance >= 0.5 else '未上漲（下跌或平盤）'}，"
+          f"{'屬於有把握的日子' if sure else '沒有把握'}（模型分數 {chance:.3f}，不是實際的上漲機率）")
+    if target_day < pd.Timestamp.now().normalize():
+        print("注意：這一天已經過去了。要預測接下來的交易日，請先更新 data/Stocks Info 的 Excel。")
+    if not beats_baseline(everyday):
+        print("注意：每天都預測時沒有明顯贏過固定猜法，這檔股票的預測不能當作依據。")
+    return chance, result
 
 
 def main():
     parser = argparse.ArgumentParser(description="預測下一個交易日會不會上漲（僅供學習，不是投資建議）")
-    parser.add_argument("--stock", default="6116", help="股票代號，預設 6116")
-    parser.add_argument("--predict", action="store_true", help="用上次訓練好的模型，不重新訓練")
-    parser.add_argument("--epochs", type=int, default=40, help="最多訓練幾輪，沒進步會提早停")
-    parser.add_argument("--seed", type=int, default=0)
-    args = parser.parse_args()
-    if not args.stock.isalnum():
+    parser.add_argument("--stock", default="6116", help="股票代號，預設 6116；all 代表全部")
+    code = parser.parse_args().stock
+    if not code.isalnum():
         parser.error("--stock 只能是股票代號，例如 6116")
-    args.stock = args.stock.upper()   # 00631l 也能用
-    if args.epochs < 1:
-        parser.error("--epochs 至少要 1")
-    if not 0 <= args.seed < 2 ** 32:
-        parser.error("--seed 不能是負數或超過 2**32")
-    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-    limit_cpu()
-    if args.predict:
-        predict(args.stock)
+    if code.lower() != "all":
+        run(code.upper())
     else:
-        train(args.stock, args.epochs, args.seed)
+        for name in stock_codes():
+            try:
+                run(name)
+            except (SystemExit, Exception) as error:   # 某一檔太短或損壞，不影響其他檔
+                print(f"\n{name}：{error}")
+    print("\n模型主要學到的是「前一晚美股漲，台股就容易漲」。僅供學習，不是投資建議。猜對收盤漲跌，不等於開盤買進會賺錢。")
 
 
 if __name__ == "__main__":
