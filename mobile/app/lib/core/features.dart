@@ -1,3 +1,4 @@
+import 'package:live_qa/live_qa.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pages/voice.dart';
@@ -55,13 +56,14 @@ final features = <Feature>[
     route: '/api/detect',
     tab: 2,
   ),
-  const Feature(
+  Feature(
     id: 'live',
     title: '即時影像問答',
     subtitle: '開著鏡頭邊看邊問',
     icon: Icons.videocam_rounded,
     color: Color(0xFF84C9F2),
     route: '/ws/live',
+    page: (server, _) => LiveQaScreen(server: server),
   ),
   Feature(
     id: 'voice',

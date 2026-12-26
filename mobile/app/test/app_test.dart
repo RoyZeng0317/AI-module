@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:live_qa/live_qa.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sinco_app/core/api.dart';
@@ -12,6 +13,7 @@ import 'package:sinco_app/core/app_state.dart';
 import 'package:sinco_app/core/audio.dart';
 import 'package:sinco_app/core/chat_controller.dart';
 import 'package:sinco_app/core/reply.dart';
+import 'package:sinco_app/core/theme.dart';
 import 'package:sinco_app/core/voice_controller.dart';
 import 'package:sinco_app/main.dart';
 import 'package:sinco_app/pages/voice.dart';
@@ -462,6 +464,28 @@ void main() {
     await settle();
     expect(closed, 1);
     expect(audio.disposed, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('即時影像問答從首頁打開，也回得來', (tester) async {
+    final app = await state(server(routes: [...voiceRoutes, '/ws/live'], voice: FakeVoice()));
+    await tester.pumpWidget(SincoApp(state: app));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await settle();
+    await tester.ensureVisible(find.text('即時影像問答'));
+    await tester.tap(find.text('即時影像問答'));
+    await settle();
+    final screen = find.byType(LiveQaScreen);
+    expect(screen, findsOneWidget);
+    expect(Theme.of(tester.element(screen)).scaffoldBackgroundColor, Hue.bg);
+    await tester.tap(find.byType(BackButton));
+    await settle();
+    expect(screen, findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
