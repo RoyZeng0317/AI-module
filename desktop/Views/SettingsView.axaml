@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Sinco.Views.SettingsView">
+  <ScrollViewer>
+    <StackPanel Margin="40,26" Spacing="16" MaxWidth="820">
+      <TextBlock Classes="h2" Text="設定" />
+      <Border Classes="panel">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h3" Text="Sinco 伺服器" />
+          <TextBlock Classes="dim" Text="在這台電腦上執行就用 http://localhost:8080；也可以填另一台電腦的網址。" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBox Name="Server" AutomationProperties.Name="伺服器網址" />
+            <Button Name="ConnectButton" Grid.Column="1" Classes="gel" Content="測試並連線" Click="OnConnect" />
+          </Grid>
+          <TextBlock Name="ConnectError" Classes="error" IsVisible="False" />
+        </StackPanel>
+      </Border>
+      <Border Classes="panel">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h3" Text="專案資料夾" />
+          <TextBlock Classes="dim" Text="AI-module 所在的位置。用來在這台電腦上啟動 Sinco 和電腦操作。" />
+          <TextBlock Name="Project" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="soft" Content="選擇資料夾" Click="OnFolder" />
+            <Button Name="StopServer" Classes="soft" Content="關閉已啟動的 Sinco" Click="OnStopServer" />
+          </StackPanel>
+          <Expander Name="LogBox" Header="啟動紀錄" HorizontalAlignment="Stretch">
+            <SelectableTextBlock Name="LogText" TextWrapping="Wrap" FontFamily="{StaticResource Mono}" FontSize="12.5" />
+          </Expander>
+        </StackPanel>
+      </Border>
+      <Border Classes="panel">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h3" Text="外觀" />
+          <WrapPanel Name="Accents" ItemSpacing="10" LineSpacing="10" />
+          <ToggleSwitch Name="Calm" OnContent="減少動態效果：開" OffContent="減少動態效果：關" AutomationProperties.Name="減少動態效果" />
+        </StackPanel>
+      </Border>
+      <Border Name="PersonaBox" Classes="panel">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h3" Text="聊天角色" />
+          <WrapPanel Name="Personas" ItemSpacing="10" LineSpacing="10" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

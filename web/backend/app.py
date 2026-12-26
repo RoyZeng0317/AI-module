@@ -285,6 +285,16 @@ async def health():
     return {"status": "ok"}
 
 
+@router.get("/api/features")
+async def features_endpoint():
+    """給原生 App（desktop/、mobile/app/）判斷這台伺服器有哪些功能：App 每個
+    功能按鈕各自宣告需要的路由，這裡沒列出就鎖住。新增路由會自動出現，不用
+    另外登記。路徑不含 MOUNT_PREFIX。"""
+    paths = {getattr(route, "path", "") for route in router.routes}
+    paths = {path.removeprefix(MOUNT_PREFIX) for path in paths}
+    return {"api_version": 1, "routes": sorted(p for p in paths if p.startswith(("/api/", "/ws/")))}
+
+
 @router.get("/api/gpu_info")
 async def gpu_info_endpoint():
     return get_gpu_info()
@@ -623,7 +633,10 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
             raise HTTPException(status_code=404, detail="conversation not found")
 
     if conversation_id is not None and not use_gemma:
-        convo_store.append_message(conversation_id, "user", payload.message)
+        # 上一次問到一半失敗時，問題已經存進紀錄了；App 按「再試一次」不要再存一份。
+        previous = convo_store.get_conversation(conversation_id, client_id)["messages"][-1:]
+        if not previous or (previous[0]["role"], previous[0]["content"]) != ("user", payload.message):
+            convo_store.append_message(conversation_id, "user", payload.message)
 
     persona = payload.persona.strip() or DEFAULT_PERSONA
     force_mode = gemma_web.MODE if use_gemma else (payload.force_mode if payload.force_mode in MODEL_MODES else "auto")

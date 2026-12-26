@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Sinco.Controls"
+             x:Class="Sinco.Views.ChatView">
+  <Grid ColumnDefinitions="Auto,*">
+    <Border Name="Side" Width="256" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="14,18">
+      <Grid RowDefinitions="Auto,*">
+        <Button Classes="gel" HorizontalAlignment="Stretch" Click="OnNew" Content="新對話" Margin="0,0,0,18" ToolTip.Tip="Ctrl+N" />
+        <ScrollViewer Grid.Row="1">
+          <StackPanel Name="List" Spacing="3" Margin="0,0,6,0" />
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto" Margin="30,18,24,8">
+        <StackPanel>
+          <TextBlock Name="TitleText" Classes="h2" TextTrimming="CharacterEllipsis" MaxLines="1" />
+          <TextBlock Name="PersonaText" Classes="dim" />
+        </StackPanel>
+        <Button Name="Export" Grid.Column="1" Classes="soft" Click="OnExport" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExport}" Width="17" Height="17" /><TextBlock Text="匯出" /></StackPanel>
+        </Button>
+      </Grid>
+      <ScrollViewer Name="Scroll" Grid.Row="1">
+        <StackPanel Name="Messages" Spacing="12" Margin="30,10,30,20" MaxWidth="860" />
+      </ScrollViewer>
+      <StackPanel Name="Empty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+        <c:Orb Width="190" Height="190" />
+        <TextBlock Classes="h2" Text="從哪裡開始？" HorizontalAlignment="Center" />
+        <WrapPanel Name="Starters" HorizontalAlignment="Center" ItemSpacing="10" LineSpacing="10" />
+      </StackPanel>
+      <StackPanel Grid.Row="2" Margin="30,4,30,20" MaxWidth="860" Spacing="8">
+        <Border Name="SuggestBox" IsVisible="False" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="16" Padding="6">
+          <ListBox Name="Suggest" MaxHeight="230" Background="Transparent" Focusable="False" />
+        </Border>
+        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="24" Padding="8">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Button Name="Model" Classes="soft" VerticalAlignment="Bottom" ToolTip.Tip="選擇模型" />
+            <TextBox Name="Input" Grid.Column="1" Classes="bare" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="170"
+                     PlaceholderText="問 Sinco，或輸入 / 看指令" VerticalContentAlignment="Center" />
+            <Button Name="SendButton" Grid.Column="2" Classes="round primary" VerticalAlignment="Bottom" Click="OnSend" />
+          </Grid>
+        </Border>
+        <TextBlock Classes="dim" FontSize="12.5" HorizontalAlignment="Center" Text="Enter 送出，Shift+Enter 換行。Sinco 的回答可能有誤，重要的事請再確認。" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>
