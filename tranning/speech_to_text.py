@@ -543,8 +543,11 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         scheduler.load_state_dict(state["scheduler"])
-        history, stopper.best_loss, stopper.best_state = state["history"], state["best_loss"], state["best_state"]
-        stopper.epochs_without_improvement = state["bad_epochs"]
+        history, stopper.best_state = state["history"], state["best_state"]
+        if "best_ser" in state:
+            stopper.best_loss, stopper.epochs_without_improvement = state["best_ser"], state["bad_epochs"]
+        else:            # older runs kept the epoch with the lowest loss: go on from that epoch's error rate
+            stopper.best_loss = min(history, key=lambda h: h["val_loss"])["val_ser"]
         print(f"resuming after epoch {len(history)}", flush=True)
     for epoch in range(len(history) + 1, epochs + 1):
         random.seed(seed + epoch)                 # a resumed run draws the same batches/augmentation
@@ -597,7 +600,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
         stop = stopper.step(val_ser, model, epoch)        # the loss can rise while fewer syllables are wrong
         torch.save(stopper.best_state, out_dir / "best_model.pt")
         torch.save({"units": units, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
-                    "scheduler": scheduler.state_dict(), "history": history, "best_loss": stopper.best_loss,
+                    "scheduler": scheduler.state_dict(), "history": history, "best_ser": stopper.best_loss,
                     "best_state": stopper.best_state, "bad_epochs": stopper.epochs_without_improvement}, state_path)
         if stop:
             break

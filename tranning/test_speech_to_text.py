@@ -226,3 +226,17 @@ def test_gpu_load_rests_between_steps(tiny_model, monkeypatch):
     assert rests and all(r > 0 for r in rests)
     with pytest.raises(ValueError):
         train(epochs=1, gpu_load=0, **tiny_model)
+
+
+def test_resuming_a_run_that_tracked_the_loss(tiny_model):
+    train(epochs=2, **tiny_model)
+    path = tiny_model["out_dir"] / "training_state.pt"
+    state = stt.torch.load(path)
+    del state["best_ser"]
+    state["best_loss"], state["bad_epochs"] = -1.0, 7          # a loss nothing could beat if it were compared with SER
+    for h, loss, ser in zip(state["history"], (1.0, 2.0), (5.0, 0.1)):
+        h.update(val_loss=loss, val_ser=ser)
+    stt.torch.save(state, path)
+    train(epochs=3, resume=True, **tiny_model)
+    state = stt.torch.load(path)
+    assert state["best_ser"] == state["history"][-1]["val_ser"] < 5.0 and state["bad_epochs"] == 0
