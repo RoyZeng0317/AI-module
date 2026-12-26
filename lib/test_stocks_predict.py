@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -209,3 +210,29 @@ def test_damaged_us_file_is_downloaded_again(tmp_path, monkeypatch):
     path.write_text("")
     with pytest.raises(SystemExit, match="無法下載美股資料"):
         sp.load_us(needed, path)
+
+
+def yahoo_reply(days, end_hour=16):
+    stamps = [int(pd.Timestamp(f"{day} 09:30", tz="America/New_York").timestamp()) for day in days]
+    end = int(pd.Timestamp(f"{days[-1]} {end_hour}:00", tz="America/New_York").timestamp())
+    return json.dumps({"chart": {"result": [{
+        "timestamp": stamps, "meta": {"currentTradingPeriod": {"regular": {"start": stamps[-1], "end": end}}},
+        "indicators": {"quote": [{"close": [100.0 + i for i in range(len(days))]}]}}]}}), end
+
+
+def test_yahoo_price_during_the_session_is_not_a_close():
+    reply, end = yahoo_reply(["2026-07-01", "2026-07-02"])
+    assert list(sp.parse_yahoo(reply, end - 60).index) == ["2026-07-01"]
+    assert list(sp.parse_yahoo(reply, end).index) == ["2026-07-01", "2026-07-02"]
+
+
+def test_backup_is_used_when_yahoo_fails(tmp_path, monkeypatch, capsys):
+    def blocked():
+        raise OSError("429")
+    table = pd.DataFrame(1.0, index=["2026-12-17", "2026-12-18"], columns=sp.US_SYMBOLS)
+    table.loc["2026-12-18", "TSM"] = np.nan        # 其中一檔還沒更新，那天就不能用
+    monkeypatch.setattr(sp, "from_yahoo", blocked)
+    monkeypatch.setattr(sp, "from_backup", lambda: table)
+    sp.download_us(tmp_path / "us.csv")
+    assert sp.read_us(tmp_path / "us.csv").index[-1] == pd.Timestamp("2026-12-17")
+    assert "備用來源" in capsys.readouterr().out
