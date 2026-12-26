@@ -77,6 +77,12 @@ LTX-Video 0.9，程式碼 Apache 2.0、權重另有 LTX 社群授權，年營收
 cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，這次只完成
 後端模組跟測試，`/image`、`/video` 指令本身的 UI 層還沒接，是刻意分開的下一步。**
 
+**生圖標準是「直接生圖」，不是躁點（擴散）生圖**（2026-12-25 決定）：`/image <描述>`（GUI、CLI）
+預設寫一支 Pillow 程式再執行（`tranning/imagegen/code_draw.py`，規則式、不需訓練）；
+`/image model <描述>` 用自訓的直接生圖模型（`tranning/imagegen/direct_draw.py`：VQ 圖塊編碼＋
+GPT 逐塊產生，沒有加躁／去躁步驟），未訓練時只說明、不拿程式畫圖頂替。`lib/SDXL.py` 是擴散模型，
+保留但不接到 `/image`。通過驗收的權重才放 `tranning/imagegen/direct_runs/default/`。
+
 ### sinco 核心模型（`tranning/`）
 
 字元級 seq2seq（GRU encoder + Luong attention GRU decoder），兩個獨立 checkpoint 不能混
@@ -124,6 +130,15 @@ python lib/img.py --train-t2i captions.json --epochs 100
 python lib/img.py --train-edit edits.json --epochs 100
 python lib/img.py --generate "a red circle" "a blue square"
 python lib/img.py --edit before.png "make it blue"
+
+# 不用躁點的生圖（見 to_do_list.md #55）；訓練依 #43 需逐次核准
+python -m tranning.imagegen.code_draw "天藍色背景，左上角黃色太陽，中間房子"
+python -m tranning.imagegen.code_draw --run my_drawing.py
+python -m tranning.imagegen.direct_draw --train data/imagegen_shapes/v1/train.json --val data/imagegen_shapes/v1/dev.json --out-dir tranning/imagegen/direct_runs/pilot_v1
+python -m tranning.imagegen.direct_draw --generate "紅色圓形" --out-dir tranning/imagegen/direct_runs/pilot_v1
+
+# 直接生圖第三輪：教材、訓練、驗收一行完成，中斷後重跑同一行會接續（需要 GPU）
+python -m tranning.imagegen.round3
 
 # 模糊變清晰（只需要一個清晰圖片資料夾，自動合成模糊配對，見 to_do_list.md #32）
 python lib/img.py --train-deblur path/to/sharp_photos/ --epochs 100

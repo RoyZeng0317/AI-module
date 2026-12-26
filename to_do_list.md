@@ -483,3 +483,13 @@
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
+
+55. [ ] 直接生圖，不用躁點（2026-12-25）
+    - [x] 寫程式生圖 `tranning/imagegen/code_draw.py`：中英文描述 → Pillow 程式 → 圖片；16 種圖形、17 種顏色、大小、數量、九宮格位置與「A 在 B 上面」。看不懂會說明，不亂畫
+    - [x] 直接生圖模型 `tranning/imagegen/direct_draw.py`：VQ 圖塊編碼＋GPT 逐塊產生，預設約 572 萬參數、64×64
+    - [x] `/image` 接上桌面 GUI 與 CLI（`lib/components/image_tools.py`）
+    - [x] 第一輪訓練（2026-12-25 已核准並執行）：嚴格評分 0/30，未達標、不啟用，見 [報告](Agent/ErrorLog/2026-12-25-直接生圖測試報告.md)
+    - [x] 第二輪訓練（2026-12-26，修正五次後停止）：看過的組合嚴格評分 9/24、沒看過 0/6，仍未達標、不啟用
+    - [ ] 第三輪（2026-12-26 已核准，由你在 RTX 4060 上執行）：`python -m tranning.imagegen.round3`，10 種顏色 × 8 種形狀，保留 8 種搭配給 dev、8 種給 test
+    - [ ] 網頁版還沒有 `/image`
+    - [ ] 要畫照片等級的內容，需要大量「圖片＋說明」配對資料，目前專案沒有

@@ -36,7 +36,7 @@ from lib.components.session_store import (
 # .md 指令定義檔跟這支程式檔不是同一個資料夾：這支在 app/components/，
 # 指令檔在旁邊的 app/command/ 底下
 COMMAND_DIR = Path(__file__).resolve().parent.parent / "command"
-BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data"}
+BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data", "image"}
 COMMANDS = sorted(BUILTIN_COMMANDS | {p.stem for p in COMMAND_DIR.glob("*.md")})
 
 # @ 檔案附加：預設候選清單以整個專案資料夾為根，打相對路徑、即使打出 "../"
@@ -77,7 +77,7 @@ MODEL_LABELS = {
 # （需求 #01：「選項框顯示，一樣可以 tab 快速鍵入」），用跟指令名稱建議
 # 完全相同的 Listbox/Tab/上下鍵機制，不是另外做一套 UI。
 ARG_SUGGESTIONS = {"model": MODEL_MODES, "resume": ["clear"], "conversations": ["list", "new", "open"],
-                   "data": ["analyze", "split", "kfold"]}
+                   "image": ["code", "model"], "data": ["analyze", "split", "kfold"]}
 
 # /resume 還原歷史時，補回 self.conversation.history 要跟 conversation.py 的
 # MAX_HISTORY_TURNS 保持同一個上限——這裡不直接 import conversation.py 是
@@ -238,6 +238,9 @@ class CommandPalette:
         if name == "see":
             self._run_see(arg)
             return
+        if name == "image":
+            self._run_image(arg)
+            return
 
         path = COMMAND_DIR / f"{name}.md"
         if not path.exists():
@@ -360,6 +363,26 @@ class CommandPalette:
         from lib.components.data_tools import run_data
         self._system_message("資料處理中…")
         threading.Thread(target=lambda: self.windows.after(0, self._system_message, run_data(arg)), daemon=True).start()
+
+    # /image [code|model] <描述>：不用躁點的生圖（見 image_tools.py），完成後把圖直接貼在對話裡。
+    def _run_image(self, arg: str):
+        import threading
+        from lib.components.image_tools import run_image
+        self._system_message("畫圖中…")
+        threading.Thread(target=lambda: self.windows.after(0, self._show_image, *run_image(arg)), daemon=True).start()
+
+    def _show_image(self, text: str, path: Path | None):
+        if path is not None:
+            from PIL import Image, ImageTk
+            with Image.open(path) as image:
+                image.thumbnail((400, 400))
+                photo = ImageTk.PhotoImage(image)
+            self._photos = [*getattr(self, "_photos", []), photo]  # Tk 不會自己保留圖片，沒有參照就會消失
+            self.chat_display.configure(state="normal")
+            self.chat_display.image_create(tk.END, image=photo)
+            self.chat_display.insert(tk.END, "\n")
+            self.chat_display.configure(state="disabled")
+        self._system_message(text)
 
     # /character：開啟獨立的角色卡瀏覽器視窗（需求 #02：不是 home_screen.py
     # 這個 GUI 本身），選好角色後回呼切換 self.conversation 的 persona。
