@@ -19,7 +19,9 @@ import json
 import sys
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path    
+from functools import wraps
+from pathlib import Path
+from threading import Lock
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe, built to live at the project root): see
@@ -29,6 +31,19 @@ else:
     DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CANDIDATES_PATH = DATA_DIR / "dialogue" / "auto_learn_candidates.json"
 PAIRS_PATH = DATA_DIR / "dialogue" / "pairs.json"
+
+
+# 網頁後端在執行緒裡回答（會存候選），同時使用者可能正用 /learn 核准：整段「讀、改、寫」
+# 要排隊，否則後寫的會蓋掉先寫的。
+_LOCK = Lock()
+
+
+def _one_at_a_time(func):
+    @wraps(func)
+    def locked(*args, **kwargs):
+        with _LOCK:
+            return func(*args, **kwargs)
+    return locked
 
 
 def _load(path: Path) -> list[dict]:
@@ -45,6 +60,7 @@ def _save(entries: list[dict], path: Path) -> None:
     path.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+@_one_at_a_time
 def save_candidate(prompt: str, reply: str, topic: str, source: str = "duckduckgo",
                     path: Path | None = None) -> dict:
     """Record a live web-lookup result as a training candidate. Deduped by
@@ -71,10 +87,12 @@ def save_candidate(prompt: str, reply: str, topic: str, source: str = "duckduckg
     return entry
 
 
+@_one_at_a_time
 def list_candidates(path: Path | None = None) -> list[dict]:
     return _load(path or CANDIDATES_PATH)
 
 
+@_one_at_a_time
 def approve_candidate(candidate_id: str, candidates_path: Path | None = None,
                        pairs_path: Path | None = None) -> bool:
     """Move a candidate into the real training set (data/dialogue/pairs.json) and
@@ -98,6 +116,7 @@ def approve_candidate(candidate_id: str, candidates_path: Path | None = None,
     return True
 
 
+@_one_at_a_time
 def reject_candidate(candidate_id: str, path: Path | None = None) -> bool:
     path = path or CANDIDATES_PATH
     entries = _load(path)

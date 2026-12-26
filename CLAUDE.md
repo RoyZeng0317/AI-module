@@ -92,6 +92,10 @@ cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，
 使用者自己執行 `--download` 後才會啟用。語音辨識仍是自己從零訓練的。網頁／原生 App 用
 `POST /api/voice/transcribe`、`POST /api/voice/speak`（沒有模型時回 503）。
 
+**會算很久的工作不要直接寫在 async 路由裡**（`web/backend/app.py`）：否則算完之前整個後端都停住。用
+`_run_on()` 交給專用執行緒：聊天模型 `_ANSWERING`、看圖 `_LOOKING`、`/data` 等檔案處理 `_FILES`，同類工作依序做，
+不會同時搶顯示卡。讀寫 JSON 紀錄檔則留在事件迴圈，才不會互相覆寫。
+
 **照片與即時畫面用不同大小的 YOLO**（`web/backend/detector.py`）：即時串流用 `detect()`
 （yolo26n），單張照片用 `detect_photo()`（yolo26m，下載失敗自動退回 yolo26n）；讀圖一律用
 `load_image()`，`cv2.imread()` 在 Windows 讀不到中文路徑。

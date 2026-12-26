@@ -427,6 +427,7 @@ _state = {
     "page": None,  # 目前頁面，見 go()
     "online": None,  # None＝還在連線；True／False＝後端有沒有回應
     "thinking": False,  # 正在等 Sinco 回答
+    "pending_reply": None,  # 等回答時的（對話 id、等待中的泡泡）
     "photo": None,  # 影像辨識頁目前的照片（JPEG Blob）
     "photo_job": 0,  # 換照片時加一，晚到的舊結果就不會蓋掉新照片
     "conversation_id": None,
@@ -1142,6 +1143,7 @@ async def _send_chat_once(text):
     _append_chat("user", text)
     pending = _append_chat("assistant", "…", pending=True)
     _state["thinking"] = True
+    _state["pending_reply"] = (conversation_id, pending)
     _sync_mood()
 
     try:
@@ -1175,6 +1177,7 @@ async def _send_chat_once(text):
             _dom["chat_input"].value = text
     finally:
         _state["thinking"] = False
+        _state["pending_reply"] = None
         _sync_mood()
         _dom["chat_send"].disabled = False
         # 等待時使用者可能已經在別處打字（例如重新命名對話），不搶走焦點
@@ -1220,6 +1223,11 @@ async def switch_conversation(conversation_id):
     _state["conversation_id"] = conversation_id
     _disarm_clear()  # 確認清除只對按下去的那則對話有效
     _render_messages(conv["messages"])
+    waiting = _state["pending_reply"]
+    if waiting and waiting[0] == conversation_id and conv["messages"] and conv["messages"][-1]["role"] == "user":
+        # 切走再切回來，答案還沒好：把原本等待中的泡泡放回去
+        _dom["chat_log"].appendChild(waiting[1].closest(".message"))
+        _dom["chat_log"].scrollTop = _dom["chat_log"].scrollHeight
     _close_mobile_sidebar()
     await refresh_history_list()
 

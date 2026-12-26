@@ -7,10 +7,12 @@ Run:
 Then open http://localhost:8080/
 """
 
-import io, json, os, sys, time, wave
+import asyncio, io, json, os, sys, time, wave
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 BACKEND_DIR = Path(__file__).resolve().parent
 # 真正會被瀏覽器執行的 PyScript 前端（index.html/style.css/action.py，以及
@@ -94,7 +96,7 @@ import usage_store
 import region_signals
 from security_headers import PYSCRIPT_CSP, SecurityHeadersMiddleware, security_headers
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
-from detector import detect
+from detector import detect, load_image
 from function import read_as_chat_content
 from gpu_info import get_gpu_info
 from memory_store import CATEGORIES as MEMORY_CATEGORIES
@@ -184,6 +186,24 @@ def _start_charge(connection: HTTPConnection) -> str:
             detail=f"已達 {window_hours} 小時內的字數使用上限（{usage_store.USAGE_CHAR_LIMIT} 字），請稍後再試",
         )
     return client_id
+
+
+# ═══════════════════════════════════════════════════════════════
+# 聊天模型與影像辨識不能直接在 async 路由裡跑：算完之前整個後端都停住，切換頁面、
+# 讀對話紀錄、其他裝置全都要等。聊天、看圖、檔案處理各給一條專用執行緒，同類工作依序做，兩個問題不會
+# 同時搶顯示卡，YOLO 也不會被兩條執行緒同時使用；排隊中的請求不占用共用執行緒池。
+# ═══════════════════════════════════════════════════════════════
+_ANSWERING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-answer")
+_LOOKING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-look")
+_FILES = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-files")   # /data 不可同時寫進同一個輸出資料夾
+
+
+async def _run_on(worker: ThreadPoolExecutor, func, *args, **kwargs):
+    return await asyncio.get_running_loop().run_in_executor(worker, lambda: func(*args, **kwargs))
+
+
+# 同一個對話一次只回答一題：第二題要等第一題的回覆存好，紀錄才不會變成「問、問、答、答」。
+_conversation_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -384,7 +404,7 @@ async def features_endpoint():
 
 @router.get("/api/gpu_info")
 async def gpu_info_endpoint():
-    return get_gpu_info()
+    return await run_in_threadpool(get_gpu_info)
 
 
 @router.get("/api/commands")
@@ -404,8 +424,11 @@ async def commands_endpoint(request: Request):
     }
 
 
-def _detect_payload(connection, image, conf: float) -> dict:
+def _detect_payload(connection, data: bytes, conf: float) -> dict:
     """/api/detect 與 /ws/detect 共用：管理員的畫面先過內容規則，再做物件偵測。"""
+    image = load_image(data)
+    if image is None:
+        return {"detections": [], "width": 0, "height": 0, "error": "could not decode image"}
     h, w = image.shape[:2]
     reason = content_guard.block_reason(image) if admin_gui.is_admin(connection) else None
     if reason:
@@ -416,10 +439,7 @@ def _detect_payload(connection, image, conf: float) -> dict:
 @router.post("/api/detect")
 async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = 0.35):
     data = await frame.read()
-    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        return {"detections": [], "width": 0, "height": 0, "error": "could not decode image"}
-    return _detect_payload(request, image, conf)
+    return await _run_on(_LOOKING, _detect_payload, request, data, conf)
 
 
 @router.websocket("/ws/detect")
@@ -431,11 +451,7 @@ async def detect_stream(ws: WebSocket, conf: float = 0.35):
     try:
         while True:
             data = await ws.receive_bytes()
-            image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
-            if image is None:
-                await ws.send_json({"detections": [], "width": 0, "height": 0, "error": "could not decode image"})
-                continue
-            await ws.send_json(_detect_payload(ws, image, conf))
+            await ws.send_json(await _run_on(_LOOKING, _detect_payload, ws, data, conf))
     except WebSocketDisconnect:
         pass
 
@@ -658,6 +674,17 @@ def _run_local_command(message: str, admin: bool = False) -> tuple[str, str] | N
     return "reply", f"未知指令：/{name}（輸入 /help 查看可用指令）"
 
 
+async def _handle_local_command(message: str, admin: bool) -> tuple[str, str] | None:
+    """會花時間的本機指令（看圖、資料分析、讀檔）移到執行緒；其他只讀寫小檔案，留在
+    事件迴圈依序執行，紀錄檔才不會被兩個請求同時改寫。"""
+    name = message[1:].partition(" ")[0].strip().lower() if message.startswith("/") else ""
+    if name == "see":
+        return await _run_on(_LOOKING, _run_local_command, message, admin=admin)
+    if name in ("data", "open", "preview"):
+        return await _run_on(_FILES, _run_local_command, message, admin=admin)
+    return _run_local_command(message, admin=admin)
+
+
 def _build_chat_history(conversation_id: str | None, client_id: str) -> list[tuple[str, str]]:
     """本地Transformer與明確選用的NVIDIA模式共用此歷史快照，
     history直接從這個對話已經存下來的訊息現算，不用
@@ -704,6 +731,13 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     request.state.region_assessment = assessment
     app.state.region_assessments.append(assessment)
 
+    if payload.conversation_id is None:
+        return await _answer_chat(payload, request, client_id, usage_id, use_gemma)
+    async with _conversation_locks.setdefault(payload.conversation_id, asyncio.Lock()):
+        return await _answer_chat(payload, request, client_id, usage_id, use_gemma)
+
+
+async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, usage_id: str, use_gemma: bool) -> dict:
     conversation_id = payload.conversation_id
     if conversation_id is not None:
         # 帶 conversation_id 上來就代表呼叫端要把這則訊息存進紀錄，必須先驗證
@@ -726,7 +760,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     out_dir = DEFAULT_OUT_DIR if persona.lower() in ("sinco", "default", "reset") else CHARACTER_CHAT_DIR
 
     trace = "本機指令處理"
-    outcome = _run_local_command(payload.message.strip(), admin=admin_gui.is_admin(request))
+    outcome = await _handle_local_command(payload.message.strip(), admin=admin_gui.is_admin(request))
     if outcome is not None and outcome[0] == "reply":
         reply = outcome[1]
     else:
@@ -741,8 +775,9 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
             trace = gemma_web.usage_trace(result)
         else:
             history = _build_chat_history(conversation_id, client_id) if conversation_id and force_mode in ("auto", "sinco", "nvidia") else None
-            trace, reply = smart_reply_traced(model_message, out_dir=out_dir, force_mode=force_mode, history=history,
-                                          character=None if out_dir == DEFAULT_OUT_DIR else persona)
+            trace, reply = await _run_on(_ANSWERING, smart_reply_traced, model_message, out_dir=out_dir,
+                                         force_mode=force_mode, history=history,
+                                         character=None if out_dir == DEFAULT_OUT_DIR else persona)
         # /open、app/command/*.md 提示詞指令這兩種才會真的問模型，比照 CLI
         # 的 ask_model()：只有「真的問過模型」的這一輪才落地到 session.json，
         # /memory、/learn、/resume 這種純本機指令不記錄（跟 CLI 行為一致，
@@ -756,17 +791,22 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     if conversation_id is not None:
         if use_gemma:
             convo_store.append_message(conversation_id, "user", payload.message)
-        convo_store.append_message(conversation_id, "assistant", reply)
+            convo_store.append_message(conversation_id, "assistant", reply)
+        else:
+            # 回答期間對話可能被清空或刪除，這時不要留下一則沒有問題的回答。
+            current = convo_store.get_conversation(conversation_id, client_id)
+            if current and current["messages"][-1:] and current["messages"][-1]["role"] == "user":
+                convo_store.append_message(conversation_id, "assistant", reply)
 
     return {"reply": reply, "conversation_id": conversation_id, "trace": trace}
 
 
 # 手機即時影像問答（/ws/live、/api/live/*）；接在通用靜態檔案路由之前。
-# 用 lambda 包起來，測試替換 detect／smart_reply_traced 時才會生效。
+# 用 lambda 包起來，測試替換 detect／smart_reply_traced 時才會生效；跟上面的路由共用同一條執行緒。
 live_api.register(
     router,
-    detect=lambda image: detect(image),
-    chat=lambda text, history: smart_reply_traced(text, history=history or None),
+    detect=lambda image: _run_on(_LOOKING, detect, image),
+    chat=lambda text, history: _run_on(_ANSWERING, smart_reply_traced, text, history=history or None),
     # 即時影像問答跟 /api/chat 共用同一份頻率限制與用量上限
     start_charge=_start_charge,
     add_usage=lambda usage_id, chars: usage_store.add_usage(usage_id, chars),
