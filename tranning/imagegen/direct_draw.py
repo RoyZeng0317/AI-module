@@ -121,7 +121,10 @@ class ImageTokenizer(nn.Module):
 
     def loss(self, x):
         recon, _, commit = self(x)
-        return F.l1_loss(recon, x) + F.mse_loss(recon, x) + 0.25 * commit
+        # 整張平均會被大片純色稀釋，邊緣差一點也幾乎沒有懲罰；所以另外盯住每張圖最差的 2% 像素
+        worst = (recon - x).abs().amax(1).flatten(1)
+        worst = worst.topk(max(1, worst.size(1) // 50), dim=1).values.mean()
+        return F.l1_loss(recon, x) + F.mse_loss(recon, x) + 0.1 * worst + 0.25 * commit
 
     @torch.no_grad()
     def encode(self, x):
@@ -249,6 +252,8 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
     """共用訓練迴圈：只保留驗證 loss 最低的權重，連續 patience 輪沒進步就停。"""
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     train_loader = DataLoader(train_set, batch_size, shuffle=True)
+    # 學習率慢慢降到接近 0：後期不再來回跳動，邊緣才會收斂到清楚
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * len(train_loader))
     val_loader = DataLoader(val_set, batch_size)
     best, stale, history, reason = float("inf"), 0, [], "epochs"
 
@@ -267,6 +272,7 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
+            schedule.step()
             total += loss.item() * len(batch[0])
         model.eval()
         with torch.no_grad():
@@ -290,8 +296,13 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
 
 
 def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, painter_epochs=60, batch_size=16,
-          lr=3e-4, patience=10, max_seconds=0, seed=42, device=None, **overrides):
+          lr=3e-4, patience=10, max_seconds=0, seed=42, device=None,
+          tokenizer_from=None, **overrides):
+    """painter_epochs=0 只訓練第一階段；tokenizer_from 沿用驗收過的第一階段（設定也一併沿用）。"""
     cfg = {**DEFAULTS, **overrides}
+    if tokenizer_from:
+        kept = json.loads((Path(tokenizer_from) / "tokenizer.json").read_text(encoding="utf-8"))
+        cfg.update({k: kept[k] for k in ("image_size", "downsample", "codebook_size", "code_dim", "channels")})
     if cfg["downsample"] not in (2, 4, 8, 16) or cfg["image_size"] % cfg["downsample"]:
         raise ValueError("downsample 必須是 2／4／8／16，且能整除 image_size")
     if cfg["dim"] % cfg["heads"] or cfg["channels"] % 8:
@@ -315,9 +326,19 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     out_dir.mkdir(parents=True, exist_ok=True)
 
     tokenizer = ImageTokenizer(cfg).to(device)
-    stage1 = _fit("圖塊編碼", tokenizer, lambda x: tokenizer.loss(x.float() / 255), TensorDataset(images),
-                  TensorDataset(val_images), out_dir / "tokenizer.pt", tokenizer_epochs, batch_size, lr, patience,
-                  deadline, device)
+    if tokenizer_from:
+        weights = (Path(tokenizer_from) / "tokenizer.pt").read_bytes()
+        (out_dir / "tokenizer.pt").write_bytes(weights)
+        tokenizer.load_state_dict(torch.load(out_dir / "tokenizer.pt", map_location=device, weights_only=True))
+        tokenizer.eval()
+        stage1 = {"reused_from": str(tokenizer_from)}
+    else:
+        stage1 = _fit("圖塊編碼", tokenizer, lambda x: tokenizer.loss(x.float() / 255), TensorDataset(images),
+                      TensorDataset(val_images), out_dir / "tokenizer.pt", tokenizer_epochs, batch_size, lr, patience,
+                      deadline, device)
+    (out_dir / "tokenizer.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    if not painter_epochs:
+        return {"seconds": round(time.monotonic() - began, 1), "tokenizer": stage1}
 
     def to_ids(batch):
         return torch.cat([tokenizer.encode(b.to(device).float() / 255).cpu() for b in batch.split(batch_size)])
@@ -338,6 +359,29 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     (out_dir / "config.json").write_text(json.dumps({"version": 1, "model": cfg, "vocab": vocab}, ensure_ascii=False,
                                                     indent=2), encoding="utf-8")
     return summary
+
+
+def reconstruct(out_dir, manifest, save_to, limit=0, device=None):
+    """驗收第一階段：把真圖編碼再還原存檔；還原不好就不必訓練第二階段。回傳給評分器用的 manifest。"""
+    out_dir, save_to = Path(out_dir), Path(save_to)
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    cfg = json.loads((out_dir / "tokenizer.json").read_text(encoding="utf-8"))
+    tokenizer = ImageTokenizer(cfg)
+    tokenizer.load_state_dict(torch.load(out_dir / "tokenizer.pt", map_location="cpu", weights_only=True))
+    tokenizer.to(device).eval()
+    images, captions = load_manifest(manifest, cfg["image_size"])
+    step = max(1, len(images) // limit) if limit else 1
+    images, captions = images[::step], captions[::step]
+    save_to.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for start in range(0, len(images), 32):
+        batch = images[start:start + 32].to(device).float() / 255
+        for i, image in enumerate(tokenizer.decode(tokenizer.encode(batch)).cpu(), start):
+            to_pil_image(image).save(save_to / f"{i:04d}.png")
+            rows.append({"image": f"{i:04d}.png", "prompt": captions[i]})
+    path = save_to / "samples.json"
+    path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
 
 
 # ── 生圖 ─────────────────────────────────────────────────────────────────────
@@ -404,6 +448,9 @@ def main():
     parser.add_argument("--generate", nargs="+", metavar="提示詞")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--save-to", type=Path)
+    parser.add_argument("--reconstruct", type=Path, metavar="MANIFEST", help="驗收第一階段：還原真圖到 --save-to")
+    parser.add_argument("--limit", type=int, default=0, help="--reconstruct 最多抽幾張，0＝全部")
+    parser.add_argument("--tokenizer-from", type=Path, metavar="DIR", help="沿用已驗收的第一階段")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--top-k", type=int, default=32)
@@ -417,9 +464,14 @@ def main():
     for name, value in DEFAULTS.items():
         parser.add_argument(f"--{name.replace('_', '-')}", type=type(value), default=value)
     args = parser.parse_args()
-    if bool(args.train) == bool(args.generate):
-        parser.error("請在 --train 與 --generate 之中選一個")
+    if sum(map(bool, (args.train, args.generate, args.reconstruct))) != 1:
+        parser.error("請在 --train、--reconstruct 與 --generate 之中選一個")
     try:
+        if args.reconstruct:
+            if not args.save_to:
+                parser.error("--reconstruct 需要搭配 --save-to")
+            print(f"寫入：{reconstruct(args.out_dir, args.reconstruct, args.save_to, args.limit)}")
+            return
         if args.generate:
             for path in generate(args.generate, args.out_dir, args.save_to, args.seed, args.temperature, args.top_k,
                                  args.guidance):
@@ -429,8 +481,10 @@ def main():
             parser.error("--train 需要搭配 --val（驗證用 manifest）")
         summary = train(args.train, args.val, args.out_dir, args.tokenizer_epochs, args.painter_epochs,
                         args.batch_size, args.lr, args.patience, args.max_seconds, args.seed,
+                        tokenizer_from=args.tokenizer_from,
                         **{name: getattr(args, name) for name in DEFAULTS})
-        print(f"完成：{summary['seconds']} 秒，{summary['parameters']:,} 個參數，用到 {summary['codes_used']} 種圖塊")
+        print(f"完成：{summary['seconds']} 秒" + (
+            f"，{summary['parameters']:,} 個參數，用到 {summary['codes_used']} 種圖塊" if "painter" in summary else "（只有第一階段）"))
     except (OSError, ValueError) as exc:
         parser.exit(1, f"錯誤：{exc}\n")
 

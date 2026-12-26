@@ -89,3 +89,16 @@ def test_separate_dev_test_and_combo(folder):
     assert evaluate(manifest)["by_split"]["test"]["joint_accuracy"] == 0
     manifest.write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match="nonempty"): evaluate(manifest)
+
+
+def test_random_figures_only_feed_the_first_stage(folder):
+    from tranning.imagegen.shapes_data import add_random_figures
+    build(folder / "d", 1)
+    before = (folder / "d/train.json").read_bytes()
+    assert add_random_figures(folder / "d", 24) == 8 + 24
+    rows = json.loads((folder / "d/tokenizer_train.json").read_text(encoding="utf-8"))
+    assert sum(r["caption"] == "圖形" for r in rows) == 24
+    assert all((folder / "d" / r["image"]).is_file() for r in rows)
+    assert (folder / "d/train.json").read_bytes() == before
+    with pytest.raises(FileExistsError):
+        add_random_figures(folder / "d", 24)

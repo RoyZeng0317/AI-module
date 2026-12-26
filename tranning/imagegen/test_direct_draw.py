@@ -89,6 +89,18 @@ def test_untrained_or_interrupted_run_is_not_loaded(tmp_path):
     assert not dd.is_trained(tmp_path)
 
 
+def test_first_stage_can_be_checked_then_reused(trained, tmp_path):
+    _, manifest, _ = trained
+    first = dd.train(manifest, manifest, tmp_path / "s1", tokenizer_epochs=2, painter_epochs=0, device="cpu", **TINY)
+    assert "painter" not in first and not dd.is_trained(tmp_path / "s1")
+    rows = json.loads(dd.reconstruct(tmp_path / "s1", manifest, tmp_path / "r", limit=4, device="cpu").read_text(encoding="utf-8"))
+    assert len(rows) == 4 and all((tmp_path / "r" / r["image"]).is_file() for r in rows)
+    dd.train(manifest, manifest, tmp_path / "s2", painter_epochs=1, device="cpu", tokenizer_from=tmp_path / "s1",
+             **{k: TINY[k] for k in ("max_text", "dim", "layers", "heads")})
+    assert (tmp_path / "s1/tokenizer.pt").read_bytes() == (tmp_path / "s2/tokenizer.pt").read_bytes()
+    assert dd.is_trained(tmp_path / "s2")
+
+
 def test_training_refuses_bad_input(trained, tmp_path):
     root, manifest, _ = trained
     with pytest.raises(FileExistsError):

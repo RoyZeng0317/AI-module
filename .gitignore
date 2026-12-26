@@ -209,3 +209,5 @@ tranning/segmenter_runs/
 # /image 產生的圖與程式、直接生圖模型的訓練輸出（可重新產生，不進版控）
 output/image/
 tranning/imagegen/direct_runs/
+# 可用 shapes_data.py 重新產生的較大教材
+data/imagegen_shapes/v2/
