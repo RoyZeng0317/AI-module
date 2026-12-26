@@ -16,7 +16,9 @@ dev 通過後才會開 test，避免用 test 反覆調整。
 import argparse
 import json
 import math
+import os
 import random
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -277,6 +279,34 @@ def run(run_dir=RUN_DIR, variants=150, figures=4000, tokenizer_epochs=15, painte
                   + f"請把 {result} 裡的 report.json 與三張 .png 交給 Claude。")
 
 
+def limit_cpu(cores=0):
+    """只准這個程序使用部分 CPU 核心，並降低優先權；教材、訓練、評分全程都有效。
+
+    綁定核心由作業系統強制執行，任何函式庫開再多執行緒也超不過。預設四分之一，留空間給其他程式。
+    必須在 import torch 之前呼叫，執行緒數的環境變數才會生效。回傳 (使用核心數, 全部核心數)。
+    """
+    total = os.cpu_count() or 1
+    cores = min(cores or max(1, total // 4), total)
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        os.environ[name] = str(cores)
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+        kernel.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        process = kernel.GetCurrentProcess()
+        # 用編號最後面的核心，避開系統與前景程式常用的前幾顆
+        if not kernel.SetProcessAffinityMask(process, ((1 << cores) - 1) << (total - cores)):
+            raise OSError(f"無法限制 CPU 核心（Windows 錯誤 {ctypes.get_last_error()}），已停止以免佔滿 CPU")
+        kernel.SetPriorityClass(process, 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+    elif hasattr(os, "sched_setaffinity"):
+        os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[-cores:])
+        os.nice(5)
+    return cores, total
+
+
 def limit_gpu(vram_gb):
     """限制 PyTorch 能用的顯存；CUDA 本身另外約需 0.5GB，所以預設 3.5 合計約為 8GB 的一半。"""
     import torch
@@ -295,14 +325,23 @@ def main():
     parser.add_argument("--painter-epochs", type=int, default=20)
     parser.add_argument("--vram-gb", type=float, default=3.5, help="顯存上限（GB），預設約用 8GB 卡的一半")
     parser.add_argument("--pace", type=float, default=.6, help="顯示卡工作時間比例；調低更安靜但更慢，1 為全速")
+    parser.add_argument("--cpu-cores", type=int, default=0, help="最多使用幾個 CPU 邏輯核心，預設四分之一")
     parser.add_argument("--allow-cpu", action="store_true", help="沒有 GPU 也執行（會非常慢）")
     args = parser.parse_args()
     if not 0 < args.pace <= 1 or args.vram_gb <= 0:
         parser.error("--pace 必須大於 0、不超過 1，--vram-gb 必須大於 0")
+    if args.cpu_cores < 0:
+        parser.error("--cpu-cores 不能是負數")
+    try:
+        cores, total = limit_cpu(args.cpu_cores)
+    except OSError as exc:
+        parser.exit(1, f"錯誤：{exc}\n")
+    print(f"CPU 最多使用 {cores}/{total} 個邏輯核心", flush=True)
     try:
         import torch
     except ImportError:
         parser.exit(1, "錯誤：這個 Python 沒有安裝 torch，請先啟動專案的 .venv\n")
+    torch.set_num_threads(cores)
     if torch.cuda.is_available():
         print(f"使用 GPU：{torch.cuda.get_device_name()}", flush=True)
     elif not args.allow_cpu:

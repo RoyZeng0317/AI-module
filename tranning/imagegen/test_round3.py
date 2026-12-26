@@ -1,5 +1,7 @@
 """第三輪流程的工程測試：微型設定，只證明流程、切分與評分正確，不代表生圖品質。"""
 import json
+import subprocess
+import sys
 
 import pytest
 from PIL import Image, ImageFilter
@@ -105,3 +107,22 @@ def test_gpu_limit_caps_memory_and_refuses_a_busy_card(monkeypatch):
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (2 * gb, 8 * gb))
     with pytest.raises(ValueError, match="其他訓練"):
         r3.limit_gpu(3.5)
+
+
+def test_cpu_limit_is_enforced_by_the_system():
+    """在另一個程序測，免得把測試程序自己也綁住。滿載 1 秒，用掉的 CPU 時間不能超過一顆核心。"""
+    code = """
+import threading, time, hashlib
+from tranning.imagegen.round3 import limit_cpu
+cores, total = limit_cpu(1)
+end = time.monotonic() + 1
+def burn():
+    block = bytes(1 << 20)
+    while time.monotonic() < end: hashlib.sha256(block).digest()
+workers = [threading.Thread(target=burn) for _ in range(8)]
+wall, used = time.monotonic(), time.process_time()
+[w.start() for w in workers]; [w.join() for w in workers]
+print(cores, (time.process_time() - used) / (time.monotonic() - wall))
+"""
+    out = subprocess.run([sys.executable, "-c", code], cwd=r3.ROOT, capture_output=True, text=True, check=True).stdout.split()
+    assert out[0] == "1" and float(out[1]) < 1.2
