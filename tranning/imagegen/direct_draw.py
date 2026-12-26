@@ -248,11 +248,13 @@ def load_manifest(path, image_size):
     return torch.stack(images), captions  # uint8，用到時才轉 float，省記憶體
 
 
-def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, patience, deadline, device, half=False):
+def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, patience, deadline, device, half=False,
+         pace=1.0):
     """共用訓練迴圈：只保留驗證 loss 最低的權重，連續 patience 輪沒進步就停。
 
     half：在 GPU 上用 bfloat16 省時間與記憶體。只給第二階段用；第一階段要把顏色與邊緣還原到
     很準，bfloat16 在接近 1 的地方每格約差 0.004，所以維持 float32。
+    pace：顯示卡工作時間的比例；0.6 表示每一步算完後休息，讓使用率約為六成，溫度與風扇聲較低。
     """
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     train_loader = DataLoader(train_set, batch_size, shuffle=True)
@@ -269,6 +271,7 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
         model.train()
         total = 0.0
         for batch in train_loader:
+            started = time.monotonic()
             loss = run(batch)
             if not torch.isfinite(loss):
                 raise RuntimeError(f"{name} 第 {epoch} 輪 loss 變成 {loss.item()}，已停止；請降低學習率（--lr）")
@@ -278,6 +281,10 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
             opt.step()
             schedule.step()
             total += loss.item() * len(batch[0])
+            if pace < 1:
+                if device == "cuda":
+                    torch.cuda.synchronize()  # 等這一步真的算完，才知道要休息多久
+                time.sleep((time.monotonic() - started) * (1 / pace - 1))
         model.eval()
         with torch.no_grad():
             val = sum(run(b).item() * len(b[0]) for b in val_loader) / len(val_set)
@@ -301,8 +308,10 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
 
 def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, painter_epochs=60, batch_size=16,
           lr=3e-4, patience=10, max_seconds=0, seed=42, device=None,
-          tokenizer_from=None, **overrides):
+          tokenizer_from=None, pace=1.0, **overrides):
     """painter_epochs=0 只訓練第一階段；tokenizer_from 沿用驗收過的第一階段（設定也一併沿用）。"""
+    if not 0 < pace <= 1:
+        raise ValueError("pace 必須大於 0、不超過 1")
     cfg = {**DEFAULTS, **overrides}
     if tokenizer_from:
         kept = json.loads((Path(tokenizer_from) / "tokenizer.json").read_text(encoding="utf-8"))
@@ -339,7 +348,7 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     else:
         stage1 = _fit("圖塊編碼", tokenizer, lambda x: tokenizer.loss(x.float() / 255), TensorDataset(images),
                       TensorDataset(val_images), out_dir / "tokenizer.pt", tokenizer_epochs, batch_size, lr, patience,
-                      deadline, device)
+                      deadline, device, pace=pace)
     (out_dir / "tokenizer.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     if not painter_epochs:
         return {"seconds": round(time.monotonic() - began, 1), "tokenizer": stage1}
@@ -351,7 +360,8 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     val_set = TensorDataset(encode_text(val_captions, vocab, cfg["max_text"]), to_ids(val_images))
     painter = PromptPainter(cfg, len(vocab) + 2).to(device)
     stage2 = _fit("逐塊作畫", painter, painter.loss, train_set, val_set, out_dir / "painter.pt",
-                  painter_epochs, batch_size, lr, patience, deadline, device, half=True)
+                  painter_epochs, batch_size, lr, patience, deadline, device, half=True,
+                  pace=pace)
 
     summary = {"device": device, "seconds": round(time.monotonic() - began, 1), "seed": seed,
                "parameters": sum(p.numel() for m in (tokenizer, painter) for p in m.parameters()),

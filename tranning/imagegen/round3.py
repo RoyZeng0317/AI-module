@@ -221,7 +221,7 @@ def evaluate_model(model_dir, split, out_dir, seeds=(201, 202, 203), device=None
 
 
 def run(run_dir=RUN_DIR, variants=150, figures=4000, tokenizer_epochs=15, painter_epochs=20, batch_size=32,
-        codebook_size=2048, stage1_pass=.95, device=None, **model):
+        codebook_size=2048, stage1_pass=.95, device=None, pace=1.0, **model):
     from tranning.imagegen import direct_draw
     run_dir = Path(run_dir)
     print("[1/4] 準備教材", flush=True)
@@ -243,7 +243,8 @@ def run(run_dir=RUN_DIR, variants=150, figures=4000, tokenizer_epochs=15, painte
     else:
         print("[2/4] 訓練第一階段（把圖片變成圖塊編號）", flush=True)
         direct_draw.train(data / "tokenizer.json", data / "val.json", stage1, tokenizer_epochs, 0, batch_size, 1e-3,
-                          patience=tokenizer_epochs, device=device, codebook_size=codebook_size, max_text=16, **model)
+                          patience=tokenizer_epochs, device=device, codebook_size=codebook_size, max_text=16, pace=pace,
+                          **model)
     rows = json.loads(direct_draw.reconstruct(stage1, data / "val.json", result / "stage1", device=device)
                       .read_text(encoding="utf-8"))
     images = []
@@ -261,7 +262,7 @@ def run(run_dir=RUN_DIR, variants=150, figures=4000, tokenizer_epochs=15, painte
     else:
         print("[3/4] 訓練第二階段（看文字作畫）", flush=True)
         direct_draw.train(data / "painter.json", data / "val.json", stage2, 0, painter_epochs, batch_size, 6e-4,
-                          patience=painter_epochs, device=device, tokenizer_from=stage1, max_text=16, **model)
+                          patience=painter_epochs, device=device, tokenizer_from=stage1, max_text=16, pace=pace, **model)
 
     print("[4/4] 生圖並評分", flush=True)
     for split, name in (("train", "教過的搭配"), ("dev", "沒教過的搭配")):
@@ -276,6 +277,15 @@ def run(run_dir=RUN_DIR, variants=150, figures=4000, tokenizer_epochs=15, painte
                   + f"請把 {result} 裡的 report.json 與三張 .png 交給 Claude。")
 
 
+def limit_gpu(vram_gb):
+    """限制 PyTorch 能用的顯存；CUDA 本身另外約需 0.5GB，所以預設 3.5 合計約為 8GB 的一半。"""
+    import torch
+    free, total = torch.cuda.mem_get_info()
+    if free < vram_gb * 2 ** 30:
+        raise ValueError(f"顯示卡目前只剩 {free / 2 ** 30:.1f}GB 可用，可能有其他訓練正在跑；請等它結束再執行")
+    torch.cuda.set_per_process_memory_fraction(min(1.0, vram_gb * 2 ** 30 / total))
+
+
 def main():
     parser = argparse.ArgumentParser(description="直接生圖第三輪：一行指令完成訓練與評分")
     parser.add_argument("--run-dir", type=Path, default=RUN_DIR)
@@ -283,8 +293,12 @@ def main():
     parser.add_argument("--codebook-size", type=int, default=2048)
     parser.add_argument("--tokenizer-epochs", type=int, default=15)
     parser.add_argument("--painter-epochs", type=int, default=20)
+    parser.add_argument("--vram-gb", type=float, default=3.5, help="顯存上限（GB），預設約用 8GB 卡的一半")
+    parser.add_argument("--pace", type=float, default=.6, help="顯示卡工作時間比例；調低更安靜但更慢，1 為全速")
     parser.add_argument("--allow-cpu", action="store_true", help="沒有 GPU 也執行（會非常慢）")
     args = parser.parse_args()
+    if not 0 < args.pace <= 1 or args.vram_gb <= 0:
+        parser.error("--pace 必須大於 0、不超過 1，--vram-gb 必須大於 0")
     try:
         import torch
     except ImportError:
@@ -295,10 +309,15 @@ def main():
         parser.exit(1, "錯誤：找不到可用的 NVIDIA GPU。請確認裝的是 CUDA 版的 torch；"
                        "真的要用 CPU 請加 --allow-cpu\n")
     try:
+        if torch.cuda.is_available():
+            limit_gpu(args.vram_gb)
         run(args.run_dir, tokenizer_epochs=args.tokenizer_epochs, painter_epochs=args.painter_epochs,
-            batch_size=args.batch_size, codebook_size=args.codebook_size)
+            batch_size=args.batch_size, codebook_size=args.codebook_size,
+            pace=args.pace)
+        if torch.cuda.is_available():
+            print(f"最多同時保留顯存：{torch.cuda.max_memory_reserved() / 2 ** 30:.1f}GB", flush=True)
     except torch.cuda.OutOfMemoryError:
-        parser.exit(1, f"錯誤：顯示記憶體不足。請關閉其他程式，或加上 --batch-size {max(1, args.batch_size // 2)} 再執行一次\n")
+        parser.exit(1, f"錯誤：超過顯存上限 {args.vram_gb}GB。請加上 --batch-size {max(1, args.batch_size // 2)} 再執行一次\n")
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"錯誤：{exc}\n")
     except KeyboardInterrupt:

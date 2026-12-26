@@ -79,3 +79,29 @@ def test_run_stops_at_the_gate_then_resumes(tmp_path, monkeypatch):
 
     r3.run(tmp_path / "r", stage1_pass=0, **{**options, "painter_epochs": 2})  # 改輪數只重練第二階段
     assert len(calls) == 2
+
+
+def test_pace_rests_in_proportion_to_the_work(tmp_path, monkeypatch):
+    rests = []
+    monkeypatch.setattr(direct_draw.time, "sleep", rests.append)
+    data = r3.build(tmp_path / "d", variants=1, figures=10)
+    common = dict(tokenizer_epochs=1, painter_epochs=0, device="cpu", codebook_size=16, max_text=16, **TINY)
+    direct_draw.train(data / "tokenizer.json", data / "val.json", tmp_path / "slow", pace=.5, **common)
+    assert rests and min(rests) > 0
+    count = len(rests)
+    direct_draw.train(data / "tokenizer.json", data / "val.json", tmp_path / "fast", **common)
+    assert len(rests) == count
+    with pytest.raises(ValueError):
+        direct_draw.train(data / "tokenizer.json", data / "val.json", tmp_path / "bad", pace=0, **common)
+
+
+def test_gpu_limit_caps_memory_and_refuses_a_busy_card(monkeypatch):
+    import torch
+    gb, caps = 2 ** 30, []
+    monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", caps.append)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (7 * gb, 8 * gb))
+    r3.limit_gpu(3.5)
+    assert caps == [3.5 / 8]
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (2 * gb, 8 * gb))
+    with pytest.raises(ValueError, match="其他訓練"):
+        r3.limit_gpu(3.5)
