@@ -680,3 +680,8 @@ lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 exam
 - 報告檔名只用檔名主幹，`context_dialogues_v2/train.json` 會存成籠統的 `train_analyze_report.md`，不同資料夾的同名檔會互相覆蓋。修正：檔名加上上層資料夾名。
 - 第一版測試把報告寫進真正的 `output/` 資料夾。修正：測試改寫到暫存資料夾。
 - 雲端環境的 Python 沒有 tkinter，`lib/components/test_command.py` 在收集階段就失敗（不是這次改壞的）；GUI 接線改用讀原始碼的測試確認，仍需要在本機實際開 GUI 驗證。
+
+
+## 2026-12-26：語音對話與照片辨識
+- 語音辨識從未正式訓練、選字模型的準確度被高估、檔案搬家後仍讀舊路徑、英文與數字唸錯、照片用太小的偵測模型。
+- 原因、修正、前後數據與建議：[Agent/ErrorLog/2026-12-26-語音對話與照片辨識.md](Agent/ErrorLog/2026-12-26-語音對話與照片辨識.md)
