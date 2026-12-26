@@ -4,6 +4,22 @@
 
 60 題自然問法只有 1 題會去查網路，修正後 58 題；五輪修正、真實網路測試結果、未解決項目與建議見 [完整報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)。
 
+## 2026-12-25：網頁版管理員自訂介面——三步測試紀錄
+
+**做了什麼**：新增 `web/backend/admin_gui.py`（密碼登入、背景設定、使用量總覽）與 `action.py` 的管理員彈窗。原本 `web/admin/` 只是資料夾名稱，任何連得上的人都看到同一份介面，所以先補上登入；反向代理轉進來的來源也是 127.0.0.1，不能用「本機連線」當成管理員。
+
+**第一步：整個跑起來**。啟動真正的 FastAPI 後端，用 Chromium 載入真正的 PyScript／Pyodide 頁面，走完登入、換色、上傳圖片、看使用量、重新整理、登出，以及手機寬度。模型回覆用固定文字代替，資料寫在暫存資料夾。
+
+**第二步：破壞測試，看到的錯誤與修法**：
+1. 400M 像素的「圖片炸彈」回覆成「無法讀取圖片」：Pillow 在讀檔頭時就丟 `DecompressionBombError`，被當成一般壞檔。改成 413「圖片尺寸太大」。
+2. 其他項目正常擋下：偽造 cookie、登出後重用舊 cookie、改密碼後的舊登入、連續猜密碼（每分鐘 5 次）、CSS 注入、太亮的顏色、SVG／GIF／截斷圖片、超過 10MB、設定檔與密碼檔損壞、連點多個顏色、使用途中登入過期。
+
+**管理員影像內容規則（NudeNet）**：檢查失敗（沒裝套件、模型出錯）時一律不放行，避免規則無聲失效。用真的 NudeNet 模型測試時，把穿西裝的男性誤判成女性裸露：nudenet 3.4.2 對三通道影像多交換一次紅藍，直接給 cv2 的 BGR 影像等於顏色顛倒。改成先轉 RGB 再送進去後，手邊 5 張人物畫面都沒有誤擋（張數很少，不代表整體誤判率）；阻擋路徑用模擬的辨識結果測試，沒有用真實成人圖片量過準確度。
+
+**原本就存在、這次沒有改的失敗**（在 main 上同樣失敗，共 9 項）：
+- `test_xss_security.py` 8 項：`security_headers.py` 沒有掛進 `app.py`，`firebase.json` 也沒有 headers 設定，SECURITY.md 描述的安全標頭實際上沒有送出。
+- `test_frontend_chat.py` 1 項：測試沒有載入 `source_link`。
+
 ## 2026-12-25：細粒度斷詞＋錯字容錯（取代 jieba 的方向）——三步測試紀錄
 
 **做了什麼**：新增 `tranning/fine_segmenter.py`（詞典＋BMES 平均感知器，word／fine／char 三層顆粒度，繁簡逐字正規化共用統計）、`tranning/typo_corrector.py`（同音／近音／形近字＋英文編輯距離，用斷詞分數＋字雙連當語境）、`tranning/segmentation_data.py`（下載 SIGHAN 2005 icwb2 四份人工斷詞語料、訓練、評估）。接進 transformer：`bpe_tokenizer.py` 可選 `segmenter=`（BPE 只在詞內合併）、`transformer_chat.py pretrain --segmenter-dir`、finetune 的錯字噪聲改用真實易混字、`reply()` 推論前先糾錯。全部預設關閉，舊 checkpoint 行為不變。
