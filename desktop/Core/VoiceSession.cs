@@ -17,6 +17,8 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
     public VoiceStage Stage { get; private set; }
     public string Error { get; private set; } = "";
     public DateTime Since { get; private set; }
+    /// <summary>回答太長，只唸前面一段。</summary>
+    public bool Shortened { get; private set; }
     public double Level => audio.Level;
     internal TimeSpan MaxLength { get; init; } = TimeSpan.FromMinutes(1);
 
@@ -35,6 +37,8 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
             default: return Listen();
         }
     }
+
+    static string Explain(Exception e) => e is ApiException ? e.Message : $"音效裝置出了問題，請再試一次（{e.Message}）";
 
     int Begin(VoiceStage stage)
     {
@@ -65,9 +69,9 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
         {
             await audio.Start();
         }
-        catch (ApiException e)
+        catch (Exception e)
         {
-            if (turn == _turn) Set(VoiceStage.Idle, e.Message);
+            if (turn == _turn) Set(VoiceStage.Idle, Explain(e));
             return;
         }
         if (turn != _turn)
@@ -103,9 +107,9 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
             Set(VoiceStage.Idle);
             Heard?.Invoke(text);
         }
-        catch (ApiException e)
+        catch (Exception e)
         {
-            if (turn == _turn) Set(VoiceStage.Idle, e.Message);
+            if (turn == _turn) Set(VoiceStage.Idle, Explain(e));
         }
     }
 
@@ -130,7 +134,8 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
         if (string.IsNullOrWhiteSpace(text)) return;
         var turn = Begin(VoiceStage.Preparing);
         var stop = _stop.Token;
-        if (text.Length > SpeakLimit) text = text[..(char.IsHighSurrogate(text[SpeakLimit - 1]) ? SpeakLimit - 1 : SpeakLimit)];
+        Shortened = text.Length > SpeakLimit;
+        if (Shortened) text = text[..(char.IsHighSurrogate(text[SpeakLimit - 1]) ? SpeakLimit - 1 : SpeakLimit)];
         try
         {
             var sound = Sound.FromWav(await app.Api.Speak(text, stop));
@@ -139,9 +144,9 @@ public sealed class VoiceSession(AppState app, ChatSession chat, IAudio audio)
             await audio.Play(sound, stop);
             if (turn == _turn) Set(VoiceStage.Idle);
         }
-        catch (ApiException e)
+        catch (Exception e)
         {
-            if (turn == _turn) Set(VoiceStage.Idle, e.Message);
+            if (turn == _turn) Set(VoiceStage.Idle, Explain(e));
         }
     }
 }

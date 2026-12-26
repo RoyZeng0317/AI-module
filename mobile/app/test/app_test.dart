@@ -82,6 +82,9 @@ class FakeAudio implements AudioDevice {
   bool recording = false, disposed = false;
 
   @override
+  void Function()? onInterrupted;
+
+  @override
   double get level => .5;
 
   @override
@@ -359,6 +362,30 @@ void main() {
     expect(back.spoken.last, '${'字' * 1999}😀');
   });
 
+  test('語音：來電中斷或切到背景，已經說的不會丟掉', () async {
+    final hold = Completer<void>();
+    final back = FakeVoice(), audio = FakeAudio()..playing = Completer();
+    final (voice, _, _, heard) = await talk(back, audio);
+    audio.onInterrupted!(); // 沒在錄音就不理會
+    expect(voice.stage, VoiceStage.idle);
+    await voice.toggle();
+    audio.onInterrupted!();
+    await pumpEventQueue();
+    expect((heard.length, audio.recording, voice.stage), (1, false, VoiceStage.idle));
+    back.hold = hold.future;
+    await voice.toggle();
+    voice.background();
+    voice.background(); // hidden 之後還有 paused
+    hold.complete();
+    await pumpEventQueue();
+    expect((heard.length, audio.recording), (2, false));
+    voice.speak('嗨').ignore();
+    await pumpEventQueue();
+    expect(voice.stage, VoiceStage.speaking);
+    voice.background();
+    expect(voice.stage, VoiceStage.idle);
+  });
+
   test('語音：途中取消、時間到都不會卡住', () async {
     final opening = Completer<void>(), hold = Completer<void>();
     final back = FakeVoice()..hold = hold.future, audio = FakeAudio()..opening = opening.future;
@@ -389,7 +416,8 @@ void main() {
 
     await settle();
     final chat = ChatController(app);
-    final closed = tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<int>(builder: (_) => VoicePage(chat: chat, audio: audio)));
+    int? closed;
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<int>(builder: (_) => VoicePage(chat: chat, audio: audio))).ignore();
     await settle();
     await tester.tap(find.text('開始說話'));
     await settle();
@@ -403,25 +431,36 @@ void main() {
     await settle();
     expect(audio.recording, isFalse);
     await tester.enterText(find.byType(TextField), '先打的字');
+    await tester.pump();
     await tester.tap(find.text('開始說話'));
     await settle();
     await tester.tap(find.text('說完了'));
     await settle();
     expect(find.text('先打的字\n今天天氣如何'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
     for (final start in ['開始說話', '重說一次']) {
       await tester.tap(find.text(start));
       await settle();
-      await tester.tap(find.text('說完了'));
+      final done = tester.getCenter(find.text('說完了'));
+      await tester.tapAt(done);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(done); // 連點的第二下不會變成取消或重錄
       await settle();
       expect(find.text('今天天氣如何'), findsOneWidget); // 沒改過就重說：換掉，不是接下去
     }
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.pop();
+    await settle();
+    nav.push(MaterialPageRoute<int>(builder: (_) => VoicePage(chat: chat, audio: audio))).then((tab) => closed = tab).ignore();
+    await settle();
+    expect(find.text('今天天氣如何'), findsOneWidget); // 沒送出的字還在
     await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
     await settle();
     expect(back.spoken.length, 1);
     await tester.tap(find.text('看全文'));
     await settle();
-    expect(await closed, 1);
+    expect(closed, 1);
     expect(audio.disposed, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
@@ -474,6 +513,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_upward_rounded).last);
       await settle();
       expect(find.text('正在說'), findsOneWidget);
+      tester.view.viewInsets = FakeViewPadding(bottom: size.height * .55); // 開著鍵盤打很長的字
+      await tester.enterText(find.byType(TextField).last, '很長的一段話' * 20);
+      await settle();
       await tester.pumpWidget(const SizedBox());
     });
   }

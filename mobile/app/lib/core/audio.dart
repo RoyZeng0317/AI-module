@@ -51,9 +51,7 @@ class Sound {
     bytes.setUint16(34, 16, Endian.little);
     text(36, 'data');
     bytes.setUint32(40, samples.length * 2, Endian.little);
-    for (var i = 0; i < samples.length; i++) {
-      bytes.setInt16(44 + i * 2, samples[i], Endian.little);
-    }
+    bytes.buffer.asInt16List(44).setAll(0, samples);
     return bytes.buffer.asUint8List();
   }
 
@@ -80,16 +78,17 @@ class Sound {
     throw bad;
   }
 
-  static Int16List _pcm(Uint8List bytes, int at, int count) {
-    final data = ByteData.sublistView(bytes);
-    return Int16List.fromList([for (var i = 0; i < count; i++) data.getInt16(at + i * 2, Endian.little)]);
-  }
+  /// 手機都是 little-endian，直接複製就好；一分多鐘的聲音逐一轉換會讓畫面卡住。
+  static Int16List _pcm(Uint8List bytes, int at, int count) => bytes.sublist(at, at + count * 2).buffer.asInt16List();
 }
 
 /// 麥克風與喇叭。失敗一律丟出 [ApiException]。
 abstract class AudioDevice {
   /// 現在的音量，0 到 1：錄音時是麥克風，播放時是喇叭。
   double get level;
+
+  /// 錄音被來電、鬧鐘或拔掉耳機中斷時呼叫。
+  void Function()? onInterrupted;
 
   /// 完成時已經開始收音。
   Future<void> start();
@@ -112,6 +111,10 @@ class PhoneAudio implements AudioDevice {
   Future<void>? _ended;
   double _mic = 0;
   (Sound, Stopwatch)? _playing;
+  StreamSubscription<RecordState>? _state;
+
+  @override
+  void Function()? onInterrupted;
 
   @override
   double get level => switch (_playing) { (final sound, final clock) => sound.loudness(clock.elapsed), _ => _mic };
@@ -120,6 +123,9 @@ class PhoneAudio implements AudioDevice {
   Future<void> start() async {
     try {
       if (!await _recorder.hasPermission()) throw const ApiException('沒有麥克風權限，請到手機的系統設定，允許 Sinco 使用麥克風');
+      _state ??= _recorder.onStateChanged().listen((s) {
+        if (s != RecordState.record) onInterrupted?.call();
+      }, onError: (_) {});
       _bytes.clear();
       final stream = await _recorder.startStream(const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1));
       final ended = Completer<void>();
@@ -155,6 +161,10 @@ class PhoneAudio implements AudioDevice {
     if (sound.samples.isEmpty) return;
     try {
       final player = _player ??= AudioPlayer();
+      // 唸完就把喇叭還給原本在放的音樂
+      await player.setAudioContext(AudioContext(
+        android: const AudioContextAndroid(contentType: AndroidContentType.speech, audioFocus: AndroidAudioFocus.gainTransient),
+      ));
       final done = player.onPlayerComplete.first.then((_) {}, onError: (_) {});
       await player.play(BytesSource(sound.toWav(), mimeType: 'audio/wav'));
       _playing = (sound, Stopwatch()..start());
@@ -170,6 +180,7 @@ class PhoneAudio implements AudioDevice {
 
   @override
   void dispose() {
+    _state?.cancel().ignore();
     _recorder.dispose().ignore();
     _player?.dispose().ignore();
   }

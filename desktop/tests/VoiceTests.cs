@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Sinco.Core;
@@ -147,11 +148,14 @@ public class VoiceTests
             Avalonia.Headless.HeadlessWindowExtensions.KeyPress(w, Avalonia.Input.Key.Space, default, Avalonia.Input.PhysicalKey.Space, " ");
             Avalonia.Headless.HeadlessWindowExtensions.KeyRelease(w, Avalonia.Input.Key.Space, default, Avalonia.Input.PhysicalKey.Space, " ");
         }
+        await ViewTests.Settle(500);
         Space();
-        await ViewTests.Settle();
+        await ViewTests.Settle(500);
         Assert.Contains("我在聽", ViewTests.Texts(w));
         Space();
         await ViewTests.Settle();
+        Space(); // 連點的第二下不會變成取消或重錄
+        Assert.Equal(VoiceStage.Idle, w.Voice.Stage);
         var draft = ViewTests.Find<TextBox>(w, "Draft");
         Assert.Equal("今天天氣如何", draft.Text);
         async Task Again()
@@ -176,6 +180,28 @@ public class VoiceTests
         await ViewTests.Settle();
         Assert.Equal(VoiceStage.Idle, w.Voice.Stage);
         Assert.Contains("收到", ViewTests.Texts(w));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task 最小視窗也看得到輸入框()
+    {
+        using var temp = new Temp();
+        var server = new FakeServer { Routes = All, Chat = (_, _) => Task.FromResult(FakeServer.Json("{\"reply\":\"" + new string('長', 1500) + "\"}")), Voice = [1, 2, 3] };
+        var w = await ViewTests.Open(temp, server, audio: new FakeAudio());
+        (w.Width, w.Height) = (760, 560);
+        w.Go("Voice");
+        await w.Voice.Send("嗨");
+        await ViewTests.Settle();
+        ViewTests.Find<TextBox>(w, "Draft").Text = string.Join("\n", Enumerable.Repeat("一行", 8));
+        await ViewTests.Settle();
+        Assert.Contains("聲音檔", ViewTests.Texts(w));
+        foreach (var name in new[] { "Draft", "SendButton", "SpeakSwitch" })
+        {
+            var c = ViewTests.Find<Control>(w, name);
+            Assert.InRange(c.TranslatePoint(new(0, c.Bounds.Height), w)!.Value.Y, 100, 560);
+        }
+        Assert.True(ViewTests.Find<Control>(w, "Face").Bounds.Height >= 60);
         w.Close();
     }
 

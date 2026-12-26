@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/app_state.dart';
 import '../core/audio.dart';
@@ -25,9 +26,9 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   late final AppState _app = AppScope.read(context);
   late final AudioDevice _audio = widget.audio ?? PhoneAudio();
   late final _voice = VoiceController(_app, widget.chat, _audio, onHeard: _heard);
-  final _draft = TextEditingController();
+  late final _draft = TextEditingController(text: widget.chat.voiceDraft);
   final _focus = FocusNode();
-  Timer? _clock;
+  Timer? _clock, _settle;
   String _heardText = '';
 
   /// 聽到的字還沒被改過：再說一次就是要重來，不是接下去。
@@ -41,6 +42,11 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   }
 
   void _onVoice() {
+    // 按鈕剛換成別的意思，連點的第二下不算
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 400), () {});
+    // 說話和聽回答時不會碰螢幕，別讓它自動鎖住
+    WakelockPlus.toggle(enable: _voice.stage != VoiceStage.idle).ignore();
     _clock?.cancel();
     if (_voice.stage == VoiceStage.recording) {
       _clock = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
@@ -49,8 +55,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 切到別的 App 就不再聽、不再唸
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _voice.leave();
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _voice.background();
   }
 
   @override
@@ -58,6 +63,9 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
     _voice.dispose();
+    _settle?.cancel();
+    WakelockPlus.disable().ignore();
+    widget.chat.voiceDraft = _draft.text;
     _audio.dispose();
     _draft.dispose();
     _focus.dispose();
@@ -70,12 +78,26 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     _heardText = before.isEmpty ? text : '';
     final all = before.isEmpty ? text : '$before\n$text';
     _draft.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length));
-    if (_app.voiceAutoSend) _send();
+    final state = WidgetsBinding.instance.lifecycleState;
+    final away = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    if (_app.voiceAutoSend && !away) _send();
+  }
+
+  /// 正在聽的時候先不送，不然剛說的話會不見。
+  bool get _listening => _voice.stage == VoiceStage.starting || _voice.stage == VoiceStage.recording || _voice.stage == VoiceStage.transcribing;
+
+  void _talk() {
+    if (_settle?.isActive ?? false) return;
+    if (_voice.stage == VoiceStage.idle && widget.chat.thinking) {
+      widget.chat.stop();
+    } else {
+      _voice.toggle();
+    }
   }
 
   void _send() {
     final text = _draft.text;
-    if (text.trim().isEmpty || widget.chat.thinking) return;
+    if (text.trim().isEmpty || widget.chat.thinking || _listening) return;
     _draft.clear();
     _focus.unfocus();
     _voice.send(text);
@@ -86,12 +108,13 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
         body: SafeArea(
           child: ListenableBuilder(
             listenable: Listenable.merge([_voice, widget.chat, _draft]),
-            builder: (context, _) => _body(context),
+            builder: (context, _) => LayoutBuilder(builder: (context, box) => _body(context, box.maxHeight < 260)),
           ),
         ),
       );
 
-  Widget _body(BuildContext context) {
+  /// [tight]：手機橫放又開著鍵盤，只留下輸入框和中間能捲動的部分。
+  Widget _body(BuildContext context, bool tight) {
     final app = AppScope.of(context);
     final text = Theme.of(context).textTheme;
     final chat = widget.chat;
@@ -110,14 +133,15 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     };
 
     return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-        child: Row(children: [
-          RoundButton(icon: Icons.arrow_back_rounded, label: '返回', onTap: () => Navigator.maybePop(context)),
-          const SizedBox(width: 14),
-          Expanded(child: Text('語音對話', maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleLarge)),
-        ]),
-      ),
+      if (!tight)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Row(children: [
+            RoundButton(icon: Icons.arrow_back_rounded, label: '返回', onTap: () => Navigator.maybePop(context)),
+            const SizedBox(width: 14),
+            Expanded(child: Text('語音對話', maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleLarge)),
+          ]),
+        ),
       Expanded(
         child: LayoutBuilder(
           builder: (context, box) => SingleChildScrollView(
@@ -154,9 +178,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
                 GelButton(
                   text: label,
                   icon: icon,
-                  onTap: !ready && stage == VoiceStage.idle
-                      ? null
-                      : () => _voice.stage == VoiceStage.idle && chat.thinking ? chat.stop() : _voice.toggle(),
+                  onTap: !ready && stage == VoiceStage.idle ? null : _talk,
                 ),
                 const SizedBox(height: 14),
                 Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
@@ -164,7 +186,10 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
                     text: '唸出回答',
                     icon: app.voiceSpeak ? Icons.volume_up_rounded : Icons.volume_off_rounded,
                     selected: app.voiceSpeak,
-                    onTap: () => app.setVoiceSpeak(!app.voiceSpeak),
+                    onTap: () {
+                      app.setVoiceSpeak(!app.voiceSpeak);
+                      if (!app.voiceSpeak && (stage == VoiceStage.preparing || stage == VoiceStage.speaking)) _voice.leave();
+                    },
                   ),
                   Pill(
                     text: '聽完直接送出',
@@ -193,7 +218,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
               controller: _draft,
               focusNode: _focus,
               minLines: 1,
-              maxLines: 3,
+              maxLines: tight ? 1 : 3,
               style: text.bodyLarge,
               decoration: const InputDecoration(
                 hintText: '你說的話會出現在這裡',
@@ -209,7 +234,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
             icon: Icons.arrow_upward_rounded,
             label: '送出',
             filled: true,
-            onTap: chat.thinking || _draft.text.trim().isEmpty ? null : _send,
+            onTap: chat.thinking || _listening || _draft.text.trim().isEmpty ? null : _send,
           ),
         ]),
       ),
@@ -224,7 +249,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
       VoiceStage.transcribing => '正在聽懂你說的話…',
       VoiceStage.thinking => '想一想…',
       VoiceStage.preparing => '準備開口…',
-      VoiceStage.speaking => '正在說',
+      VoiceStage.speaking => _voice.shortened ? '正在說（太長了，只唸前面一段）' : '正在說',
       _ when _voice.error.isEmpty && _untouched => '這樣對嗎？可以改完再送出',
       _ when _draft.text.trim().isNotEmpty => '寫好就送出',
       _ => ready ? '想聊什麼？' : '現在還不能用說的',

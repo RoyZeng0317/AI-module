@@ -27,6 +27,9 @@ class ChatController extends ChangeNotifier {
   }
   final AppState app;
 
+  /// 語音頁還沒送出的字，離開再回來還在。
+  String voiceDraft = '';
+
   final messages = <ChatMessage>[];
   String? conversationId;
   String title = '新對話';

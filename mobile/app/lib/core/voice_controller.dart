@@ -12,7 +12,9 @@ enum VoiceStage { idle, starting, recording, transcribing, thinking, preparing, 
 /// 一輪語音對話：錄音 → 轉成文字 → （使用者確認）→ 問 Sinco → 唸出回答。
 /// 對話本身就是 [ChatController]，所以「對話」頁看得到同樣的內容。
 class VoiceController extends ChangeNotifier {
-  VoiceController(this.app, this.chat, this.audio, {required this.onHeard, this.maxLength = const Duration(minutes: 1)});
+  VoiceController(this.app, this.chat, this.audio, {required this.onHeard, this.maxLength = const Duration(minutes: 1)}) {
+    audio.onInterrupted = _keepHeard;
+  }
   final AppState app;
   final ChatController chat;
   final AudioDevice audio;
@@ -29,6 +31,9 @@ class VoiceController extends ChangeNotifier {
   VoiceStage stage = VoiceStage.idle;
   String error = '';
   DateTime since = DateTime.now();
+
+  /// 回答太長，只唸前面一段。
+  bool shortened = false;
 
   /// 每次開始、取消就加一；晚到的結果若屬於上一輪就丟棄。
   int _turn = 0;
@@ -72,6 +77,20 @@ class VoiceController extends ChangeNotifier {
     if (recording) audio.stop().ignore();
   }
 
+  /// 錄到一半被打斷：已經說的先轉成文字，不要丟掉。
+  void _keepHeard() {
+    if (stage == VoiceStage.recording) _finish(_turn);
+  }
+
+  /// App 切到背景：關掉麥克風和聲音，剛說的話還是會轉成文字。
+  void background() {
+    if (stage == VoiceStage.recording) {
+      _keepHeard();
+    } else if (stage != VoiceStage.transcribing) {
+      leave();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -100,13 +119,15 @@ class VoiceController extends ChangeNotifier {
 
   Future<void> _finish(int turn) async {
     _limit?.cancel();
+    final quick = DateTime.now().difference(since) < const Duration(seconds: 1);
     _set(VoiceStage.transcribing);
     final stop = _stop.future;
     try {
       final sound = await audio.stop();
       if (turn != _turn) return;
-      if (sound.length < const Duration(milliseconds: 400)) throw const ApiException('太短了。按一下開始，說完再按一下');
-      if (sound.peak < .004) throw const ApiException('沒有收到聲音，請確認麥克風沒有被擋住或靜音');
+      if (sound.length < const Duration(milliseconds: 400) && quick) throw const ApiException('太短了。按一下開始，說完再按一下');
+      // 錄很久卻沒有資料，是麥克風沒送聲音，不是說太短
+      if (sound.length < const Duration(milliseconds: 400) || sound.peak < .004) throw const ApiException('沒有收到聲音，請確認麥克風沒有被擋住或靜音');
       final text = await _api.transcribe(sound.toWav(), abort: stop);
       if (turn != _turn) return;
       if (text.isEmpty) throw const ApiException('沒聽清楚，請靠近一點再說一次，或直接打字');
@@ -140,6 +161,7 @@ class VoiceController extends ChangeNotifier {
     final stop = _stop.future;
     // 用完整的字元切，表情符號才不會被切成一半
     final short = text.length > _speakLimit ? String.fromCharCodes(text.runes.take(_speakLimit)) : text;
+    shortened = short.length < text.length;
     try {
       final sound = Sound.fromWav(await _api.speak(short, abort: stop));
       if (turn != _turn) return;

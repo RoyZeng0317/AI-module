@@ -2,13 +2,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Sinco.Controls"
              x:Class="Sinco.Views.VoiceView">
-  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="34,24,34,20">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="34,24,34,20">
     <StackPanel>
       <TextBlock Classes="h2" Text="語音對話" />
       <TextBlock Classes="dim" Text="按一下開始說，說完再按一下。聽到的字可以先修改再送出。" />
     </StackPanel>
-    <c:Orb Name="Face" Grid.Row="1" MaxHeight="360" />
-    <StackPanel Grid.Row="2" Spacing="14" HorizontalAlignment="Center" MaxWidth="720">
+    <!-- 平常 Sinco 球用掉剩下的空間；放不下時改成捲動，下面的輸入框永遠看得到 -->
+    <ScrollViewer Name="Middle" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+    <Grid RowDefinitions="*,Auto" MinHeight="{Binding #Middle.Viewport.Height}">
+    <c:Orb Name="Face" MinHeight="64" MaxHeight="360" />
+    <StackPanel Grid.Row="1" Spacing="14" HorizontalAlignment="Center" MaxWidth="720">
       <TextBlock Name="Status" Classes="h2" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
       <TextBlock Name="Problem" Classes="error" HorizontalAlignment="Center" TextAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
       <Border Name="Answer" Classes="panel" Padding="20,14" MinWidth="440">
@@ -21,9 +24,11 @@
           </StackPanel>
         </Grid>
       </Border>
-      <Button Name="Mic" Classes="gel" HorizontalAlignment="Center" MinWidth="210" Click="OnMic" />
+      <Button Name="Mic" Classes="gel" HorizontalAlignment="Center" MinWidth="210" Margin="0,0,0,12" Click="OnMic" />
     </StackPanel>
-    <StackPanel Grid.Row="3" MaxWidth="720" Margin="0,18,0,0" Spacing="4">
+    </Grid>
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" MaxWidth="720" Margin="0,8,0,0" Spacing="4">
       <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="24" Padding="8">
         <Grid ColumnDefinitions="*,Auto">
           <TextBox Name="Draft" Classes="bare" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" VerticalContentAlignment="Center"

@@ -488,4 +488,6 @@
     - [x] 聊天、影像辨識、設定；電腦版另有一鍵啟動後端與電腦操作頁；`GET /api/features` 讓新功能自動解鎖
     - [x] 另一個模型獨立測試兩輪並修正，紀錄見 [Agent/ErrorLog/2026-12-25-native-gui.md](Agent/ErrorLog/2026-12-25-native-gui.md)
     - [ ] 你在真的 Windows 與手機上實測（注音輸入、拍照、拖放圖片）
-    - [ ] 即時影像問答、語音、電腦操作合併後接上並重測
+    - [x] 語音對話畫面（電腦版與手機版），紀錄見 [Agent/ErrorLog/2026-12-26-native-voice.md](Agent/ErrorLog/2026-12-26-native-voice.md)；語音路由合併後自動解鎖
+    - [ ] 有訓練好的語音辨識模型後，用真的麥克風重測
+    - [ ] 即時影像問答、電腦操作合併後接上並重測

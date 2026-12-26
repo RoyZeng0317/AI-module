@@ -23,7 +23,11 @@ public partial class VoiceView : UserControl
         InitializeComponent();
         SpeakSwitch.IsChecked = main.State.Settings.VoiceSpeak;
         AutoSwitch.IsChecked = main.State.Settings.VoiceAutoSend;
-        SpeakSwitch.IsCheckedChanged += (_, _) => main.State.Update(s => s.VoiceSpeak = SpeakSwitch.IsChecked == true);
+        SpeakSwitch.IsCheckedChanged += (_, _) =>
+        {
+            main.State.Update(s => s.VoiceSpeak = SpeakSwitch.IsChecked == true);
+            if (SpeakSwitch.IsChecked != true && _voice.Stage is VoiceStage.Preparing or VoiceStage.Speaking) _voice.Leave();
+        };
         AutoSwitch.IsCheckedChanged += (_, _) => main.State.Update(s => s.VoiceAutoSend = AutoSwitch.IsChecked == true);
         Draft.TextChanged += (_, _) => Show();
         // Enter 要在 TextBox 換行之前攔下來
@@ -70,6 +74,8 @@ public partial class VoiceView : UserControl
             VoiceStage.Idle => OrbMood.Idle,
             _ => OrbMood.Thinking,
         };
+        // 錄音秒數每秒都在變，螢幕報讀不用跟著唸（麥克風也會收到）
+        AutomationProperties.SetLiveSetting(Status, stage is VoiceStage.Recording ? AutomationLiveSetting.Off : AutomationLiveSetting.Polite);
         ShowStatus(stage, ready);
         var error = !ready ? Feature.All.First(f => f.Page == "Voice").LockReason(_main.State) + "。還是可以打字問。" : _voice.Error;
         Problem.Text = error;
@@ -96,7 +102,7 @@ public partial class VoiceView : UserControl
             AutomationProperties.SetName(Mic, text);
         }
         Mic.IsEnabled = ready || stage is not VoiceStage.Idle;
-        SendButton.IsEnabled = stage is not VoiceStage.Thinking && !string.IsNullOrWhiteSpace(Draft.Text);
+        SendButton.IsEnabled = !Busy && stage is not VoiceStage.Thinking && !string.IsNullOrWhiteSpace(Draft.Text);
         _tick.IsEnabled = stage is VoiceStage.Recording or VoiceStage.Speaking;
         if (!_tick.IsEnabled) Face.Level = 0;
     }
@@ -108,7 +114,7 @@ public partial class VoiceView : UserControl
         VoiceStage.Transcribing => "正在聽懂你說的話…",
         VoiceStage.Thinking => "想一想…",
         VoiceStage.Preparing => "準備開口…",
-        VoiceStage.Speaking => "正在說",
+        VoiceStage.Speaking => _voice.Shortened ? "正在說（太長了，只唸前面一段）" : "正在說",
         _ when _voice.Error.Length == 0 && Untouched => "這樣對嗎？可以改完再送出",
         _ when !string.IsNullOrWhiteSpace(Draft.Text) => "寫好就送出",
         _ => ready ? "想聊什麼？" : "現在還不能用說的",
@@ -137,16 +143,20 @@ public partial class VoiceView : UserControl
 
     void OnMic(object? sender, RoutedEventArgs e)
     {
+        if (DateTime.UtcNow - _voice.Since < TimeSpan.FromSeconds(.4)) return; // 按鈕剛換成別的意思，連點的第二下不算
         if (_voice.Stage == VoiceStage.Idle && _main.Chat.Thinking) _main.Chat.Stop(); // 在「對話」頁問的還沒答完
         else _ = _voice.Toggle();
     }
 
     void OnSend(object? sender, RoutedEventArgs e) => Submit();
 
+    /// 正在聽的時候先不送，不然剛說的話會不見。
+    bool Busy => _voice.Stage is VoiceStage.Starting or VoiceStage.Recording or VoiceStage.Transcribing;
+
     void Submit()
     {
         var text = Draft.Text ?? "";
-        if (string.IsNullOrWhiteSpace(text) || _main.Chat.Thinking) return;
+        if (string.IsNullOrWhiteSpace(text) || _main.Chat.Thinking || Busy) return;
         Draft.Text = "";
         _ = _voice.Send(text);
         Mic.Focus();
