@@ -2277,6 +2277,8 @@ def _render_admin_usage(usage):
         tile.appendChild(el("strong", text=f"{value:,}"))
         tiles.appendChild(tile)
     box.appendChild(tiles)
+    box.appendChild(el("p", cls="usage-note",
+                       text=f"管理員：無上限。一般使用者上限：{usage['window_hours']} 小時 {usage['char_limit']:,} 字"))
     if not usage["clients"]:
         box.appendChild(el("p", cls="usage-note", text=f"最近 {usage['window_hours']} 小時沒有使用紀錄"))
         return
@@ -2321,13 +2323,12 @@ def _render_admin_usage(usage):
     table.appendChild(head)
     for client in usage["clients"]:
         row = el("tr")
-        percent = client["chars"] / usage["char_limit"] * 100
-        for text in (client["id"], f"{client['chars']:,}", f"{client['requests']:,}", f"{percent:.0f}%"):
+        share = "無上限" if client["unlimited"] else f"{client['chars'] / usage['char_limit'] * 100:.0f}%"
+        for text in (client["id"], f"{client['chars']:,}", f"{client['requests']:,}", share):
             row.appendChild(el("td", text=text))
         table.appendChild(row)
     wrap.appendChild(table)
     box.appendChild(wrap)
-    box.appendChild(el("p", cls="usage-note", text=f"每位使用者上限：{usage['window_hours']} 小時 {usage['char_limit']:,} 字"))
 
 
 def toggle_admin_modal():
