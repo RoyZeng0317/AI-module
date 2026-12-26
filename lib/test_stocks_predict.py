@@ -236,3 +236,13 @@ def test_backup_is_used_when_yahoo_fails(tmp_path, monkeypatch, capsys):
     sp.download_us(tmp_path / "us.csv")
     assert sp.read_us(tmp_path / "us.csv").index[-1] == pd.Timestamp("2026-12-17")
     assert "備用來源" in capsys.readouterr().out
+
+
+def test_old_gap_only_affects_that_symbol(tmp_path, monkeypatch):
+    table = pd.DataFrame(1.0, index=["2026-12-16", "2026-12-17", "2026-12-18"], columns=sp.US_SYMBOLS)
+    table.loc["2026-12-17"] = 2.0
+    table.loc["2026-12-17", "TSM"] = np.nan
+    monkeypatch.setattr(sp, "from_yahoo", lambda: table)
+    sp.download_us(tmp_path / "us.csv")
+    saved = sp.read_us(tmp_path / "us.csv").loc["2026-12-17"]
+    assert saved["TSM"] == 1.0 and saved["SPY"] == 2.0

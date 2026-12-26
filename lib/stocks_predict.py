@@ -134,7 +134,9 @@ def download_us(path=US_CACHE):
     path.parent.mkdir(parents=True, exist_ok=True)
     # 先寫到暫存檔再換名字，中途斷掉才不會留下壞掉的檔案
     temporary = path.with_suffix(".tmp")
-    table[US_SYMBOLS].sort_index().dropna().to_csv(temporary)   # 有股票還沒更新的日子整天不要
+    table = table[US_SYMBOLS].sort_index()
+    table = table.loc[:table.dropna().index[-1]]   # 最後幾天如果有股票還沒更新，整天不要
+    table.ffill().dropna().to_csv(temporary)       # 更早以前零星缺的，只補那一檔
     os.replace(temporary, path)
 
 
