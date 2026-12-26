@@ -70,7 +70,8 @@ def test_big5_page_is_not_garbled():
     assert "玉山海拔" in web_answer.page_text(html.encode("big5"), "big5")
 
 
-@pytest.mark.parametrize("html", [b"", b"\x00\xff" * 500, b"<p>" * 5000, b"<html><body></body></html>"])
+@pytest.mark.parametrize("html", [b"", b"\x00\xff" * 500, b"<p>" * 5000, b"<html><body></body></html>"],
+                         ids=["empty", "binary", "unclosed", "no_text"])
 def test_broken_html_does_not_raise(html):
     web_answer.page_text(html)
 
@@ -210,7 +211,8 @@ def test_missing_or_corrupt_model_disables_feature(tmp_path):
     assert search_intent.predict("玉山有多高", tmp_path / "bad.npz") == (False, 0.0)
 
 
-@pytest.mark.parametrize("text", ["", "   ", "😀" * 50, "\x00\u200b", "a" * 100000, "\ud800"])
+@pytest.mark.parametrize("text", ["", "   ", "😀" * 50, "\x00\u200b", "a" * 100000, "\ud800"],
+                         ids=["empty", "spaces", "emoji", "control", "very_long", "surrogate"])  # 太長的名稱在 Windows 會超過環境變數上限
 def test_classifier_survives_odd_input(text):
     search_intent.predict(text)
 
@@ -565,3 +567,29 @@ def test_no_direct_answer_is_said_plainly(monkeypatch):
     providers(monkeypatch, A=lambda q, l: [hit(title="玉山", url="https://a.example/", snippet="玉山是一座很漂亮的山，冬天會下雪。")])
     monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
     assert "沒有找到直接回答的句子" in web_answer.answer("玉山有多高")[0]
+
+
+# --- 2026-12-26 在 Roy 電腦上實測後的來源品質 ---
+def test_only_pages_about_the_subject_are_listed(monkeypatch):
+    road = hit(title="新中橫公路", url="https://zh.wikipedia.org/wiki/road", snippet="新中橫公路以玉山為中心，海拔2800公尺，經過玉山國家公園。")
+    pages = [hit(title=f"玉山的高度 {i}", url=f"https://s{i}.example/", snippet="玉山主峰海拔3952公尺。") for i in range(3)]
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u, links=None: None)
+    providers(monkeypatch, A=lambda q, l: [*pages, road])
+    text = web_answer.answer("玉山有多高")[0]
+    assert "zh.wikipedia.org/wiki/road" not in text and "只找到 3 個" in text
+
+
+def test_official_site_first_and_blocked_page_last(monkeypatch):
+    pages = [hit(title="玉山 - 百科", url="https://blocked.example/", snippet="玉山主峰海拔3952公尺，是台灣第一高峰。"),
+             hit(title="玉山介紹", url="https://open.example/", snippet="玉山主峰海拔3952公尺，在南投。"),
+             hit(title="玉山的高度", url="https://www.nps.gov.tw/a", snippet="玉山主峰海拔3,952.430公尺。")]
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u, links=None: "玉山主峰海拔3952公尺，在南投、嘉義與高雄交界。" if "open" in u else None)
+    providers(monkeypatch, A=lambda q, l: pages)
+    text = web_answer.answer("玉山有多高")[0]
+    assert text.index("nps.gov.tw") < text.index("open.example") < text.index("blocked.example")
+
+
+@pytest.mark.parametrize("url, expected", [("https://www.nps.gov.tw/a", True), ("https://www.ntu.edu.tw/", True), ("https://nasa.gov/", True),
+                                           ("https://gov.tw.evil.example/", False), ("https://mygov.com/", False)])
+def test_official_hosts(url, expected):
+    assert web_answer._is_official(url) == expected
