@@ -59,6 +59,7 @@ class SyllableLM:
         self.trigram_totals = {p: sum(n.values()) for p, n in self.trigram.items()}
         self.total = sum(unigram.values()) or 1
         self.prev_totals = {p: sum(n.values()) for p, n in bigram.items()}
+        self._freed: dict[str, tuple] = {}
         self.char_totals = Counter()
         for chars in emission.values():
             for c, n in chars.items():
@@ -112,22 +113,23 @@ class SyllableLM:
         return cls(d["unigram"], d["bigram"], d["emission"], d.get("trigram"))
 
     # -- scoring ----------------------------------------------------------
-    @staticmethod
-    def _discounted(nxt: dict | None, total: int, char: str, shorter: float) -> float:
+    def _discounted(self, context: str, nxt: dict | None, total: int, char: str, shorter: float) -> float:
         """Absolute discounting: every character seen after this context gives
         up DISCOUNT x its count (at most MAX_DISCOUNT), and that probability is shared out
         according to the shorter context."""
         if not nxt:
             return shorter
-        n = nxt.get(char, 0)
-        freed = min(DISCOUNT * total, MAX_DISCOUNT * len(nxt)) / total
-        return max(n - freed * total / len(nxt), 0.0) / total + freed * shorter
+        if context not in self._freed:            # rare characters have less than `cut` to give up
+            cut = min(DISCOUNT * total / len(nxt), MAX_DISCOUNT)
+            self._freed[context] = cut, sum(min(n, cut) for n in nxt.values()) / total
+        cut, freed = self._freed[context]
+        return max(nxt.get(char, 0) - cut, 0.0) / total + freed * shorter
 
     def _log_transition(self, before: str, prev: str, char: str) -> float:
         p = (self.unigram.get(char, 0) + 1) / (self.total + len(self.unigram) + 1)
-        p = self._discounted(self.bigram.get(prev), self.prev_totals.get(prev, 0), char, p)
+        p = self._discounted(prev, self.bigram.get(prev), self.prev_totals.get(prev, 0), char, p)
         context = before + prev
-        return math.log(self._discounted(self.trigram.get(context), self.trigram_totals.get(context, 0), char, p))
+        return math.log(self._discounted(context, self.trigram.get(context), self.trigram_totals.get(context, 0), char, p))
 
     def _log_emission(self, syllable: str, char: str) -> float:
         return math.log(self.emission[syllable][char] / self.char_totals[char])
