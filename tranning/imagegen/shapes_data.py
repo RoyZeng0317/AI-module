@@ -55,11 +55,29 @@ def build(output, variants=30, seed=42):
     (output / "spec.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     return spec
 
+def build_painter_captions(dataset, seed=11):
+    """第二階段（看文字作畫）用的 painter_train.json，讓模型把「顏色」和「形狀」分開學。
+
+    只用整句說明時，模型只看過 8 種固定搭配，容易把「正方形」記成「紅色」。這裡把 train 的說明
+    隨機改成：六成整句、兩成只有顏色、兩成只有形狀；隨機圖形只標顏色（例如「紅色圖形」）。
+    dev／test 的組合（例如「紅色三角形」）仍然不會以文字出現。
+    """
+    dataset, rng, rows = Path(dataset).resolve(), random.Random(seed), []
+    for r in json.loads((dataset / "train.json").read_text(encoding="utf-8")):
+        text = rng.choices([r["caption"], ZH[r["color"]], ZH[r["shape"]]], [6, 2, 2])[0]
+        rows.append({"image": r["image"], "caption": text})
+    for index, path in enumerate(sorted((dataset / "images/figures").glob("*.png"))):
+        rows.append({"image": path.relative_to(dataset).as_posix(), "caption": ZH[list(COLORS)[index % 4]] + "圖形"})
+    with (dataset / "painter_train.json").open("x", encoding="utf-8") as stream:
+        json.dump(rows, stream, ensure_ascii=False, indent=2)
+    return len(rows)
+
+
 def add_random_figures(dataset, count=2400, seed=7):
     """第一階段（圖塊編碼）專用教材：四種顏色、任意大小角度的單一圖形，加上原本的 train。
 
-    這些圖沒有顏色／形狀標籤，只用來學「怎麼把邊緣畫準」，不會給第二階段（看文字作畫）使用；
-    所以第二階段的 dev／test 組合仍然沒有看過。輸出 tokenizer_train.json。
+    這些圖沒有形狀標籤，用來學「怎麼把邊緣畫準」；其中會有任意形狀的紅色三角形等圖，但不會標出
+    dev／test 的組合名稱。輸出 tokenizer_train.json。
     """
     dataset, rng = Path(dataset).resolve(), random.Random(seed)
     target = dataset / "tokenizer_train.json"
@@ -95,5 +113,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.random_figures:
         print("tokenizer_train.json:", add_random_figures(args.output, args.random_figures))
+        print("painter_train.json:", build_painter_captions(args.output))
         raise SystemExit
     print(json.dumps(build(args.output, args.variants, args.seed), ensure_ascii=False, indent=2))
