@@ -190,7 +190,7 @@ def test_unreadable_colors_and_missing_image_are_explained(admin):
 
 def test_text_stays_readable_on_every_allowed_background():
     css = (admin_gui.Path(backend.FRONTEND_DIR) / "style.css").read_text(encoding="utf-8")
-    assert re.findall(r"--text: (#\w{6})", css)[-1] == admin_gui.TEXT_COLOR
+    assert re.findall(r"--ink: (#\w{6})", css)[-1] == admin_gui.TEXT_COLOR
     worst = round(255 * (1 - admin_gui.MIN_DIM / 100))
     assert admin_gui.contrast(f"#{worst:02x}{worst:02x}{worst:02x}", admin_gui.TEXT_COLOR) >= admin_gui.MIN_CONTRAST
     source = (admin_gui.Path(backend.FRONTEND_DIR) / "action.py").read_text(encoding="utf-8")
