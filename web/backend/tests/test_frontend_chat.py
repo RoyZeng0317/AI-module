@@ -98,6 +98,20 @@ def test_chinese_source_links_are_clickable():
         assert 'onmouseover="' not in inline('[x](<https://e.com/"onmouseover="alert(1)>)')
 
 
+def test_every_wikipedia_source_is_one_link_to_the_exact_page():
+    """Roy 回報的例子：整段要是一個連結，網址前後不能多出 ]( 或 >。"""
+    name = "%E7%A5%9E%E7%B6%93%E8%AA%9E%E8%A8%80%E8%A6%8F%E5%8A%83"
+    fixtures = _renderers()
+    for path in fixtures.SOURCES[:2]:
+        render = fixtures.load_renderer(path)["render_markdown"]
+        for variant in ("zh-tw", "wiki"):
+            url = f"https://zh.wikipedia.org/{variant}/{name}"
+            html = render("【神經語言規劃】\n內文。\n" + _source_link()(url))
+            assert html.count("<a ") == 1 and f'<a href="{url}"' in html
+            assert f">https://zh.wikipedia.org/{variant}/神經語言規劃</a>" in html
+            assert "](" not in html and "&gt;" not in html
+
+
 def test_links_next_to_punctuation_and_formatting():
     link = '<a href="{0}" target="_blank" rel="noopener noreferrer">{1}</a>'.format
     e = "https://e.com"

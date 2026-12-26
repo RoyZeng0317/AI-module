@@ -124,6 +124,29 @@ def test_unrelated_and_duplicate_results_are_dropped(monkeypatch):
     assert [r["url"] for r in web_answer.search("輝達執行長")] == ["https://example.com/nvidia"]
 
 
+def test_same_wikipedia_article_is_listed_once(monkeypatch):
+    name = "%E7%A5%9E%E7%B6%93%E8%AA%9E%E8%A8%80%E8%A6%8F%E5%8A%83"  # 神經語言規劃
+    urls = [f"https://zh.wikipedia.org/zh-tw/{name}", f"https://zh.wikipedia.org/wiki/{name}",
+            f"https://zh.m.wikipedia.org/zh-hant/{name}?variant=zh-tw", "https://zh.wikipedia.org/zh-cn/神经语言规划"]
+    providers(monkeypatch, Bing=lambda q, l: [hit(title=f"神經語言規劃{i}", url=u, snippet="神經語言規劃是一種方法")
+                                              for i, u in enumerate(urls)])
+    assert [r["url"] for r in web_answer.search("神經語言規劃")] == urls[:1]
+    # 不同條目、不同語言的維基百科不能被當成同一篇
+    keys = {web_answer._page_key(u) for u in ("https://zh.wikipedia.org/wiki/A", "https://zh.wikipedia.org/wiki/B",
+                                              "https://en.wikipedia.org/wiki/A", "https://zh.wikipedia.org/w/index.php?title=A")}
+    assert len(keys) == 4
+
+
+def test_repeated_passage_and_footnotes_are_not_quoted(monkeypatch):
+    text = "神經語言規劃是一種溝通方法。 ^ Passmore, Jonathan. 神經語言規劃 critical review.\n取自「https://zh.wikipedia.org/w/index.php?title=神經語言規劃&oldid=96223893」"
+    providers(monkeypatch, Bing=lambda q, l: [hit(title="神經語言規劃 甲站", url="https://a.example/1", snippet=text),
+                                              hit(title="神經語言規劃 乙站", url="https://b.example/2", snippet=text)])
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    reply = web_answer.answer("神經語言規劃是什麼")[0]
+    assert reply.count("一種溝通方法") == 1 and reply.count("https://") == 1
+    assert "Passmore" not in reply and "oldid" not in reply
+
+
 def test_nothing_found_returns_none_and_is_not_cached(monkeypatch):
     providers(monkeypatch, Bing=lambda q, l: [])
     assert web_answer.answer("輝達執行長是誰")[0] is None

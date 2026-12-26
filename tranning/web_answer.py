@@ -414,6 +414,22 @@ def _why(result) -> str | None:
     return "連線失敗" if isinstance(result, (requests.RequestException, OSError)) else type(result).__name__
 
 
+def _page_key(url: str) -> tuple[str, str, str]:
+    """同一個網頁的不同網址得到同一個值。
+
+    中文維基的 /zh-tw/條目、/wiki/條目、手機版網域是同一篇文章，只差繁簡轉換。
+    """
+    parts = urllib.parse.urlsplit(url)
+    host, path, query = parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"), parts.query
+    if host.endswith(".wikipedia.org"):
+        host = host.replace(".m.wikipedia.org", ".wikipedia.org")
+        article = re.fullmatch(r"/(?:wiki|zh(?:-[a-z]+)?)/(.+)", path, re.I)
+        if article:
+            query = "&".join(q for q in query.split("&") if not q.startswith("variant="))
+            path = "/wiki/" + _fold(urllib.parse.unquote(article[1]).replace("_", " "))
+    return host, path, query
+
+
 def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6, problems: dict | None = None) -> list[dict]:
     """問所有來源、去重、依查詢詞覆蓋率排序；明顯無關的結果直接丟掉。
 
@@ -441,18 +457,19 @@ def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6, pro
         ranked = [r for r in ranked if not r.get("news")]
     results = []
     for item in sorted(ranked, key=lambda r: -r["score"]):
-        parts = urllib.parse.urlsplit(item["url"])
-        key, title = (parts.netloc.removeprefix("www."), parts.path.rstrip("/"), parts.query), _fold(item["title"])
-        if key in seen or title in seen or hosts[parts.netloc] >= (4 if item.get("news") else 2):
+        key, title = _page_key(item["url"]), _fold(item["title"])
+        if key in seen or title in seen or hosts[key[0]] >= (4 if item.get("news") else 2):
             continue
         seen.update((key, title))
-        hosts[parts.netloc] += 1
+        hosts[key[0]] += 1
         results.append(item)
     return results[:limit]
 
 
 # --- 從網頁挑出能回答問題的句子 -------------------------------------------------
-_JUNK = re.compile(r"cookie|javascript|版權所有|all rights reserved|隱私權|登入|註冊|訂閱|點擊|追蹤我們|廣告|sign in|log in|subscribe|privacy policy", re.I)
+_JUNK = re.compile(r"cookie|javascript|版權所有|all rights reserved|隱私權|登入|註冊|訂閱|點擊|追蹤我們|廣告|sign in|log in|subscribe|privacy policy|oldid=\d", re.I)
+# 維基百科的參考文獻列，例如「^ Passmore, Jonathan; ...」，不是內文
+_FOOTNOTE = re.compile(r"(?m)(?:^|(?<=[。！？]))[ \t]*[\^↑][ \t].*$")
 _NUMBER = r"[\d０-９一二三四五六七八九十百千萬億兩]"
 # (問題長相, 答案句子通常會有的東西, 表格／短句裡的欄位名, 加分)
 _TYPES = (
@@ -483,7 +500,7 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
     wanted = list(dict.fromkeys(terms(question, is_query=True)))
     if not wanted:
         return []
-    split = [[s for s in sentences(d) if len(s) >= 6 and not (len(s) < 80 and _JUNK.search(s))
+    split = [[s for s in sentences(_FOOTNOTE.sub("", d)) if len(s) >= 6 and not (len(s) < 80 and _JUNK.search(s))
               and len(re.findall(r"[|｜›»]", s)) < 3] for d in documents]
     bags = [[Counter(terms(s)) for s in doc] for doc in split]
     # 單一漢字的查詢詞不在雙字組裡，直接數出現次數
@@ -600,7 +617,8 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
     best = ranked[0][0] if ranked else 0
     for value, doc, sentence in ranked:
         chosen = picked.setdefault(doc, [])
-        if value >= 0.6 * best and len(chosen) < 2 and not any(_fold(sentence) in _fold(c) or _fold(c) in _fold(sentence) for c in chosen):
+        if value >= 0.6 * best and len(chosen) < 2 and not any(
+                _fold(sentence) in _fold(c) or _fold(c) in _fold(sentence) for others in picked.values() for c in others):
             chosen.append(sentence)
     blocks = []
     for doc, chosen in picked.items():
