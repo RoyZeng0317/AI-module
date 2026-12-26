@@ -40,7 +40,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   「思考中」狀態列），後端跟桌面版共用同一個 `smart_reply_traced()`，不新增任何模型
   或路由邏輯
 - **網頁**：`web/backend/app.py`（FastAPI），`/api/chat` 接 `smart_reply`、`/api/detect`
-  丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面
+  丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面。
+  8080 的畫面在 `web/admin/frontend/src/components/`，外觀要跟 `desktop/` 一致：`action.py` 產生內容，
+  `script.js` 只放每秒重畫的動畫
 - **原生電腦版**：`desktop/`（C# / Avalonia，.NET 10），透過 HTTP 連 `web/backend/app.py`，可以一鍵啟動
   後端；電腦操作則是直接執行 `python -m lib.screen_control --json`。見 [desktop/README.md](desktop/README.md)
 - **原生手機版**：`mobile/app/`（Flutter，Android 與 iOS），一樣連 `web/backend/app.py`。見
@@ -236,7 +238,7 @@ pytest lib/test_img.py
 pytest web/backend/tests/
 pytest shape-vision/tests/
 
-# 股票漲跌預測（Keras LSTM，見 to_do_list.md #63；需要 pip install tensorflow pandas openpyxl）
+# 股票漲跌預測（Keras LSTM，見 to_do_list.md #64；需要 pip install tensorflow pandas openpyxl）
 python lib/stocks_predict.py --stock 6116              # 訓練＋回測＋預測，CPU 約 30 秒
 python lib/stocks_predict.py --stock 6116 --predict    # 用上次的模型直接預測
 
