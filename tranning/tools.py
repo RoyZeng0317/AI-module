@@ -763,6 +763,17 @@ def _read_the_web(question: str, lang: str) -> str | None:
     return text or general_web_search(question, lang=lang)
 
 
+def _with_more_sources(result: str, source: str, question: str, lang: str) -> str:
+    """百科摘要只有一個來源，回覆前補上其他相關網頁；不寫進候選訓練資料。"""
+    if source == "general_search":
+        return result
+    try:
+        return web_answer.add_sources(result, question, lang)
+    except Exception as exc:  # 補來源失敗不影響已經查到的答案
+        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        return result
+
+
 def _lookup(subject: str, lang: str = "zh", fresh: bool = False, question: str | None = None) -> tuple[str | None, str]:
     """知識題依序查摘要、百科與一般索引；明確搜尋／最新資料僅查一般索引。
     網頁摘要是外部資料，不是模型生成的事實判斷；無結果時回傳 None。
@@ -1339,7 +1350,7 @@ def route_reply(message: str) -> tuple[str, str] | None:
         not_found = _bilingual(
             lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results.'
         )
-        return reason, (result or not_found)
+        return reason, (_with_more_sources(result, source, message, lang) if result else not_found)
 
     # 上面都沒比對到、也還不是死心的時候：試著把這句話當成「問 sinco 知不知道
     # X」的隱含查詢句型，而不是直接讓死記式聊天模型硬答一句文不對題的內容。
@@ -1359,6 +1370,6 @@ def route_reply(message: str) -> tuple[str, str] | None:
             if source != "general_search":
                 auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
                 reason += " 並存為候選訓練資料（/learn 審核）"
-            return reason, result
+            return reason, _with_more_sources(result, source, message, lang)
 
     return None
