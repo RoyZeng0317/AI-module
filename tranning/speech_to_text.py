@@ -249,6 +249,86 @@ class SyllableCTC(nn.Module):
         return torch.log_softmax(logits, dim=2).permute(1, 0, 2), out_lengths
 
 
+class _ConformerBlock(nn.Module):
+    """Half feed-forward, self-attention (which sounds anywhere in the
+    sentence matter here), depthwise convolution (the shape of the sound
+    right here), half feed-forward; each added to its input."""
+
+    def __init__(self, dim: int, heads: int = 4, kernel: int = 15, dropout: float = 0.1):
+        super().__init__()
+
+        def feed_forward():
+            return nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, 4 * dim), nn.SiLU(), nn.Dropout(dropout),
+                                 nn.Linear(4 * dim, dim), nn.Dropout(dropout))
+        self.ff1, self.ff2 = feed_forward(), feed_forward()
+        self.heads, self.dropout = heads, dropout
+        self.attn_norm, self.qkv, self.attn_out = nn.LayerNorm(dim), nn.Linear(dim, 3 * dim), nn.Linear(dim, dim)
+        self.conv_norm, self.conv_in = nn.LayerNorm(dim), nn.Linear(dim, 2 * dim)
+        self.depthwise = nn.Conv1d(dim, dim, kernel, padding=kernel // 2, groups=dim)
+        self.conv_mid, self.conv_out = nn.LayerNorm(dim), nn.Linear(dim, dim)
+        self.drop, self.out_norm = nn.Dropout(dropout), nn.LayerNorm(dim)
+
+    def forward(self, x, keep, rotary):
+        """keep (N, T): True where there is real audio, not padding."""
+        n, t, d = x.shape
+        x = x + 0.5 * self.ff1(x)
+        q, k, v = self.qkv(self.attn_norm(x)).view(n, t, 3, self.heads, d // self.heads).permute(2, 0, 3, 1, 4)
+        y = nn.functional.scaled_dot_product_attention(
+            _rotate(q, rotary), _rotate(k, rotary), v, attn_mask=keep[:, None, None, :],
+            dropout_p=self.dropout if self.training else 0.0)
+        x = x + self.drop(self.attn_out(y.transpose(1, 2).reshape(n, t, d)))
+        y = nn.functional.glu(self.conv_in(self.conv_norm(x)), dim=-1) * keep[:, :, None]
+        y = self.depthwise(y.transpose(1, 2)).transpose(1, 2)
+        x = x + self.drop(self.conv_out(nn.functional.silu(self.conv_mid(y))))
+        return self.out_norm(x + 0.5 * self.ff2(x))
+
+
+def _rotary(t: int, dim: int, device) -> tuple[torch.Tensor, torch.Tensor]:
+    """Rotary position embedding: attention sees how far apart two frames
+    are, so a sentence length never met in training is no problem."""
+    freq = 10000.0 ** (-torch.arange(0, dim, 2, device=device).float() / dim)
+    angle = torch.arange(t, device=device).float()[:, None] * freq
+    return angle.cos(), angle.sin()
+
+
+def _rotate(x: torch.Tensor, rotary) -> torch.Tensor:
+    cos, sin = (r.to(x.dtype) for r in rotary)
+    a, b = x.chunk(2, dim=-1)
+    return torch.cat([a * cos - b * sin, a * sin + b * cos], dim=-1)
+
+
+class ConformerCTC(nn.Module):
+    """Same input/output as SyllableCTC with Conformer blocks instead of the
+    GRU: learns much faster per epoch and runs faster on CPU and GPU."""
+
+    def __init__(self, num_units: int, hidden_size: int = 192, num_layers: int = 6, dropout: float = 0.1,
+                 n_mels: int = N_MELS):
+        super().__init__()
+        self.conv = nn.Sequential(nn.Conv2d(1, 32, 3, stride=2, padding=1), nn.SiLU(),
+                                  nn.Conv2d(32, 32, 3, stride=2, padding=1), nn.SiLU())
+        self.proj = nn.Linear(32 * subsampled_length(n_mels), hidden_size)
+        self.drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList(_ConformerBlock(hidden_size, dropout=dropout) for _ in range(num_layers))
+        self.fc = nn.Linear(hidden_size, num_units + 1)
+        self.middle_log_probs = None          # training only: the middle block's own guess, see train()
+
+    def forward(self, feats: torch.Tensor, lengths: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        x = self.conv(feats.unsqueeze(1))
+        n, c, t, f = x.shape
+        x = self.drop(self.proj(x.permute(0, 2, 1, 3).reshape(n, t, c * f)))
+        out_lengths = torch.tensor([subsampled_length(int(L)) for L in lengths], dtype=torch.long)
+        keep = torch.arange(t, device=x.device)[None] < out_lengths.to(x.device)[:, None]
+        rotary = _rotary(t, x.shape[2] // self.blocks[0].heads, x.device)
+        for i, block in enumerate(self.blocks, 1):
+            x = block(x, keep, rotary)
+            if self.training and i == len(self.blocks) // 2:
+                self.middle_log_probs = torch.log_softmax(self.fc(x).float(), dim=2).permute(1, 0, 2)
+        return torch.log_softmax(self.fc(x).float(), dim=2).permute(1, 0, 2), out_lengths
+
+
+ARCHITECTURES = {"gru": SyllableCTC, "conformer": ConformerCTC}
+
+
 def greedy_decode(log_probs: torch.Tensor, lengths: torch.Tensor, idx_to_unit: dict) -> list[list[str]]:
     """Standard CTC collapse: best unit per frame, merge repeats, drop blanks."""
     best = log_probs.argmax(2).T                                      # (N, T')
@@ -370,9 +450,10 @@ def syllable_error_rate(pred: list[str], target: list[str]) -> float:
 
 def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out_dir: Path,
           epochs: int = 60, batch_size: int = 16, lr: float = 1e-3, patience: int = 8,
-          max_seconds: float = 12.0, hidden_size: int = 256, num_layers: int = 3, dropout: float = 0.2,
+          max_seconds: float = 12.0, hidden_size: int = 192, num_layers: int = 6, dropout: float = 0.1,
           weight_decay: float = 1e-4, device: str | None = None, augment: bool = True, schedule: str = "plateau",
-          num_workers: int = 0, resume: bool = False, seed: int = 42, amp: bool = False):
+          num_workers: int = 0, resume: bool = False, seed: int = 42, amp: bool = False,
+          arch: str = "conformer"):
     """schedule="plateau" halves the rate when validation stalls; "onecycle"
     warms up and anneals to ~0 over exactly `epochs` (better when the number
     of epochs is fixed in advance). After every epoch the best weights and
@@ -401,7 +482,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
     val_loader = DataLoader(val_set, batch_sampler=_length_batches(val_records, batch_size, False), collate_fn=collate,
                             num_workers=num_workers)
 
-    model = SyllableCTC(len(units), hidden_size, num_layers, dropout).to(device)
+    model = ARCHITECTURES[arch](len(units), hidden_size, num_layers, dropout).to(device)
     criterion = nn.CTCLoss(blank=BLANK, zero_infinity=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     steps_per_epoch = -(-len(train_records) // batch_size)
@@ -417,7 +498,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
         raise ValueError("cannot resume: the training data has different syllables than the interrupted run")
     (out_dir / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1), encoding="utf-8")
     (out_dir / "config.json").write_text(json.dumps(
-        {"kind": "syllable_ctc", "hidden_size": hidden_size, "num_layers": num_layers, "n_mels": N_MELS}, indent=2))
+        {"kind": "syllable_ctc", "arch": arch, "hidden_size": hidden_size, "num_layers": num_layers, "n_mels": N_MELS}, indent=2))
 
     stopper = EarlyStopper(patience)
     history = []
@@ -431,8 +512,9 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
     for epoch in range(len(history) + 1, epochs + 1):
         random.seed(seed + epoch)                 # a resumed run draws the same batches/augmentation
         model.train()
-        loader = DataLoader(train_set, batch_sampler=_length_batches(train_records, batch_size, True), collate_fn=collate,
-                            num_workers=num_workers)
+        loader = DataLoader(train_set, collate_fn=collate, num_workers=num_workers,
+                            # first epoch from short to long clips: CTC finds out sooner which sound is which syllable
+                            batch_sampler=_length_batches(train_records, batch_size, shuffle=epoch > 1))
         loss_sum, n_sum = 0.0, 0
         for feats, lengths, targets, target_lengths, _ in loader:
             feats = feats.to(device)
@@ -440,6 +522,10 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
             with torch.autocast(device.split(":")[0], dtype=torch.bfloat16, enabled=amp):
                 log_probs, out_lengths = model(feats, lengths)
             loss = criterion(log_probs, targets.to(device), out_lengths.to(device), target_lengths.to(device))
+            middle = getattr(model, "middle_log_probs", None)
+            if middle is not None:            # also grade the middle layer: gradients reach the early layers sooner
+                loss = 0.7 * loss + 0.3 * criterion(middle, targets.to(device), out_lengths.to(device),
+                                                    target_lengths.to(device))
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             optimizer.step()
@@ -447,6 +533,8 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
                 scheduler.step()
             loss_sum += loss.item() * feats.size(0)
             n_sum += feats.size(0)
+            if n_sum // batch_size % 500 == 0 and n_sum % batch_size == 0:
+                print(f"  epoch {epoch}: {n_sum}/{len(train_records)} clips, train_loss={loss_sum / n_sum:.3f}", flush=True)
         train_loss = loss_sum / n_sum
 
         model.eval()
@@ -494,7 +582,7 @@ def _load(out_dir: Path):
         return None
     units = json.loads(units_path.read_text(encoding="utf-8"))
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    model = SyllableCTC(len(units), config["hidden_size"], config["num_layers"], 0.0, config.get("n_mels", N_MELS))
+    model = ARCHITECTURES[config.get("arch", "gru")](len(units), config["hidden_size"], config["num_layers"], 0.0, config.get("n_mels", N_MELS))
     model.load_state_dict(torch.load(model_path, map_location="cpu"))
     model.eval()
     loaded = (model, {i: s for s, i in units.items()})
@@ -670,11 +758,12 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--patience", type=int, default=8)
     parser.add_argument("--max-seconds", type=float, default=12.0, help="skip (never cut) clips longer than this")
-    parser.add_argument("--hidden-size", type=int, default=256)
-    parser.add_argument("--num-layers", type=int, default=3)
-    parser.add_argument("--dropout", type=float, default=0.2)
+    parser.add_argument("--hidden-size", type=int, default=192)
+    parser.add_argument("--num-layers", type=int, default=6)
+    parser.add_argument("--dropout", type=float, default=0.1)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--device", default=None)
+    parser.add_argument("--arch", choices=sorted(ARCHITECTURES), default="conformer")
     parser.add_argument("--no-augment", action="store_true", help="train on the clean recordings only")
     parser.add_argument("--schedule", choices=["plateau", "onecycle"], default="plateau",
                         help="onecycle: warm up, then anneal over exactly --epochs")
@@ -702,7 +791,7 @@ def main():
     train(args.train_manifest, args.val_manifest, args.audio_root, args.out_dir, args.epochs, args.batch_size,
           args.lr, args.patience, args.max_seconds, args.hidden_size, args.num_layers, args.dropout,
           args.weight_decay, args.device, not args.no_augment, args.schedule, args.num_workers, args.resume,
-          amp=args.amp)
+          amp=args.amp, arch=args.arch)
 
 
 if __name__ == "__main__":
