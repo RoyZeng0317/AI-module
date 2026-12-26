@@ -38,7 +38,7 @@ HEADERS = {"User-Agent": "sinco-AI-module/1.0 (local desktop app; no contact URL
 TIMEOUT = (4, 6)
 PAGE_SECONDS = 8          # 單頁讀取總時間上限，避免對方一次只吐幾個 byte 拖住回覆
 MAX_BYTES = 2 * 1024 * 1024
-MAX_PAGES = 4
+MAX_PAGES = 6
 WANTED_SOURCES = 5        # 每則回答附幾個不同的相關網頁；湊不到時明說原因，不用無關連結充數
 MAX_REDIRECTS = 4
 CACHE_SECONDS = 600
@@ -550,7 +550,7 @@ def _page_key(url: str) -> tuple[str, str, str]:
     return host, path, query
 
 
-def search(query: str, lang: str = "zh", news: bool = False, limit: int = 10, problems: dict | None = None) -> list[dict]:
+def search(query: str, lang: str = "zh", news: bool = False, limit: int = 15, problems: dict | None = None) -> list[dict]:
     """問所有來源、去重、依查詢詞覆蓋率排序；明顯無關的結果直接丟掉。
 
     新聞標題平常只給新聞類問題用；其他來源全部落空時才拿來當備援。
@@ -844,6 +844,28 @@ def _read(results: list[dict]) -> tuple[list[str], list[dict]]:
     return [((pages[i] + "\n") if isinstance(pages.get(i), str) else "") + r["snippet"] for i, r in enumerate(results)], list(links)
 
 
+_OFFICIAL = re.compile(r"(?:^|\.)(?:gov|gob|gouv|go|edu|ac)(?:\.[a-z]{2})?$")
+
+
+def _is_official(url: str) -> bool:
+    """政府與學校的網站。"""
+    return bool(_OFFICIAL.search((urllib.parse.urlsplit(url).hostname or "").lower()))
+
+
+def _on_topic(result: dict, query: str) -> bool:
+    """列為相關網頁的門檻：標題就在講主題，或搜尋摘要裡有主題也有問的那種答案。
+
+    只在內文常提到主題的網頁（問玉山高度時的新中橫公路）不算。
+    """
+    subject = subject_of(query)
+    if coverage(subject or query, result["title"]) >= (0.6 if subject else 0.5):
+        return True
+    if not subject or coverage(subject, result["snippet"]) < 0.99:
+        return False
+    wants = [answer_like for answer_like, _, bonus in _expected(query) if bonus >= 0.45 and re.search(r"\\d", answer_like.pattern)]
+    return any(w.search(_fold(result["snippet"])) for w in wants) and not result["url"].startswith(("https://zh.wikipedia.org/", "https://en.wikipedia.org/"))
+
+
 def _more_pages(others: list[dict], shown: int, problems: dict, lang: str, traditional: bool) -> str:
     """答案沒引用到的相關網頁，湊到 WANTED_SOURCES 個；不夠就說明原因。"""
     others = others[:max(0, WANTED_SOURCES - shown)]
@@ -867,7 +889,9 @@ def add_sources(text: str, message: str, lang: str = "zh") -> str:
     query, problems = build_query(message), {}
     # 來源獨立一行，或寫成 [可讀標籤](<實際網址>)；標籤裡的網址不能重複算
     have = {_page_key(a or b) for a, b in re.findall(r"\]\(<(https?://[^>\s]+)>\)|^(https?://\S+)$", text, re.M)}
-    results = [r for r in search(query, lang, problems=problems) if not r.get("news") and _page_key(r["url"]) not in have]
+    results = [r for r in search(query, lang, problems=problems)
+               if not r.get("news") and _page_key(r["url"]) not in have and _on_topic(r, query)]
+    results.sort(key=lambda r: not _is_official(r["url"]))
     return text + _more_pages(results, len(have), problems, lang, lang == "zh" and _to_traditional(message) == message)
 
 
@@ -891,20 +915,25 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
     readable = [r for r in results if not r.get("news")]
     texts, links = _read(readable[:MAX_PAGES])
     subject = subject_of(query)
-    if not news and len(readable) < WANTED_SOURCES and links:
+    related = sum(_on_topic(r, query) for r in readable)
+    if not news and related < WANTED_SOURCES and links:
         # 搜尋來源不夠時，改用條目編輯者引用的其他網站；確認打得開、有提到主題才算
         known = {_page_key(r["url"])[0] for r in readable}
         extra = [r for r in links if coverage(subject or query, r["title"]) >= 0.99 and not only_a_company(query, subject, r["title"])
                  and _page_key(r["url"])[0] not in known and source_link(r["url"])]
         extra = sorted(extra, key=lambda r: -coverage(query, r["title"]))[:6]
         extra_texts, _ = _read(extra)
-        opened = [(r, t) for r, t in zip(extra, extra_texts) if t and coverage(subject or query, t) >= 0.99][:WANTED_SOURCES - len(readable)]
+        opened = [(r, t) for r, t in zip(extra, extra_texts) if t and coverage(subject or query, t) >= 0.99][:WANTED_SOURCES - related]
         texts += [""] * (len(readable) - len(texts)) + [t for _, t in opened]
         readable += [{**r, "provider": "Wikipedia"} for r, _ in opened]
+    # 試過卻打不開的網頁（要求驗證、需要登入），使用者點了可能也看不到，所以往後排
+    closed = {i for i, (r, t) in enumerate(zip(readable[:MAX_PAGES], texts)) if t == r["snippet"]}
     texts += [r["snippet"] for r in readable[len(texts):]]  # 沒讀內文的也看搜尋摘要
     question = query if len(query) >= len(_strip(message)) else message
     picked: dict[int, list[str]] = {}
-    ranked = best_passages(question, texts, [r["title"] for r in readable], top=20)
+    ranked = best_passages(question, texts, [r["title"] for r in readable], top=40)
+    trust = [0.4 if _is_official(r["url"]) else -0.8 if i in closed else 0 for i, r in enumerate(readable)]
+    ranked = sorted(((value + trust[doc], doc, sentence) for value, doc, sentence in ranked), key=lambda x: -x[0])
     best = ranked[0][0] if ranked else 0
     for value, doc, sentence in ranked:
         chosen = picked.setdefault(doc, [])
@@ -922,7 +951,8 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
     headlines = [_headline(r, lang, traditional) for r in
                  sorted((r for r in results if r.get("news")), key=lambda r: r.get("date", ""), reverse=True)]
     quoted = bool(blocks)
-    others = [r for doc, r in enumerate(readable) if doc not in list(picked)[:3]]
+    others = [(doc, r) for doc, r in enumerate(readable) if doc not in list(picked)[:3] and _on_topic(r, query)]
+    others = [r for doc, r in sorted(others, key=lambda x: (not _is_official(x[1]["url"]), x[0] in closed))]
     if news:
         room = max(WANTED_SOURCES - len(blocks), 3)  # 新聞題以新聞為主
         blocks = headlines[:room] + blocks
