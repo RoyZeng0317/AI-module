@@ -1,6 +1,7 @@
 """用自己過去的價量，加上前一晚已收盤的美股，預測下一個交易日的收盤價會不會上漲。
 
-需要的套件：pip install scikit-learn pandas openpyxl pyarrow huggingface_hub
+需要的套件：pip install scikit-learn pandas openpyxl
+（Yahoo Finance 連不上時會改用 Hugging Face 的備用資料，那需要 pip install pyarrow huggingface_hub）
     python lib/stocks_predict.py                    # 回測並預測 6116
     python lib/stocks_predict.py --stock 2330       # 換一檔股票（data/Stocks Info/ 裡有的都可以）
     python lib/stocks_predict.py --stock all        # 全部股票
@@ -11,7 +12,10 @@
 僅供學習，不是投資建議。
 """
 import argparse
+import json
 import os
+import time
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +28,8 @@ from pandas.tseries.offsets import CustomBusinessDay
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "data" / "Stocks Info"
 US_CACHE = BASE_DIR / "lib" / "stocks_runs" / "us_market.csv"
-US_SOURCE = "hf://datasets/defeatbeta/yahoo-finance-data/data/US/stock_prices.parquet"   # 每天更新，ODC-BY 授權
+YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/"   # 美股收盤後很快就有
+BACKUP_SOURCE = "hf://datasets/defeatbeta/yahoo-finance-data/data/US/stock_prices.parquet"   # 約台北中午更新，ODC-BY 授權
 
 # 大盤、台積電與聯電的美國掛牌，以及和台灣電子業連動的公司
 US_SYMBOLS = ["SPY", "TSM", "UMC", "ASX", "MU", "AMD", "NVDA", "AMAT", "LRCX", "AAPL",
@@ -88,16 +93,50 @@ def price_limit(code):
     return LEVERAGED_LIMIT if code.upper().endswith("L") else PRICE_LIMIT
 
 
+def parse_yahoo(reply, now):
+    """把 Yahoo 的回覆轉成每日收盤價；還沒收盤的那一天只是盤中價，不能用。"""
+    chart = json.loads(reply)["chart"]["result"][0]
+    days = pd.to_datetime(chart["timestamp"], unit="s", utc=True).tz_convert("America/New_York")
+    close = pd.Series(chart["indicators"]["quote"][0]["close"], index=days.strftime("%Y-%m-%d"), dtype=float)
+    session = chart["meta"]["currentTradingPeriod"]["regular"]
+    if now < session["end"]:
+        today = pd.Timestamp(session["start"], unit="s", tz="UTC").tz_convert("America/New_York")
+        close = close[close.index < today.strftime("%Y-%m-%d")]
+    return close
+
+
+def from_yahoo():
+    now = int(time.time())
+    start = int(pd.Timestamp("2008-06-01").timestamp())
+    prices = {}
+    for symbol in US_SYMBOLS:
+        address = f"{YAHOO}{symbol}?period1={start}&period2={now}&interval=1d"
+        request = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(request, timeout=20) as reply:
+            prices[symbol] = parse_yahoo(reply.read(), now)
+    return pd.DataFrame(prices)
+
+
+def from_backup():
+    rows = pd.read_parquet(BACKUP_SOURCE, columns=["symbol", "report_date", "close"],
+                           filters=[("symbol", "in", US_SYMBOLS), ("report_date", ">=", "2008-06-01")])
+    return rows.assign(close=rows["close"].astype(float)).pivot(index="report_date", columns="symbol", values="close")
+
+
 def download_us(path=US_CACHE):
     """下載美股收盤價，存成一個小 CSV。"""
-    rows = pd.read_parquet(US_SOURCE, columns=["symbol", "report_date", "close"],
-                           filters=[("symbol", "in", US_SYMBOLS), ("report_date", ">=", "2008-06-01")])
-    table = rows.assign(close=rows["close"].astype(float)).pivot(index="report_date", columns="symbol", values="close")
+    try:
+        table = from_yahoo()
+    except Exception as error:   # 連不上、被限流或格式改變
+        print(f"Yahoo Finance 無法使用（{type(error).__name__}），改用備用來源…")
+        table = from_backup()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     # 先寫到暫存檔再換名字，中途斷掉才不會留下壞掉的檔案
     temporary = path.with_suffix(".tmp")
-    table[US_SYMBOLS].sort_index().ffill().dropna().to_csv(temporary)
+    table = table[US_SYMBOLS].sort_index()
+    table = table.loc[:table.dropna().index[-1]]   # 最後幾天如果有股票還沒更新，整天不要
+    table.ffill().dropna().to_csv(temporary)       # 更早以前零星缺的，只補那一檔
     os.replace(temporary, path)
 
 
