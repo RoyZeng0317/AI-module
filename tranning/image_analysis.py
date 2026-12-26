@@ -30,8 +30,7 @@ _WEB_BACKEND_DIR = _PROJECT_ROOT / "web" / "backend"
 if str(_WEB_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_WEB_BACKEND_DIR))
 
-import cv2  # noqa: E402
-from detector import MODEL_NAME as DETECTOR_WEIGHTS, detect  # noqa: E402
+from detector import PHOTO_MODEL as DETECTOR_WEIGHTS, detect, load_image  # noqa: E402
 
 from bayesian_utils import low_confidence_warning
 from image_classifier_bnn import DEFAULT_MC_SAMPLES, DEFAULT_OUT_DIR, classify_image
@@ -41,7 +40,7 @@ def analyze_image(image_path: Path, classifier_dir: Path = DEFAULT_OUT_DIR, conf
                    weights: str = DETECTOR_WEIGHTS, mc_samples: int = DEFAULT_MC_SAMPLES) -> dict:
     """Run detect() + classify_image() on the same image; one combined dict."""
     image_path = Path(image_path)
-    image = cv2.imread(str(image_path))
+    image = load_image(image_path)
     if image is None:
         raise ValueError(f"無法讀取圖片：{image_path}")
 
@@ -56,7 +55,7 @@ def analyze_image(image_path: Path, classifier_dir: Path = DEFAULT_OUT_DIR, conf
 def format_report(result: dict) -> str:
     detections = result["detections"]
     if detections:
-        items = "、".join(f'{d["label"]}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
+        items = "、".join(f'{d.get("name", d["label"])}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
         lines = [f"偵測到 {len(detections)} 個物件：{items}"]
     else:
         lines = ["沒有偵測到任何已知物件。"]

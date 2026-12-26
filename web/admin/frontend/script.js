@@ -414,7 +414,7 @@ function main() {
       for (const [label, n] of labels) {
         const chip = document.createElement('span');
         chip.className = 'chip';
-        chip.innerHTML = `<span class="dot"></span>${label} × ${n}`;
+        chip.innerHTML = `<span class="dot"></span>${escapeHtml(String(label))} × ${n}`;
         resultsEl.appendChild(chip);
       }
     } else {

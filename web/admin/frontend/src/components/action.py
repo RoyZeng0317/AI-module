@@ -37,10 +37,14 @@ CHAT_URL = _api_url("api/chat")
 GPU_INFO_URL = _api_url("api/gpu_info")
 CONVERSATIONS_URL = _api_url("api/conversations")
 NOTIFY_URL = _api_url("api/notifications")
+USAGE_URL = _api_url("api/usage")
+DETECT_URL = _api_url("api/detect")
 COMMANDS_URL = _api_url("api/commands")
 ADMIN_URL = _api_url("api/admin")
 DETECT_INTERVAL_MS = 500
 CAPTURE_WIDTH = 640
+PHOTO_MAX_SIDE = 1280
+REFRESH_INTERVAL_MS = 60000
 
 # PayPal 訂閱按鈕：client-id/plan_id 本來就是要嵌進前端頁面原始碼讓瀏覽器
 # 讀取的公開參數（PayPal 官方按鈕產生器給的就是這種寫法），不是 .env 那種
@@ -85,135 +89,38 @@ def _detect_ws_url():
 DETECT_WS_URL = _detect_ws_url()
 
 # ═══════════════════════════════════════════════════════════════
-# SVG 圖示
+# SVG 圖示：Material Design Icons 7.4.47（Apache 2.0，https://pictogrammers.com），
+# 跟電腦版 desktop/Assets/Icons.axaml 同一套
 # ═══════════════════════════════════════════════════════════════
 ICONS = {
-    "logo": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M4 8a2 2 0 0 1 2-2h1.5l1-1.5h7l1 1.5H18a2 2 0 0 1 2 2v9'
-        'a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/>'
-        '<circle cx="12" cy="13" r="3.3"/></svg>'
-    ),
-    "camera": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M4 8a2 2 0 0 1 2-2h1.5l1-1.5h7l1 1.5H18a2 2 0 0 1 2 2v9'
-        'a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/>'
-        '<circle cx="12" cy="13" r="3.3"/></svg>'
-    ),
-    "cameraOff": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M3 3l18 18"/>'
-        '<path d="M9.5 4.5H15l1 1.5H18a2 2 0 0 1 2 2v9c0 .4-.09.77-.25 1.1"/>'
-        '<path d="M4 8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h11c.5 0 .95-.15 1.33-.4"/>'
-        '<circle cx="12" cy="13" r="3.3"/></svg>'
-    ),
-    "chat": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M4 5h16v11H8l-4 4Z"/></svg>'
-    ),
-    "send": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M22 2 11 13"/>'
-        '<path d="M22 2 15 22l-4-9-9-4Z"/></svg>'
-    ),
-    "model": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<rect x="4" y="4" width="16" height="16" rx="2"/>'
-        '<path d="M9 9h6v6H9z"/>'
-        '<path d="M9 1v3M15 1v3M9 20v3M15 20v3"/>'
-        '<path d="M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>'
-    ),
-    "character": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<circle cx="12" cy="8" r="4"/>'
-        '<path d="M4 21v-1a6 6 0 0 1 12 0v1"/></svg>'
-    ),
-    "memory": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<ellipse cx="12" cy="5" rx="9" ry="3"/>'
-        '<path d="M3 5v6c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'
-        '<path d="M3 11v6c0 1.66 4 3 9 3s9-1.34 9-3v-6"/></svg>'
-    ),
-    "learn": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>'
-        '<path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>'
-    ),
-    "membership": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M12 3l2.5 5 5.5.8-4 4 1 5.4L12 15.8 6.9 18.2l1-5.4-4-4 5.5-.8Z"/></svg>'
-    ),
-    "clear": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M3 6h18"/>'
-        '<path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>'
-        '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>'
-    ),
-    "dots": (
-        '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none">'
-        '<circle cx="12" cy="5" r="1.8"/>'
-        '<circle cx="12" cy="12" r="1.8"/>'
-        '<circle cx="12" cy="19" r="1.8"/></svg>'
-    ),
-    "edit": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M12 20h9"/>'
-        '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'
-    ),
-    "settings": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<circle cx="12" cy="12" r="3.3"/>'
-        '<path d="M19.4 13.5a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06'
-        'a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.56V19.6a2 2 0 1 1-4 0v-.09'
-        'a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06'
-        'a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.04H4.4a2 2 0 1 1 0-4h.09'
-        'a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06'
-        'a1.7 1.7 0 0 0 1.87.34H10.5a1.7 1.7 0 0 0 1.04-1.56V4.4a2 2 0 1 1 4 0v.09'
-        'a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06'
-        'a1.7 1.7 0 0 0-.34 1.87V10.5a1.7 1.7 0 0 0 1.56 1.04h.09a2 2 0 1 1 0 4h-.09'
-        'a1.7 1.7 0 0 0-1.56 1.04Z"/></svg>'
-    ),
-    "close": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M5 5l14 14M19 5L5 19"/></svg>'
-    ),
-    "bell": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M6 8a6 6 0 0 1 12 0c0 3.5 1 5.5 2 7H4c1-1.5 2-3.5 2-7Z"/>'
-        '<path d="M10 19a2 2 0 0 0 4 0"/></svg>'
-    ),
-    "download": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>'
-    ),
-    "copy": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<rect x="9" y="9" width="11" height="11" rx="1.5"/>'
-        '<path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>'
-    ),
-    "admin": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"'
-        ' stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6Z"/>'
-        '<path d="M9 12l2 2 4-4"/></svg>'
-    ),
+    name: f'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{path}"/></svg>'
+    for name, path in {
+        "home": "M8.11,1.75C9.3,1.25 10.62,1 12,1C18.08,1 23,5.92 23,12C23,18.08 18.08,23 12,23C5.92,23 1,18.08 1,12C1,10.62 1.25,9.3 1.72,8.08C2.24,8.61 2.83,8.96 3.45,9.18C3.16,10.07 3,11 3,12A9,9 0 0,0 12,21A9,9 0 0,0 21,12A9,9 0 0,0 12,3C11,3 10.07,3.16 9.18,3.45C8.96,2.83 8.61,2.24 8.11,1.75M4.93,2.93C6.03,2.93 6.93,3.82 6.93,4.93A2,2 0 0,1 4.93,6.93C3.82,6.93 2.93,6.03 2.93,4.93C2.93,3.82 3.82,2.93 4.93,2.93M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7Z",
+        "chat": "M17,12V3A1,1 0 0,0 16,2H3A1,1 0 0,0 2,3V17L6,13H16A1,1 0 0,0 17,12M21,6H19V15H6V17A1,1 0 0,0 7,18H18L22,22V7A1,1 0 0,0 21,6Z",
+        "vision": "M15.5,2C18,2 20,4 20,6.5C20,7.38 19.75,8.21 19.31,8.9L22.39,12L21,13.39L17.88,10.32C17.19,10.75 16.37,11 15.5,11C13,11 11,9 11,6.5C11,4 13,2 15.5,2M15.5,4A2.5,2.5 0 0,0 13,6.5A2.5,2.5 0 0,0 15.5,9A2.5,2.5 0 0,0 18,6.5A2.5,2.5 0 0,0 15.5,4M7.5,14.5L4,19H18L13.5,13L10,17.5L7.5,14.5M20,20A2,2 0 0,1 18,22H4A2,2 0 0,1 2,20V6A2,2 0 0,1 4,4H9.5C9.18,4.77 9,5.61 9,6.5A6.5,6.5 0 0,0 15.5,13C16.18,13 16.84,12.89 17.46,12.7L20,15.24V20Z",
+        "image": "M18 15V18H15V20H18V23H20V20H23V18H20V15H18M13.3 21H5C3.9 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3H19C20.1 3 21 3.9 21 5V13.3C20.4 13.1 19.7 13 19 13C17.9 13 16.8 13.3 15.9 13.9L14.5 12L11 16.5L8.5 13.5L5 18H13.1C13 18.3 13 18.7 13 19C13 19.7 13.1 20.4 13.3 21Z",
+        "settings": "M8 13C6.14 13 4.59 14.28 4.14 16H2V18H4.14C4.59 19.72 6.14 21 8 21S11.41 19.72 11.86 18H22V16H11.86C11.41 14.28 9.86 13 8 13M8 19C6.9 19 6 18.1 6 17C6 15.9 6.9 15 8 15S10 15.9 10 17C10 18.1 9.1 19 8 19M19.86 6C19.41 4.28 17.86 3 16 3S12.59 4.28 12.14 6H2V8H12.14C12.59 9.72 14.14 11 16 11S19.41 9.72 19.86 8H22V6H19.86M16 9C14.9 9 14 8.1 14 7C14 5.9 14.9 5 16 5S18 5.9 18 7C18 8.1 17.1 9 16 9Z",
+        "send": "M13,20H11V8L5.5,13.5L4.08,12.08L12,4.16L19.92,12.08L18.5,13.5L13,8V20Z",
+        "open": "M5,17.59L15.59,7H9V5H19V15H17V8.41L6.41,19L5,17.59Z",
+        "plus": "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z",
+        "edit": "M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z",
+        "clear": "M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z",
+        "copy": "M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z",
+        "download": "M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 15L17.55 9.54L16.13 8.13L13 11.25V2H11V11.25L7.88 8.13L6.46 9.55L12 15Z",
+        "bell": "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21",
+        "close": "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
+        "model": "M6,4H18V5H21V7H18V9H21V11H18V13H21V15H18V17H21V19H18V20H6V19H3V17H6V15H3V13H6V11H3V9H6V7H3V5H6V4M11,15V18H12V15H11M13,15V18H14V15H13M15,15V18H16V15H15Z",
+        "refresh": "M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z",
+        "camera": "M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z",
+        "cameraOff": "M1.2,4.47L2.5,3.2L20,20.72L18.73,22L16.73,20H4A2,2 0 0,1 2,18V6C2,5.78 2.04,5.57 2.1,5.37L1.2,4.47M7,4L9,2H15L17,4H20A2,2 0 0,1 22,6V18C22,18.6 21.74,19.13 21.32,19.5L16.33,14.5C16.76,13.77 17,12.91 17,12A5,5 0 0,0 12,7C11.09,7 10.23,7.24 9.5,7.67L5.82,4H7M7,12A5,5 0 0,0 12,17C12.5,17 13.03,16.92 13.5,16.77L11.72,15C10.29,14.85 9.15,13.71 9,12.28L7.23,10.5C7.08,10.97 7,11.5 7,12M12,9A3,3 0 0,1 15,12C15,12.35 14.94,12.69 14.83,13L11,9.17C11.31,9.06 11.65,9 12,9Z",
+        "character": "M8.11,19.45C5.94,18.65 4.22,16.78 3.71,14.35L2.05,6.54C1.81,5.46 2.5,4.4 3.58,4.17L13.35,2.1L13.38,2.09C14.45,1.88 15.5,2.57 15.72,3.63L16.07,5.3L20.42,6.23H20.45C21.5,6.47 22.18,7.53 21.96,8.59L20.3,16.41C19.5,20.18 15.78,22.6 12,21.79C10.42,21.46 9.08,20.61 8.11,19.45V19.45M20,8.18L10.23,6.1L8.57,13.92V13.95C8,16.63 9.73,19.27 12.42,19.84C15.11,20.41 17.77,18.69 18.34,16L20,8.18M16,16.5C15.37,17.57 14.11,18.16 12.83,17.89C11.56,17.62 10.65,16.57 10.5,15.34L16,16.5M8.47,5.17L4,6.13L5.66,13.94L5.67,13.97C5.82,14.68 6.12,15.32 6.53,15.87C6.43,15.1 6.45,14.3 6.62,13.5L7.05,11.5C6.6,11.42 6.21,11.17 6,10.81C6.06,10.2 6.56,9.66 7.25,9.5C7.33,9.5 7.4,9.5 7.5,9.5L8.28,5.69C8.32,5.5 8.38,5.33 8.47,5.17M15.03,12.23C15.35,11.7 16.03,11.42 16.72,11.57C17.41,11.71 17.91,12.24 18,12.86C17.67,13.38 17,13.66 16.3,13.5C15.61,13.37 15.11,12.84 15.03,12.23M10.15,11.19C10.47,10.66 11.14,10.38 11.83,10.53C12.5,10.67 13.03,11.21 13.11,11.82C12.78,12.34 12.11,12.63 11.42,12.5C10.73,12.33 10.23,11.8 10.15,11.19M11.97,4.43L13.93,4.85L13.77,4.05L11.97,4.43Z",
+        "memory": "M21.33,12.91C21.42,14.46 20.71,15.95 19.44,16.86L20.21,18.35C20.44,18.8 20.47,19.33 20.27,19.8C20.08,20.27 19.69,20.64 19.21,20.8L18.42,21.05C18.25,21.11 18.06,21.14 17.88,21.14C17.37,21.14 16.89,20.91 16.56,20.5L14.44,18C13.55,17.85 12.71,17.47 12,16.9C11.5,17.05 11,17.13 10.5,17.13C9.62,17.13 8.74,16.86 8,16.34C7.47,16.5 6.93,16.57 6.38,16.56C5.59,16.57 4.81,16.41 4.08,16.11C2.65,15.47 1.7,14.07 1.65,12.5C1.57,11.78 1.69,11.05 2,10.39C1.71,9.64 1.68,8.82 1.93,8.06C2.3,7.11 3,6.32 3.87,5.82C4.45,4.13 6.08,3 7.87,3.12C9.47,1.62 11.92,1.46 13.7,2.75C14.12,2.64 14.56,2.58 15,2.58C16.36,2.55 17.65,3.15 18.5,4.22C20.54,4.75 22,6.57 22.08,8.69C22.13,9.8 21.83,10.89 21.22,11.82C21.29,12.18 21.33,12.54 21.33,12.91M16.33,11.5C16.9,11.57 17.35,12 17.35,12.57A1,1 0 0,1 16.35,13.57H15.72C15.4,14.47 14.84,15.26 14.1,15.86C14.35,15.95 14.61,16 14.87,16.07C20,16 19.4,12.87 19.4,12.82C19.34,11.39 18.14,10.27 16.71,10.33A1,1 0 0,1 15.71,9.33A1,1 0 0,1 16.71,8.33C17.94,8.36 19.12,8.82 20.04,9.63C20.09,9.34 20.12,9.04 20.12,8.74C20.06,7.5 19.5,6.42 17.25,6.21C16,3.25 12.85,4.89 12.85,5.81V5.81C12.82,6.04 13.06,6.53 13.1,6.56A1,1 0 0,1 14.1,7.56C14.1,8.11 13.65,8.56 13.1,8.56V8.56C12.57,8.54 12.07,8.34 11.67,8C11.19,8.31 10.64,8.5 10.07,8.56V8.56C9.5,8.61 9.03,8.21 9,7.66C8.92,7.1 9.33,6.61 9.88,6.56C10.04,6.54 10.82,6.42 10.82,5.79V5.79C10.82,5.13 11.07,4.5 11.5,4C10.58,3.75 9.59,4.08 8.59,5.29C6.75,5 6,5.25 5.45,7.2C4.5,7.67 4,8 3.78,9C4.86,8.78 5.97,8.87 7,9.25C7.5,9.44 7.78,10 7.59,10.54C7.4,11.06 6.82,11.32 6.3,11.13C5.57,10.81 4.75,10.79 4,11.07C3.68,11.34 3.68,11.9 3.68,12.34C3.68,13.08 4.05,13.77 4.68,14.17C5.21,14.44 5.8,14.58 6.39,14.57C6.24,14.31 6.11,14.04 6,13.76C5.81,13.22 6.1,12.63 6.64,12.44C7.18,12.25 7.77,12.54 7.96,13.08C8.36,14.22 9.38,15 10.58,15.13C11.95,15.06 13.17,14.25 13.77,13C14,11.62 15.11,11.5 16.33,11.5M18.33,18.97L17.71,17.67L17,17.83L18,19.08L18.33,18.97M13.68,10.36C13.7,9.83 13.3,9.38 12.77,9.33C12.06,9.29 11.37,9.53 10.84,10C10.27,10.58 9.97,11.38 10,12.19A1,1 0 0,0 11,13.19C11.57,13.19 12,12.74 12,12.19C12,11.92 12.07,11.65 12.23,11.43C12.35,11.33 12.5,11.28 12.66,11.28C13.21,11.31 13.68,10.9 13.68,10.36Z",
+        "learn": "M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z",
+        "membership": "M12,1L9,9L1,12L9,15L12,23L15,15L23,12L15,9L12,1Z",
+        "admin": "M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z",
+        "dots": "M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z",
+        "menu": "M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z",
+    }.items()
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -333,28 +240,55 @@ def _escape(s):
     return s
 
 
+def _trim_bare_url(url, before):
+    """裸網址後面常緊接標點或包在引號、括號裡；回傳真正屬於網址的部分。"""
+    for quote, closing in (("&quot;", "&quot;"), ("&#39;", "&#39;"), ("&lt;", "&gt;")):
+        if before.endswith(quote):
+            url = url.partition(closing)[0]
+    # 維基百科常見 Foo_(bar)：右括號只有多出來的才不算網址。只數一次括號，超長內容也不會卡住。
+    end, extra = len(url), url.count(")") - url.count("(")
+    while end and (url[end - 1] in ".,:!?*" or (url[end - 1] == ")" and extra > 0)):
+        extra -= url[end - 1] == ")"
+        end -= 1
+    return url[:end]
+
+
 def _inline(line):
-    # 一次辨識 Markdown 與裸網址，避免把既有連結的 href 再包成連結。
-    # 只在純文字片段套格式；產生的 HTML 屬性不可再次被 Markdown 改寫。
+    # 一次辨識程式碼、Markdown 連結與裸網址，先換成佔位字元再套粗體／斜體，最後放回：
+    # 產生的 HTML 屬性不會被 Markdown 改寫，**[連結](網址)** 這種外層格式也能正常顯示。
     def _format(text):
         text = _re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"<strong>{m[1] or m[2]}</strong>", text)
         return _re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", lambda m: f"<em>{m[1]}</em>", text)
 
-    h = _escape(line)
-    parts, offset = [], 0
-    pattern = r"`([^`]+)`|\[([^\]\n]+)\]\((https?://[^\s<>\)]+)\)|(?<![\w:/])(https?://[^\s<>]+)"
-    for match in _re.finditer(pattern, h):
-        parts.append(_format(h[offset:match.start()]))
-        code, label, target, bare = match.groups()
+    def _link(url, text):
+        return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text}</a>'
+
+    h = _escape(_re.sub("[\ue000\ue001]", "", line))
+    pieces = []
+
+    def _hold(html):
+        pieces.append(html)
+        return f"\ue000{len(pieces) - 1}\ue001"
+
+    def _replace(match):
+        code, label, bracketed, plain, bare = match.groups()
         if code is not None:
-            parts.append(f'<code class="md-code-inline">{code}</code>')
-        else:
-            url = target or bare.rstrip(".,:!?，。；：！？)")
-            suffix = bare[len(url):] if bare else ""
-            parts.append(f'<a href="{url}" target="_blank" rel="noopener noreferrer">{_format(label) if label else url}</a>{suffix}')
-        offset = match.end()
-    parts.append(_format(h[offset:]))
-    return "".join(parts)
+            return _hold(f'<code class="md-code-inline">{code}</code>')
+        if bare:
+            url = _trim_bare_url(bare, h[max(0, match.start() - 6):match.start()])
+            return _hold(_link(url, url)) + bare[len(url):]
+        # 還原 markdown_label() 的跳脫；轉成 HTML 數字實體，才不會又被當成粗體或斜體。
+        label = _re.sub(r"\\([\\\[\]*_`])", lambda m: f"&#{ord(m[1])};", label)
+        label = label.replace("&amp;lt;", "&lt;").replace("&amp;gt;", "&gt;")
+        return _hold(_link(bracketed or plain, _format(label)))
+
+    # tranning/url_display.py 的中文網址寫成 [標籤](<網址>)，標籤裡的 []*_` 前面有反斜線；
+    # 這裡的 h 已經跳脫過，所以角括號長成 &lt; &gt;。標籤限制長度，一長串 [ 才不會拖慢畫面。
+    pattern = (r"`([^`]+)`"
+               r"|\[((?:\\.|[^\[\]\\\n]){1,500})\]\((?:&lt;(https?://\S+?)&gt;|(https?://(?:\([^\s<>()]*\)|[^\s<>()])+))\)"
+               r"|(?<![\w:/])(https?://[^\s<>，。、；：！？（）「」『』【】《》]+)")
+    text = _format(_re.sub(pattern, _replace, h))
+    return _re.sub("\ue000(\\d+)\ue001", lambda m: pieces[int(m[1])], text)
 
 
 _TABLE_ROW_RE = _re.compile(r"^\s*\|(.*)\|\s*$")
@@ -490,6 +424,12 @@ _state = {
     "ws": None,
     "ws_ready": False,
     "last_send_ts": None,
+    "page": None,  # 目前頁面，見 go()
+    "online": None,  # None＝還在連線；True／False＝後端有沒有回應
+    "thinking": False,  # 正在等 Sinco 回答
+    "pending_reply": None,  # 等回答時的（對話 id、等待中的泡泡）
+    "photo": None,  # 影像辨識頁目前的照片（JPEG Blob）
+    "photo_job": 0,  # 換照片時加一，晚到的舊結果就不會蓋掉新照片
     "conversation_id": None,
     "open_menu": None,
     "open_menu_id": None,
@@ -503,60 +443,216 @@ _dom = {}
 
 
 # ═══════════════════════════════════════════════════════════════
-# 健康檢查
+# 頁面切換與提示
 # ═══════════════════════════════════════════════════════════════
 
-async def check_health():
-    pill = _dom["status_pill"]
-    text = _dom["status_text"]
-    pill.setAttribute("data-state", "checking")
-    text.textContent = "連線中…"
+def go(page):
+    """切換頁面。網址的 # 跟著變，瀏覽器的上一頁／重新整理才會回到同一頁。"""
+    _close_mobile_sidebar()
+    if page not in _dom["pages"]:
+        page = "home"
+    if _state["page"] == page:
+        return
+    leaving, _state["page"] = _state["page"], page
+    if leaving == "vision" and _state["stream"]:
+        stop_camera()  # 離開影像辨識就關相機，避免鏡頭在看不到的情況下繼續佔用
+    if str(window.location.hash) != f"#{page}" and (leaving or page != "home"):
+        window.location.hash = page
+    for name, view in _dom["pages"].items():
+        view.hidden = name != page
+        if name == page:
+            _dom["nav"][name].setAttribute("aria-current", "page")
+            _dom["nav_marker"].style.transform = f"translateY({_dom['nav'][name].offsetTop}px)"
+        else:
+            _dom["nav"][name].removeAttribute("aria-current")
+    if page == "chat":
+        # 隱藏時捲動沒有作用，顯示後才捲到最新一則
+        if _dom["chat_empty"] is None:
+            _dom["chat_log"].scrollTop = _dom["chat_log"].scrollHeight
+        if not window.matchMedia("(hover: none)").matches:
+            _dom["chat_input"].focus()
+    elif page == "home":
+        asyncio.ensure_future(refresh_home())
+
+
+def _on_hash_change(_event=None):
+    go(str(window.location.hash).lstrip("#") or "home")
+
+
+def toast(text):
+    """畫面下方短暫出現的提示。"""
+    box = _dom["toast"]
+    box.textContent = text
+    box.classList.add("is-open")
+    window.clearTimeout(_state.get("toast_timer"))
+    _state["toast_timer"] = window.setTimeout(_dom["toast_close"], 4000)
+
+
+def _sync_mood():
+    """所有 Sinco 角色的表情：離線睡著、等回答時思考。"""
+    mood = ("asleep" if _state["online"] is False
+            else "thinking" if _state["thinking"] or _state["online"] is None else "idle")
+    orbs = document.querySelectorAll("sinco-orb")
+    for i in range(orbs.length):
+        orbs.item(i).setAttribute("mood", mood)
+
+
+# ═══════════════════════════════════════════════════════════════
+# 連線狀態
+# ═══════════════════════════════════════════════════════════════
+
+async def check_health(quiet=False):
+    """quiet：定時檢查用，結果沒變就不讓畫面閃一下「連線中」。"""
+    pill, text = _dom["status_pill"], _dom["status_text"]
+    if not quiet:
+        pill.setAttribute("data-state", "checking")
+        text.textContent = "連線中…"
+    before = _state["online"]
     try:
         await api_get(HEALTH_URL)
+        _state["online"] = True
         pill.setAttribute("data-state", "ok")
-        text.textContent = "後端已連線"
+        text.textContent = "已連線"
     except Exception as exc:
+        _state["online"] = False
         pill.setAttribute("data-state", "down")
-        text.textContent = "無法連線後端"
+        text.textContent = "連不上後端，按一下重試"
         console.error(f"Health check failed: {exc}")
+    _sync_mood()
+    _render_greeting()
+    if _state["online"] and before is not True:
+        await refresh_home()
+        if before is False and _state["conversation_id"] is None:
+            # 開頁時後端還沒啟動：連上之後補做當時失敗的初始化
+            asyncio.ensure_future(_load_commands())
+            _start_conversations()
 
 
 # ═══════════════════════════════════════════════════════════════
-# 顯卡資訊
+# 首頁：問候、使用狀況、通知
 # ═══════════════════════════════════════════════════════════════
 
-async def check_gpu():
-    """查詢後端主機的顯卡資訊並顯示成一顆跟連線狀態一樣樣式的小藥丸。
+def _render_greeting():
+    online = _state["online"]
+    hour = window.Date.new().getHours()
+    hello = "還沒睡？" if hour < 5 else "早安，" if hour < 11 else "午安，" if hour < 18 else "晚安，"
+    _dom["greeting"].textContent = (f"{hello}想做什麼？" if online else "正在連線…" if online is None else "Sinco 還在睡")
+    _dom["greeting_hint"].textContent = ("連不上後端。請確認 web/backend/app.py 正在執行。" if online is False
+                                         else "可以直接問，或從下面挑一個功能")
+    _dom["home_ask"].hidden = online is False
+    _dom["home_retry"].hidden = online is not False
+    _dom["home_status"].hidden = online is False
 
-    真正的查詢邏輯在後端 gpu_info.py（torch.cuda + nvidia-smi）——瀏覽器端
-    的 PyScript/Pyodide 是 WASM 沙盒，本來就摸不到主機顯卡，這裡只負責
-    fetch 結果、排版成文字。
-    """
-    pill = _dom["gpu_pill"]
-    text = _dom["gpu_text"]
-    pill.setAttribute("data-state", "checking")
-    text.textContent = "顯卡查詢中…"
+
+async def refresh_home():
+    if _state["online"] and _state["page"] == "home":
+        await asyncio.gather(_refresh_usage(), _refresh_gpu(), _refresh_notices())
+
+
+def _set_meter(name, label, value, ratio=None):
+    meter = _dom["meters"][name]
+    meter["label"].textContent = label
+    meter["value"].textContent = value
+    meter["bar"].hidden = ratio is None
+    if ratio is not None:
+        meter["fill"].style.transform = f"scaleX({min(max(ratio, 0), 1):.3f})"
+
+
+async def _refresh_usage():
     try:
-        data = await api_get(GPU_INFO_URL)
-        if data.get("available"):
-            parts = [data.get("name") or "GPU"]
-            total_mb = data.get("total_memory_mb")
-            if total_mb:
-                used_gb = (data.get("used_memory_mb") or 0) / 1024
-                total_gb = total_mb / 1024
-                parts.append(f"{used_gb:.1f}/{total_gb:.1f} GB")
-            temp = data.get("temperature_c")
-            if temp is not None:
-                parts.append(f"{temp:.0f}°C")
-            pill.setAttribute("data-state", "ok")
-            text.textContent = " · ".join(parts)
-        else:
-            pill.setAttribute("data-state", "down")
-            text.textContent = "無可用顯卡（CPU 模式）"
+        usage = await api_get(USAGE_URL)
     except Exception as exc:
-        pill.setAttribute("data-state", "down")
-        text.textContent = "顯卡查詢失敗"
+        _set_meter("usage", "對話額度", "查詢失敗")
+        console.error(f"usage failed: {exc}")
+        return
+    used, limit = usage["chars_used"], usage["char_limit"]
+    if usage["unlimited"]:
+        _set_meter("usage", "對話額度", "管理員無上限")
+    else:
+        _set_meter("usage", "對話額度", f"還能聊 {max(0, limit - used):,} 字（每 {usage['window_hours']} 小時）",
+                   used / limit if limit else 1)
+
+
+async def _refresh_gpu():
+    """顯卡資訊由後端 gpu_info.py 查詢；瀏覽器摸不到主機顯卡。"""
+    try:
+        gpu = await api_get(GPU_INFO_URL)
+    except Exception as exc:
+        _set_meter("gpu", "運算裝置", "查詢失敗")
         console.error(f"GPU info check failed: {exc}")
+        return
+    if not gpu.get("available"):
+        _set_meter("gpu", "運算裝置", "目前用 CPU")
+        return
+    total, used, temp = gpu.get("total_memory_mb"), gpu.get("used_memory_mb") or 0, gpu.get("temperature_c")
+    parts = [f"{used / 1024:.1f} / {total / 1024:.1f} GB"] if total else []
+    if temp is not None:
+        parts.append(f"{temp:.0f}°C")
+    _set_meter("gpu", gpu.get("name") or "GPU", " · ".join(parts), used / total if total else None)
+
+
+def _ago(iso):
+    """ISO 時間轉成「幾分鐘前」；看不懂的格式就不顯示。"""
+    minutes = (window.Date.now() - window.Date.parse(iso)) / 60000
+    if minutes != minutes:
+        return ""
+    if minutes < 1:
+        return "剛剛"
+    if minutes < 60:
+        return f"{int(minutes)} 分鐘前"
+    if minutes < 1440:
+        return f"{int(minutes / 60)} 小時前"
+    return f"{int(minutes / 1440)} 天前"
+
+
+def _render_notices(notices):
+    box = _dom["notices"]
+    box.textContent = ""
+    _dom["notices_read"].hidden = all(n["read"] for n in notices)
+    if not notices:
+        box.appendChild(el("p", cls="dim", text="目前沒有通知"))
+    for notice in notices[:4]:
+        row = el("div", cls="notice" if notice["read"] else "notice is-unread")
+        row.appendChild(el("span", text=notice["message"]))
+        row.appendChild(el("small", text=_ago(notice["created_at"])))
+        box.appendChild(row)
+
+
+async def _refresh_notices(mark_read=False):
+    try:
+        if mark_read:
+            await api_post(f"{NOTIFY_URL}/mark_all_read", {})
+        _render_notices(await api_get(NOTIFY_URL))
+    except Exception as exc:
+        console.error(f"notifications failed: {exc}")
+        if mark_read:
+            toast(f"沒有標成已讀：{exc}")
+
+
+async def ask_from_home(text):
+    """從首頁問的是新問題，不接在上一段對話後面；目前對話還是空的就直接用。"""
+    if _state.get("chat_busy"):
+        toast("Sinco 還在回答上一題，請先等一下")
+        return
+    _dom["home_input"].value = ""
+    go("chat")
+    try:
+        await _state["conversations_ready"]
+        if not text.startswith("/") and (_state["conversation_id"] is None or _dom.get("chat_empty") is None):
+            await new_conversation()
+    except Exception as exc:
+        _dom["chat_input"].value = text
+        toast(f"沒有送出：{exc}")
+        return
+    await send_chat(text)
+
+
+async def _refresh_all():
+    """定時更新；分頁在背景時不打擾伺服器。"""
+    if document.hidden:
+        return
+    await check_health(quiet=True)
+    await refresh_home()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -584,14 +680,24 @@ def start_camera():
             results_el.textContent = f"相機錯誤：{exc}"
             return
 
+        if _state["page"] != "vision" or _state["stream"]:
+            # 等使用者允許相機的期間已經離開這一頁，或按了兩次：這一份不要用
+            for track in stream.getTracks():
+                track.stop()
+            return
+        _clear_photo()
         _state["stream"] = stream
         video.srcObject = stream
         await video.play()
+        if _state["stream"] is not stream:
+            return  # 畫面還沒開始就離開了，stop_camera() 已經收拾好
         overlay.width = video.videoWidth
         overlay.height = video.videoHeight
         stage_empty.style.display = "none"
+        _dom["stage"].classList.add("is-live")
         toggle_btn.innerHTML = f'{ICONS["cameraOff"]}<span>關閉相機</span>'
         toggle_btn.classList.add("is-active")
+        _dom["snap_btn"].hidden = False
         results_el.textContent = "連線中…"
 
         _open_detect_socket(_dom["conf_slider"].value)
@@ -632,6 +738,7 @@ def _open_detect_socket(conf):
     滑桿不會立即生效，要關掉相機再重開才會用新的值——這是刻意的取捨，
     避免要另外設計一套「同一條連線裡混雜二進位畫面跟文字設定訊息」的協定。
     """
+    _state["in_flight"] = False
     ws = WebSocket.new(f"{DETECT_WS_URL}?conf={conf}")
     ws.binaryType = "arraybuffer"
 
@@ -640,6 +747,8 @@ def _open_detect_socket(conf):
         _dom["results"].textContent = "偵測中…"
 
     def _on_message(evt):
+        if _state["stream"] is None:
+            return  # 相機關掉後才到的結果
         _state["in_flight"] = False
         try:
             data = _json.loads(str(evt.data))
@@ -656,6 +765,8 @@ def _open_detect_socket(conf):
         _draw_detections(data, overlay.getContext("2d"), overlay, _dom["results"])
 
     def _on_close(_evt):
+        if _state["ws"] is not None and _state["ws"] is not ws:
+            return  # 已經換成新的連線（例如調整信心值）
         _state["ws_ready"] = False
         _state["ws"] = None
         _state["in_flight"] = False
@@ -693,8 +804,10 @@ def stop_camera():
 
     _dom["overlay"].getContext("2d").clearRect(0, 0, _dom["overlay"].width, _dom["overlay"].height)
     _dom["stage_empty"].style.display = "flex"
+    _dom["stage"].classList.remove("is-live")
     _dom["toggle_btn"].innerHTML = f'{ICONS["camera"]}<span>開啟相機</span>'
     _dom["toggle_btn"].classList.remove("is-active")
+    _dom["snap_btn"].hidden = True
     _dom["results"].textContent = ""
     _dom["latency"].textContent = ""
 
@@ -704,6 +817,30 @@ def toggle_camera():
         stop_camera()
     else:
         start_camera()
+
+
+async def _canvas_jpeg(canvas, quality):
+    """把 canvas 編成 JPEG Blob。
+
+    toBlob() 是 callback API，要包成 Promise（pyodide 建構 JS 物件用 `.new(...)`）。
+    resolve 會在 executor 返回之後才被呼叫，一般借用代理那時已經銷毀，所以用
+    create_once_callable() 讓它活到被呼叫一次為止。"""
+    from js import Promise
+    from pyodide.ffi import create_once_callable
+
+    return await Promise.new(
+        lambda resolve, _reject: canvas.toBlob(create_once_callable(resolve), "image/jpeg", quality))
+
+
+async def snap_photo():
+    """把相機目前這一格當成照片辨識：即時偵測求快，只認得 80 種東西，照片認得比較多。"""
+    video = _dom["video"]
+    if not _state["stream"] or not video.videoWidth:
+        return
+    canvas = document.createElement("canvas")
+    canvas.width, canvas.height = video.videoWidth, video.videoHeight
+    canvas.getContext("2d").drawImage(video, 0, 0)
+    await open_photo(await _canvas_jpeg(canvas, 0.92))
 
 
 async def capture_and_send():
@@ -723,29 +860,7 @@ async def capture_and_send():
         cap_canvas.height = round(video.videoHeight * scale)
         cap_ctx.drawImage(video, 0, 0, cap_canvas.width, cap_canvas.height)
 
-        # `new Promise(...)` 是 JS 語法，不是合法的 Python——pyodide 執行的
-        # 是真正的 CPython，`new` 不是關鍵字，這裡會直接 SyntaxError，整支
-        # action.py 連編譯都過不了，build_ui() 根本沒機會被呼叫到（畫面上
-        # 只剩下 body 的 CSS 背景，看起來就是完全沒有 JS/Python 錯誤那樣）。
-        # pyodide 呼叫 JS 建構子的慣例是 `<JS 類別>.new(...)`，Promise 也
-        # 一樣。`blob.arrayBuffer()` 本身回傳的就是真正的 JS Promise（不是
-        # callback-based API），pyodide 的 JsProxy 對 Promise 原生支援
-        # `await`，不需要再包一層 Promise.new()。
-        # toBlob() 是非同步 callback API，resolve/reject 要留到「稍後」瀏覽器
-        # 編碼完成才會被呼叫；但 pyodide 對這種借用代理（borrowed proxy）
-        # 預設只在當次同步呼叫（Promise.new 的 executor）結束前有效，一返回
-        # 就會被自動銷毀，等 toBlob 真正非同步呼叫 resolve 時就會撞上
-        # 「This borrowed proxy was automatically destroyed at the end of a
-        # function call」。用 create_once_callable() 包住 resolve，讓它的
-        # 生命週期改成「被呼叫一次之後才銷毀」，不受這次同步呼叫範圍限制。
-        from js import Promise
-        from pyodide.ffi import create_once_callable
-
-        def _executor(resolve, reject):
-            cap_canvas.toBlob(create_once_callable(resolve), "image/jpeg", 0.7)
-
-        blob = await Promise.new(_executor)
-        buf = await blob.arrayBuffer()
+        buf = await (await _canvas_jpeg(cap_canvas, 0.7)).arrayBuffer()
 
         import time
         _state["last_send_ts"] = time.time() * 1000
@@ -765,33 +880,111 @@ def _draw_detections(data, ctx, overlay, results_el):
 
     sx = overlay.width / data["width"]
     sy = overlay.height / data["height"]
-    ctx.lineWidth = 2
-    ctx.font = "14px system-ui, sans-serif"
+    # 照片的畫布比較大，字和框線跟著放大，縮到畫面上才看得清楚。
+    size = max(14, round(overlay.width / 55))
+    ctx.lineWidth = max(2, size / 7)
+    ctx.font = f"600 {size}px system-ui, sans-serif"
     ctx.textBaseline = "top"
 
     counts = {}
     for det in data.get("detections", []):
-        label = det["label"]
+        label = det.get("name") or det["label"]
         counts[label] = counts.get(label, 0) + 1
         x1, y1, x2, y2 = det["box"]
         x, y = x1 * sx, y1 * sy
         w, h = (x2 - x1) * sx, (y2 - y1) * sy
 
-        ctx.strokeStyle = "#5b8cff"
+        ctx.strokeStyle = "#84c9f2"
         ctx.strokeRect(x, y, w, h)
         tag = f'{label} {det["confidence"] * 100:.0f}%'
         tw = ctx.measureText(tag).width
-        ctx.fillStyle = "#5b8cff"
-        ctx.fillRect(x, max(0, y - 18), tw + 8, 18)
-        ctx.fillStyle = "#0b0d12"
-        ctx.fillText(tag, x + 4, max(0, y - 18) + 2)
+        top = max(0, y - size - 6)
+        ctx.fillStyle = "#84c9f2"
+        ctx.fillRect(x, top, tw + 10, size + 6)
+        ctx.fillStyle = "#0c1713"
+        ctx.fillText(tag, x + 5, top + 3)
 
     results_el.innerHTML = ""
     for lbl, n in counts.items():
         chip = el("span", cls="chip", html=f'<span class="dot"></span>{_escape(str(lbl))} × {_escape(str(n))}')
         results_el.appendChild(chip)
     if not counts:
-        results_el.textContent = "沒有偵測到物件"
+        results_el.textContent = ("沒有認出畫面裡的東西。換一張清楚、主體大一點的照片，或把信心門檻調低再試。"
+                                  if _state["photo"] is not None else "沒有偵測到物件")
+
+
+def _clear_photo():
+    _state["photo"] = None
+    _state["photo_job"] += 1
+    _dom["stage"].classList.remove("has-photo")
+    _dom["results"].textContent = ""
+    overlay = _dom["overlay"]
+    overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height)
+    _dom["stage_empty"].style.display = "flex"
+
+
+async def open_photo(file):
+    """顯示使用者選的、拖進來的或貼上的圖片，並開始辨識。"""
+    if not str(file.type).startswith("image/"):
+        toast("這不是圖片檔")
+        return
+    try:
+        bitmap = await window.createImageBitmap(file)
+    except Exception:
+        toast("讀不出這張圖片，請換成 JPG、PNG 或 WebP")
+        return
+    if _state["stream"]:
+        stop_camera()
+    _clear_photo()
+    job = _state["photo_job"]
+    # 縮到 PHOTO_MAX_SIDE 再上傳：辨識模型本來就會縮圖，手機原圖直接傳只是比較慢。
+    scale = min(1, PHOTO_MAX_SIDE / max(bitmap.width, bitmap.height))
+    photo, overlay = _dom["photo"], _dom["overlay"]
+    for canvas in (photo, overlay):
+        canvas.width, canvas.height = max(1, round(bitmap.width * scale)), max(1, round(bitmap.height * scale))
+    ctx = photo.getContext("2d")
+    ctx.fillStyle = "#fff"  # JPEG 沒有透明，去背圖改用白底
+    ctx.fillRect(0, 0, photo.width, photo.height)
+    ctx.drawImage(bitmap, 0, 0, photo.width, photo.height)
+    bitmap.close()
+    _dom["stage"].classList.add("has-photo")
+    _dom["stage_empty"].style.display = "none"
+    blob = await _canvas_jpeg(photo, 0.92)
+    if job == _state["photo_job"]:
+        _state["photo"] = blob
+        await detect_photo()
+
+
+async def detect_photo():
+    _state["photo_job"] += 1
+    job, blob, stage = _state["photo_job"], _state["photo"], _dom["stage"]
+    form = window.FormData.new()
+    form.append("frame", blob, "photo.jpg")
+    _dom["results"].textContent = "辨識中…（第一次使用要下載模型，會比較久）"
+    stage.classList.add("is-busy")
+    try:
+        resp = await window.fetch(f"{DETECT_URL}?conf={_dom['conf_slider'].value}", _js_opts({"method": "POST", "body": form}))
+        if not resp.ok:
+            raise Exception(f"HTTP {resp.status}")
+        data = (await resp.json()).to_py()
+        if job == _state["photo_job"]:
+            overlay = _dom["overlay"]
+            _draw_detections(data, overlay.getContext("2d"), overlay, _dom["results"])
+    except Exception as exc:
+        if job == _state["photo_job"]:
+            _dom["results"].textContent = f"辨識失敗：{exc}"
+    finally:
+        if job == _state["photo_job"] or _state["photo"] is None:
+            stage.classList.remove("is-busy")
+
+
+def _on_conf_change(event):
+    """放開滑桿後用新的信心值重新辨識。"""
+    if _state["photo"] is not None:
+        asyncio.ensure_future(detect_photo())
+    elif _state["stream"] and _state["ws"] is not None:
+        _state["ws"].close()
+        _open_detect_socket(event.target.value)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -808,7 +1001,7 @@ def _copy_markdown(raw_text, btn):
             console.error(f"複製 Markdown 失敗：{exc}")
             return
         original_html = btn.innerHTML
-        btn.innerHTML = "✓"
+        btn.textContent = "✓"
         await asyncio.sleep(1.2)
         btn.innerHTML = original_html
     asyncio.ensure_future(_go())
@@ -898,7 +1091,6 @@ async def send_chat(text):
         _dom["chat_send"].disabled = False
         _dom["input_status"].textContent = "Enter 送出 · Shift + Enter 換行"
         _dom["chat_log"].setAttribute("aria-busy", "false")
-        _dom["chat_input"].focus()
 
 
 def _append_trace(bubble, trace):
@@ -964,6 +1156,9 @@ async def _send_chat_once(text):
     _dom["chat_send"].disabled = True
     _append_chat("user", text)
     pending = _append_chat("assistant", "…", pending=True)
+    _state["thinking"] = True
+    _state["pending_reply"] = (conversation_id, pending)
+    _sync_mood()
 
     try:
         data = await api_post(CHAT_URL, {
@@ -976,17 +1171,32 @@ async def _send_chat_once(text):
         pending.innerHTML = render_markdown(data["reply"])
         pending.setAttribute("data-raw-md", data["reply"])
         pending.classList.remove("is-pending")
+        pending.classList.add("is-fresh")
         _append_trace(pending, data.get("trace"))
+        if pending.isConnected:
+            _dom["chat_log"].scrollTop = _dom["chat_log"].scrollHeight
+        elif _state["conversation_id"] == conversation_id:
+            # 等待時切走又切回來，畫面是舊的；重新載入才看得到這則回答
+            _state["conversation_id"] = None
+            await switch_conversation(conversation_id)
         await refresh_history_list()
         asyncio.ensure_future(refresh_admin_usage())
     except Exception as exc:
         pending.textContent = f"錯誤：{exc}"
         pending.setAttribute("data-raw-md", pending.textContent)
         pending.classList.remove("is-pending")
-        _dom["chat_input"].value = text
+        if not pending.isConnected:
+            toast(f"「{text[:20]}」沒有得到回答：{exc}")  # 已經切到別的對話，不動那邊的草稿
+        elif not _dom["chat_input"].value:
+            _dom["chat_input"].value = text
     finally:
+        _state["thinking"] = False
+        _state["pending_reply"] = None
+        _sync_mood()
         _dom["chat_send"].disabled = False
-        _dom["chat_input"].focus()
+        # 等待時使用者可能已經在別處打字（例如重新命名對話），不搶走焦點
+        if document.activeElement == document.body or _dom["chat_panel"].contains(document.activeElement):
+            _dom["chat_input"].focus()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1025,7 +1235,13 @@ async def switch_conversation(conversation_id):
         console.error(f"load conversation failed: {exc}")
         return
     _state["conversation_id"] = conversation_id
+    _disarm_clear()  # 確認清除只對按下去的那則對話有效
     _render_messages(conv["messages"])
+    waiting = _state["pending_reply"]
+    if waiting and waiting[0] == conversation_id and conv["messages"] and conv["messages"][-1]["role"] == "user":
+        # 切走再切回來，答案還沒好：把原本等待中的泡泡放回去
+        _dom["chat_log"].appendChild(waiting[1].closest(".message"))
+        _dom["chat_log"].scrollTop = _dom["chat_log"].scrollHeight
     _close_mobile_sidebar()
     await refresh_history_list()
 
@@ -1033,6 +1249,7 @@ async def switch_conversation(conversation_id):
 async def new_conversation():
     conv = await api_post(CONVERSATIONS_URL, {})
     _state["conversation_id"] = conv["id"]
+    _disarm_clear()
     _render_messages([])
     _close_mobile_sidebar()
     await refresh_history_list()
@@ -1084,6 +1301,7 @@ def _start_rename(title_el, conversation_id, current_title):
     自動觸發 blur」疊在一起的重複送出——兩個事件都可能呼叫到 _finish()，
     沒有這個旗標會在使用者按 Enter 時多打一次沒必要的 rename API。"""
     settled = {"done": False}
+    _state["renaming"] = True  # 期間不重繪清單，否則輸入到一半的字會被當成完成
     input_el = el("input", cls="chat-item-rename-input")
     input_el.value = current_title
     input_el.setAttribute("maxlength", "60")
@@ -1095,14 +1313,20 @@ def _start_rename(title_el, conversation_id, current_title):
         if settled["done"]:
             return
         settled["done"] = True
+        _state["renaming"] = False
         new_title = input_el.value.strip()
         display_title = new_title if (commit and new_title) else current_title
         restored = el("span", cls="chat-item-title", text=display_title)
         input_el.replaceWith(restored)
         if commit and new_title and new_title != current_title:
             asyncio.ensure_future(rename_conversation_item(conversation_id, new_title))
+        else:
+            asyncio.ensure_future(refresh_history_list())
 
     def _on_keydown(e):
+        e.stopPropagation()
+        if e.isComposing or e.keyCode == 229:
+            return  # 注音選字的 Enter 不是送出
         if e.key == "Enter":
             e.preventDefault()
             _finish(True)
@@ -1143,8 +1367,12 @@ def _open_item_menu(item, title_el, conversation_id, current_title, anchor_btn):
     # 完全無關。position:fixed 不受 .sidebar 的 overflow-y:auto 裁切影響，
     # 所以座標用 getBoundingClientRect() 現算即可。
     rect = anchor_btn.getBoundingClientRect()
-    menu.style.top = f"{rect.top}px"
-    menu.style.left = f"{rect.right + 6}px"
+    left, top = rect.right + 6, rect.top
+    if left + menu.offsetWidth > window.innerWidth - 8:  # 手機右邊放不下，改放在按鈕下方
+        left, top = rect.right - menu.offsetWidth, rect.bottom + 6
+    menu.style.left = f"{max(8, left)}px"
+    menu.style.top = f"{max(8, min(top, window.innerHeight - menu.offsetHeight - 8))}px"
+    rename_btn.focus()
     _state["open_menu"] = menu
     _state["open_menu_id"] = conversation_id
 
@@ -1154,6 +1382,8 @@ def _render_history_list(conversations):
     # 會把它一起清空，_state 裡的參照卻還留著、後續 _close_open_menu()
     # 會去 remove() 一個早就不在文件裡的節點。
     _close_open_menu()
+    if _state.get("renaming"):
+        return
     history_list = _dom["history_list"]
     history_list.innerHTML = ""
     if not conversations:
@@ -1162,7 +1392,7 @@ def _render_history_list(conversations):
 
     current_id = _state.get("conversation_id")
     for conv in conversations:
-        item = el("div", cls="chat-item", data_chat_id=conv["id"])
+        item = el("div", cls="chat-item", data_chat_id=conv["id"], tabindex="0", role="button")
         if conv["id"] == current_id:
             item.classList.add("active")
 
@@ -1173,7 +1403,10 @@ def _render_history_list(conversations):
         more_btn = el("button", cls="chat-item-more", title="更多選項", html=ICONS["dots"])
 
         def _make_switch_handler(cid):
-            return lambda _e: asyncio.ensure_future(switch_conversation(cid))
+            def _handler(_e):
+                go("chat")
+                asyncio.ensure_future(switch_conversation(cid))
+            return _handler
 
         def _make_more_handler(it, t_el, cid, title, btn):
             def _handler(e):
@@ -1185,6 +1418,8 @@ def _render_history_list(conversations):
             return _handler
 
         item.addEventListener("click", create_proxy(_make_switch_handler(conv["id"])))
+        item.addEventListener("keydown", create_proxy(
+            lambda e, row=item: row.click() if e.key == "Enter" and e.target == row else None))
         more_btn.addEventListener(
             "click", create_proxy(_make_more_handler(item, title_el, conv["id"], conv["title"], more_btn))
         )
@@ -1196,13 +1431,33 @@ def _render_history_list(conversations):
 async def _init_conversations():
     try:
         conversations = await fetch_conversations()
+        if conversations:
+            await switch_conversation(conversations[0]["id"])
+        else:
+            await new_conversation()
     except Exception as exc:
         console.error(f"init conversations failed: {exc}")
+
+
+def _start_conversations():
+    _state["conversations_ready"] = asyncio.ensure_future(_init_conversations())
+
+
+def _on_clear_click(_event):
+    """清除會刪掉伺服器上的訊息，所以要按兩次。"""
+    button = _dom["clear_btn"]
+    if button.classList.contains("is-armed"):
+        _disarm_clear()
+        asyncio.ensure_future(clear_chat())
         return
-    if conversations:
-        await switch_conversation(conversations[0]["id"])
-    else:
-        await new_conversation()
+    button.classList.add("is-armed")
+    button.lastElementChild.textContent = "再按一次清除"
+    window.setTimeout(_dom["clear_disarm"], 3000)
+
+
+def _disarm_clear(*_args):
+    _dom["clear_btn"].classList.remove("is-armed")
+    _dom["clear_btn"].lastElementChild.textContent = "清除"
 
 
 async def clear_chat():
@@ -1314,7 +1569,7 @@ def _set_model(mode):
     _state["current_model"] = mode
     header_model = _dom.get("header_model")
     if header_model:
-        header_model.innerHTML = ICONS["model"] + "<span>" + _escape(mode) + " ▾</span>"
+        header_model.lastElementChild.textContent = mode
     badge = _dom.get("model_badge")
     if badge:
         badge.textContent = mode
@@ -1582,10 +1837,18 @@ def _on_model_change(event):
 
 
 def _on_character_click():
-    _append_chat("assistant", _run_character_command(""))
+    """有角色卡就直接跳出清單讓人選，沒有的話說明目前狀態。"""
+    go("chat")
+    if _character_names():
+        _dom["chat_input"].value = "/character "
+        _dom["chat_input"].focus()
+        _update_command_menu()
+    else:
+        _append_chat("assistant", _run_character_command(""))
 
 
 async def _on_memory_click():
+    go("chat")
     try:
         data = await api_post(CHAT_URL, {"message": "/memory"})
         _append_chat("assistant", data.get("reply", "記憶功能暫無回覆。"))
@@ -1594,6 +1857,7 @@ async def _on_memory_click():
 
 
 async def _on_learn_click():
+    go("chat")
     try:
         data = await api_post(CHAT_URL, {"message": "/learn"})
         _append_chat("assistant", data.get("reply", "學習功能需要搭配資料集使用。"))
@@ -1614,158 +1878,110 @@ def _client_timezone():
 
 
 def _build_sidebar():
-    """左側邊欄：品牌 + 連線狀態 + 模型切換 + 功能導覽 + 相機控制 + 頁尾。
-
-    原本這些全部擠在同一條水平 action-bar 裡（見版本歷史），按鈕一多就
-    在窄螢幕上擠成一團、文字標籤還要靠 CSS 隱藏才塞得下。改成直向的
-    側邊欄清單後，每個功能一行、圖示+文字永遠都在，佈局思路對齊
-    Claude.ai 那種「側邊欄放導覽、主區塊放內容」的分法。
-    """
+    """左側邊欄：品牌、頁面導覽、對話紀錄、工具、連線狀態。"""
     aside = el("aside", cls="sidebar")
 
-    # ── 品牌 ──
     brand = el("div", cls="sidebar-brand")
-    brand.appendChild(el("div", cls="brand-mark", html=ICONS["logo"]))
-    bt = el("div", cls="brand-text")
-    bt.appendChild(el("h1", text="Sinco"))
-    bt.appendChild(el("span", text="你的個人 AI 工作空間"))
-    brand.appendChild(bt)
+    brand.appendChild(el("sinco-orb", mood="thinking"))
+    brand.appendChild(el("h1", text="Sinco"))
     aside.appendChild(brand)
 
-    # ── 對話紀錄：對齊 default.html 的 .history-list/.chat-item，
-    #    但接了 conversation_store.py 的真實存檔，不是寫死的假資料 ──
-    history_section = el("div", cls="sidebar-section history-section")
+    # ── 導覽：前三項是頁面（目前頁面後面有一塊會滑動的底色），後兩項是彈窗 ──
+    nav = el("nav", cls="nav-section", aria_label="主要功能")
+    marker = el("div", cls="nav-marker")
+    nav.appendChild(marker)
+    _dom["nav_marker"], _dom["nav"] = marker, {}
+    for page, label, icon in (("home", "首頁", "home"), ("chat", "對話", "chat"), ("vision", "影像辨識", "vision")):
+        _dom["nav"][page] = icon_button(icon, label, on_click=lambda _e, name=page: go(name))
+        nav.appendChild(_dom["nav"][page])
+    nav.appendChild(icon_button("settings", "設定", on_click=lambda _: toggle_settings_modal(), btn_id="settingsBtn"))
+    nav.appendChild(icon_button("admin", "管理員", on_click=lambda _: toggle_admin_modal(), btn_id="adminBtn"))
+    aside.appendChild(nav)
 
-    new_chat_btn = el("button", cls="btn-new-chat", id="btnNewChat")
-    new_chat_btn.appendChild(svg_span(ICONS["chat"].replace(
-        'viewBox', 'style="width:15px;height:15px;stroke:currentColor;flex-shrink:0" viewBox'
-    )))
-    new_chat_btn.appendChild(el("span", text="新增對話"))
-    new_chat_btn.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(new_conversation())))
-    _dom["new_chat_btn"] = new_chat_btn
-    history_section.appendChild(new_chat_btn)
+    # ── 對話紀錄（conversation_store.py 的真實存檔） ──
+    history_section = el("div", cls="history-section")
 
-    history_list = el("div", cls="history-list", id="historyList")
-    _dom["history_list"] = history_list
+    async def _new_chat():
+        go("chat")
+        try:
+            await new_conversation()
+        except Exception as exc:
+            toast(f"無法新增對話：{exc}")
+
+    history_section.appendChild(icon_button(
+        "plus", "新對話", on_click=lambda _: asyncio.ensure_future(_new_chat()), cls="btn-gel", btn_id="btnNewChat"))
     history_section.appendChild(el("span", cls="section-label", text="最近的對話"))
+    history_list = el("div", cls="history-list", id="historyList")
+    history_list.addEventListener("scroll", create_proxy(lambda _e: _close_open_menu()))
+    _dom["history_list"] = history_list
     history_section.appendChild(history_list)
-
     aside.appendChild(history_section)
-
-    # ── 彈性空間：把下面「連線狀態／功能」跟頁尾一起推到底部，貼著頁尾上方 ──
-    aside.appendChild(el("div", cls="sidebar-spacer"))
-
-    # ── 連線狀態 ──
-    status_section = el("details", cls="sidebar-section connection-details")
-    status_section.appendChild(el("summary", text="系統狀態"))
-
-    pill = el("div", cls="status-pill", id="statusPill")
-    pill.setAttribute("data-state", "checking")
-    pill.setAttribute("title", "點一下重新檢查連線")
-    pill.appendChild(el("span", cls="status-dot"))
-    status_text = el("span", id="statusText", text="連線中…")
-    pill.appendChild(status_text)
-    pill.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(check_health())))
-    _dom["status_pill"] = pill
-    _dom["status_text"] = status_text
-    status_section.appendChild(pill)
-
-    gpu_pill = el("div", cls="status-pill", id="gpuPill")
-    gpu_pill.setAttribute("data-state", "checking")
-    gpu_pill.setAttribute("title", "點一下重新查詢顯卡資訊")
-    gpu_pill.appendChild(el("span", cls="status-dot"))
-    gpu_text = el("span", id="gpuText", text="顯卡查詢中…")
-    gpu_pill.appendChild(gpu_text)
-    gpu_pill.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(check_gpu())))
-    _dom["gpu_pill"] = gpu_pill
-    _dom["gpu_text"] = gpu_text
-    status_section.appendChild(gpu_pill)
-
-    aside.appendChild(status_section)
-
-    # ── 功能導覽：角色／記憶／學習 ──
-    tools_section = el("details", cls="sidebar-section nav-section")
-    tools_section.appendChild(el("summary", text="工具與個人化"))
-    tools_section.appendChild(icon_button("character", "角色", on_click=lambda _: _on_character_click()))
-    tools_section.appendChild(icon_button("memory", "記憶", on_click=lambda _: asyncio.ensure_future(_on_memory_click())))
-    tools_section.appendChild(icon_button("learn", "學習", on_click=lambda _: asyncio.ensure_future(_on_learn_click())))
-    tools_section.appendChild(icon_button("membership", "會員訂閱", on_click=lambda _: toggle_membership_modal()))
-    aside.appendChild(tools_section)
 
     # ── 使用量小工具：只有管理員登入且開啟顯示時才會出現（見 _apply_admin_gui()） ──
     usage_widget = el("button", cls="usage-widget", id="usageWidget", type="button", title="開啟管理員介面")
     usage_widget.hidden = True
     usage_widget.addEventListener("click", create_proxy(lambda _: toggle_admin_modal()))
     _dom["usage_widget"] = usage_widget
-    aside.appendChild(usage_widget)
 
-    # ── 頁尾：清除對話 + 設定（模型／物件偵測信心值彙整到設定彈窗）+ 版權 ──
+    tools = el("details", cls="tools-section")
+    tools.appendChild(el("summary", text="工具與個人化"))
+    for icon, label, action, btn_id in (
+        ("character", "角色", _on_character_click, None),
+        ("memory", "記憶", lambda: asyncio.ensure_future(_on_memory_click()), None),
+        ("learn", "學習", lambda: asyncio.ensure_future(_on_learn_click()), None),
+        ("membership", "會員訂閱", toggle_membership_modal, None),
+        ("bell", "發送通知", toggle_notify_composer, "notifyComposerBtn"),
+    ):
+        tools.appendChild(icon_button(icon, label, on_click=lambda _e, run=action: run(), btn_id=btn_id))
+
     footer = el("div", cls="sidebar-footer")
-
-    footer.appendChild(icon_button(
-        "clear", "清除對話", on_click=lambda _: asyncio.ensure_future(clear_chat()), cls="footer-action"
-    ))
-    footer.appendChild(icon_button(
-        "settings", "設定", on_click=lambda _: toggle_settings_modal(), cls="footer-action", btn_id="settingsBtn"
-    ))
-    footer.appendChild(icon_button(
-        "bell", "發送通知", on_click=lambda _: toggle_notify_composer(), cls="footer-action", btn_id="notifyComposerBtn"
-    ))
-    footer.appendChild(icon_button(
-        "admin", "管理員", on_click=lambda _: toggle_admin_modal(), cls="footer-action", btn_id="adminBtn"
-    ))
-    footer.appendChild(el("div", cls="sidebar-credit", text="© Author: Roy Zeng"))
-    footer.appendChild(el("a", cls="sidebar-credit", text="IP Geolocation by DB-IP", href="https://db-ip.com"))
-
+    footer.appendChild(tools)
+    footer.appendChild(usage_widget)
+    pill = el("button", cls="status-pill", id="statusPill", type="button", title="點一下重新檢查連線", data_state="checking")
+    pill.appendChild(el("span", cls="status-dot"))
+    status_text = el("span", id="statusText", text="連線中…", role="status")
+    pill.appendChild(status_text)
+    pill.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(check_health())))
+    _dom["status_pill"], _dom["status_text"] = pill, status_text
+    footer.appendChild(pill)
+    credit = el("div", cls="sidebar-credit", text="© Author: Roy Zeng · ")
+    credit.appendChild(el("a", text="IP Geolocation by DB-IP", href="https://db-ip.com", target="_blank", rel="noopener noreferrer"))
+    footer.appendChild(credit)
     aside.appendChild(footer)
 
     return aside
 
 
+def _set_box(box, is_open, focus=None):
+    """開關彈窗。開著時後面的畫面不能操作，鍵盤也不會跑到後面；關閉後回到原本的按鈕。"""
+    if is_open:
+        _state["box_opener"] = document.activeElement
+    box.classList.toggle("is-open", is_open)
+    _dom["shell"].inert = is_open
+    if is_open:
+        (focus or box.querySelector(".overlay-close")).focus()
+    elif _state.get("box_opener"):
+        _state["box_opener"].focus()
+
+
 def _close_on_backdrop(box):
-    """點在遮罩背景（不是點在面板內容）就關閉——共用給偵測/設定兩個彈窗。"""
+    """點在遮罩背景（不是點在面板內容）就關閉。"""
     def _handler(e):
         if e.target == box:
-            box.classList.remove("is-open")
+            _set_box(box, False)
     return _handler
 
 
-def toggle_detect_overlay():
-    box = _dom["detect_overlay"]
-    if box.classList.contains("is-open"):
-        close_detect_overlay()
-    else:
-        box.classList.add("is-open")
-        cam_btn = _dom.get("cam_toggle_btn")
-        if cam_btn:
-            cam_btn.classList.add("is-active")
-
-
-def close_detect_overlay():
-    _dom["detect_overlay"].classList.remove("is-open")
-    cam_btn = _dom.get("cam_toggle_btn")
-    if cam_btn:
-        cam_btn.classList.remove("is-active")
-    # 關掉物件偵測介面時順便關相機，避免鏡頭在畫面看不到的情況下繼續佔用。
-    if _state["stream"]:
-        stop_camera()
+def _toggle_box(box, focus=None):
+    _set_box(box, not box.classList.contains("is-open"), focus)
 
 
 def toggle_settings_modal():
-    box = _dom["settings_modal"]
-    if box.classList.contains("is-open"):
-        box.classList.remove("is-open")
-    else:
-        box.classList.add("is-open")
+    _toggle_box(_dom["settings_modal"], _dom["model_select"])
 
 
 def toggle_notify_composer():
-    box = _dom["notify_composer"]
-    if box.classList.contains("is-open"):
-        box.classList.remove("is-open")
-    else:
-        box.classList.add("is-open")
-        _dom["notify_composer_input"].focus()
+    _toggle_box(_dom["notify_composer"], _dom["notify_composer_input"])
 
 
 def _render_paypal_button():
@@ -1805,10 +2021,9 @@ def _load_paypal_sdk():
 
 def toggle_membership_modal():
     box = _dom["membership_modal"]
-    if box.classList.contains("is-open"):
-        box.classList.remove("is-open")
+    _toggle_box(box)
+    if not box.classList.contains("is-open"):
         return
-    box.classList.add("is-open")
     if window.paypal:
         _render_paypal_button()
     else:
@@ -1833,80 +2048,186 @@ async def _send_notification():
         send_btn.disabled = False
 
 
-def _build_detect_overlay():
-    """物件偵測獨立介面：借用 index.html 既有的 `<div class="box" id="box">`
-    當彈窗容器，不再跟對話面板並排塞在同一個 main-grid 裡——點側邊欄/輸入框
-    旁的相機圖示才會浮現，再點一次或點背景/✕關閉（見 toggle_detect_overlay()）。
-    """
-    box = document.getElementById("box")
-    box.innerHTML = ""
+def _build_tile(tint, icon, title, note, on_click):
+    tile = el("button", cls=f"tile tile-{tint} rise", type="button", html=ICONS[icon])
+    tile.appendChild(svg_span(ICONS["open"], cls="tile-corner"))
+    tile.appendChild(el("strong", text=title))
+    tile.appendChild(el("span", cls="dim", text=note))
+    tile.addEventListener("click", create_proxy(lambda _: on_click()))
+    return tile
 
-    panel = el("div", cls="overlay-panel")
 
-    head = el("div", cls="overlay-head")
-    head.appendChild(svg_span(ICONS["camera"].replace('viewBox', 'style="width:18px;height:18px;stroke:var(--accent);flex-shrink:0" viewBox')))
-    ht = el("div")
-    ht.appendChild(el("h2", text="物件偵測"))
-    ht.appendChild(el("p", text="即時攝影機影像 + YOLO 偵測"))
-    head.appendChild(ht)
-    close_btn = el("button", cls="overlay-close", title="關閉", html=ICONS["close"])
-    close_btn.addEventListener("click", create_proxy(lambda _: close_detect_overlay()))
-    head.appendChild(close_btn)
-    panel.appendChild(head)
+def _build_meter(name):
+    row = el("div", cls="meter")
+    label, value = el("span"), el("span", cls="dim")
+    bar, fill = el("div", cls="meter-bar"), el("i")
+    bar.hidden = True
+    bar.appendChild(fill)
+    for node in (label, value, bar):
+        row.appendChild(node)
+    _dom["meters"][name] = {"label": label, "value": value, "bar": bar, "fill": fill}
+    return row
 
-    body = el("div", cls="overlay-body")
 
-    controls = el("div", cls="overlay-controls")
-    toggle_btn = icon_button("camera", "開啟相機", on_click=lambda _: toggle_camera(), cls="btn-camera-toggle")
-    toggle_btn.id = "toggleBtn"
-    _dom["toggle_btn"] = toggle_btn
-    controls.appendChild(toggle_btn)
-    latency = el("span", id="latency")
-    _dom["latency"] = latency
-    controls.appendChild(latency)
-    body.appendChild(controls)
+def _build_home_page():
+    """首頁：問候與輸入框、功能方塊、使用狀況與通知；排版跟電腦版 HomeView 一致。"""
+    page = el("section", cls="page home-page", aria_label="首頁")
 
+    hero = el("div", cls="hero")
+    intro = el("div", cls="hero-text rise")
+    _dom["greeting"] = el("h2", text="正在連線…")
+    _dom["greeting_hint"] = el("p", cls="dim")
+    intro.appendChild(_dom["greeting"])
+    intro.appendChild(_dom["greeting_hint"])
+
+    form = el("form", cls="ask-box", id="homeForm")
+    field = el("input", id="homeInput", type="text", placeholder="直接問 Sinco…", aria_label="直接問 Sinco", autocomplete="off")
+    form.appendChild(field)
+    form.appendChild(el("button", cls="btn-send", type="submit", aria_label="送出", html=ICONS["send"]))
+
+    def _on_submit(event):
+        event.preventDefault()
+        text = field.value.strip()
+        if text:
+            asyncio.ensure_future(ask_from_home(text))
+
+    form.addEventListener("submit", create_proxy(_on_submit))
+    intro.appendChild(form)
+    retry = icon_button("refresh", "重新連線", on_click=lambda _: asyncio.ensure_future(check_health()), cls="btn-gel")
+    retry.hidden = True
+    intro.appendChild(retry)
+    _dom.update(home_ask=form, home_input=field, home_retry=retry)
+    hero.appendChild(intro)
+    hero.appendChild(el("sinco-orb", mood="thinking"))
+    page.appendChild(hero)
+
+    tiles = el("div", cls="tiles")
+    tiles.appendChild(_build_tile("mint", "chat", "對話", "問問題、聊天、寫程式", lambda: go("chat")))
+    tiles.appendChild(_build_tile("amber", "vision", "影像辨識", "拖一張圖進來，或打開相機", lambda: go("vision")))
+    tiles.appendChild(_build_tile("sky", "memory", "記憶", "看看 Sinco 記得你什麼", lambda: asyncio.ensure_future(_on_memory_click())))
+    tiles.appendChild(_build_tile("coral", "character", "角色", "換一個人格聊天", _on_character_click))
+    page.appendChild(tiles)
+
+    status = el("div", cls="home-status")
+    usage = el("section", cls="card rise")
+    usage.appendChild(el("h3", text="使用狀況"))
+    _dom["meters"] = {}
+    usage.appendChild(_build_meter("usage"))
+    usage.appendChild(_build_meter("gpu"))
+    _set_meter("usage", "對話額度", "查詢中…")
+    _set_meter("gpu", "運算裝置", "查詢中…")
+    status.appendChild(usage)
+    notices = el("section", cls="card rise")
+    head = el("div", cls="card-head")
+    head.appendChild(el("h3", text="通知"))
+    read = el("button", cls="btn-soft", type="button", text="全部已讀")
+    read.hidden = True
+    read.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(_refresh_notices(mark_read=True))))
+    head.appendChild(read)
+    notices.appendChild(head)
+    notice_list = el("div", cls="notices")
+    notices.appendChild(notice_list)
+    status.appendChild(notices)
+    page.appendChild(status)
+    _dom.update(notices=notice_list, notices_read=read, home_status=status)
+    return page
+
+
+def _build_vision_page():
+    """影像辨識：照片（選檔、拖放、貼上）走 POST /api/detect，相機走 /ws/detect 即時串流。"""
+    page = el("section", cls="page vision-page", aria_label="影像辨識")
+    head = el("div", cls="page-head rise")
+    head.appendChild(el("h2", text="影像辨識"))
+    head.appendChild(el("p", cls="dim", text="拖一張圖進來、按 Ctrl+V 貼上、選一個檔案，或打開相機"))
+    page.appendChild(head)
+
+    grid = el("div", cls="vision-grid rise")
     stage = el("div", id="stage")
-    video = el("video", id="video")
-    video.setAttribute("autoplay", "")
-    video.setAttribute("playsinline", "")
-    video.setAttribute("muted", "")
-    overlay_canvas = el("canvas", id="overlay")
-    stage_empty = el("div", cls="stage-empty", id="stageEmpty")
-    stage_empty.appendChild(svg_span(ICONS["cameraOff"].replace('viewBox', 'style="width:34px;height:34px;stroke:var(--text-faint)" viewBox')))
-    stage_empty.appendChild(el("span", text="相機尚未開啟"))
-    stage.appendChild(video)
-    stage.appendChild(overlay_canvas)
-    stage.appendChild(stage_empty)
-    body.appendChild(stage)
+    video = el("video", id="video", autoplay="", playsinline="", muted="")
+    overlay = el("canvas", id="overlay")
+    stage_empty = el("div", cls="stage-empty", id="stageEmpty", html=ICONS["image"])
+    stage_empty.appendChild(el("strong", text="把圖片放到這裡"))
+    for node in (video, el("canvas", id="photo"), overlay, stage_empty):
+        stage.appendChild(node)
+    grid.appendChild(stage)
 
-    _dom["video"] = video
-    _dom["overlay"] = overlay_canvas
-    _dom["stage_empty"] = stage_empty
+    side = el("div", cls="vision-side")
+    picker = el("input", id="photoFile", type="file", accept="image/*")
+    picker.hidden = True
 
-    results = el("div", id="results")
-    _dom["results"] = results
-    body.appendChild(results)
+    def _on_pick(_event):
+        file = picker.files.item(0)
+        if file is not None:
+            asyncio.ensure_future(open_photo(file))
+        picker.value = ""  # 清掉才能重選同一個檔案
 
-    panel.appendChild(body)
-    box.appendChild(panel)
-    box.addEventListener("click", create_proxy(_close_on_backdrop(box)))
+    picker.addEventListener("change", create_proxy(_on_pick))
+    side.appendChild(picker)
+    side.appendChild(icon_button("image", "選擇圖片", on_click=lambda _: picker.click(), cls="btn-gel"))
+    toggle_btn = icon_button("camera", "開啟相機", on_click=lambda _: toggle_camera(), cls="btn-soft", btn_id="toggleBtn")
+    side.appendChild(toggle_btn)
+    snap_btn = icon_button("image", "拍下來仔細辨識", on_click=lambda _: asyncio.ensure_future(snap_photo()), cls="btn-soft",
+                           btn_id="snapBtn")
+    snap_btn.hidden = True
+    side.appendChild(snap_btn)
 
-    _dom["detect_overlay"] = box
+    slider = el("input", id="confSlider", type="range", min="0.1", max="0.9", step="0.05", value="0.25")
+    conf_val = el("span", cls="val", text="0.25")
+    slider.addEventListener("input", create_proxy(lambda e: setattr(conf_val, "textContent", e.target.value)))
+    slider.addEventListener("change", create_proxy(_on_conf_change))
+    conf_row = el("label", cls="slider-field")
+    conf_row.appendChild(el("span", text="信心門檻"))
+    conf_row.appendChild(slider)
+    conf_row.appendChild(conf_val)
+    side.appendChild(conf_row)
+
+    result_head = el("div", cls="card-head")
+    result_head.appendChild(el("h3", text="辨識結果"))
+    latency = el("span", cls="dim", id="latency")
+    result_head.appendChild(latency)
+    side.appendChild(result_head)
+    results = el("div", id="results", aria_live="polite")
+    side.appendChild(results)
+    grid.appendChild(side)
+    page.appendChild(grid)
+
+    def _on_drag(event):
+        event.preventDefault()  # 沒擋掉的話，瀏覽器會直接打開那張圖、離開這個頁面
+        stage.classList.toggle("is-drop", event.type == "dragover")
+
+    def _on_drop(event):
+        _on_drag(event)
+        file = event.dataTransfer.files.item(0) if event.dataTransfer else None
+        if file is not None:
+            asyncio.ensure_future(open_photo(file))
+
+    page.addEventListener("dragover", create_proxy(_on_drag))
+    page.addEventListener("dragleave", create_proxy(_on_drag))
+    page.addEventListener("drop", create_proxy(_on_drop))
+
+    def _on_paste(event):
+        files = event.clipboardData.files if event.clipboardData else None
+        if _state["page"] == "vision" and files is not None and files.length:
+            event.preventDefault()
+            asyncio.ensure_future(open_photo(files.item(0)))
+
+    document.addEventListener("paste", create_proxy(_on_paste))
+    _dom.update(stage=stage, video=video, overlay=overlay, stage_empty=stage_empty, toggle_btn=toggle_btn, snap_btn=snap_btn,
+                photo=stage.querySelector("#photo"), results=results, latency=latency, conf_slider=slider)
+    return page
 
 
 def _build_settings_modal():
-    """設定彈窗：彙整原本分散在側邊欄的模型選擇跟物件偵測信心值滑桿，
-    側邊欄只留一顆「設定」圖示當入口（見 _build_sidebar()）。"""
+    """設定彈窗：模型與動態效果。"""
     box = el("div", cls="box", id="settingsModal")
 
     panel = el("div", cls="overlay-panel")
 
     head = el("div", cls="overlay-head")
-    head.appendChild(svg_span(ICONS["settings"].replace('viewBox', 'style="width:18px;height:18px;stroke:var(--accent);flex-shrink:0" viewBox')))
+    head.appendChild(svg_span(ICONS["settings"]))
     ht = el("div")
     ht.appendChild(el("h2", text="設定"))
-    ht.appendChild(el("p", text="模型與物件偵測參數"))
+    ht.appendChild(el("p", text="模型與動態效果"))
     head.appendChild(ht)
     close_btn = el("button", cls="overlay-close", title="關閉", html=ICONS["close"])
     close_btn.addEventListener("click", create_proxy(lambda _: toggle_settings_modal()))
@@ -1918,7 +2239,7 @@ def _build_settings_modal():
     model_section = el("div", cls="settings-field")
     model_section.appendChild(el("span", cls="section-label", text="模型"))
     model_wrap = el("div", cls="model-select")
-    model_wrap.appendChild(svg_span(ICONS["model"].replace('viewBox', 'style="width:15px;height:15px;stroke:var(--accent);flex-shrink:0" viewBox')))
+    model_wrap.appendChild(svg_span(ICONS["model"]))
     select = el("select", id="modelSelect")
     for val in _model_modes():
         opt = el("option", value=val, text=val)
@@ -1934,22 +2255,25 @@ def _build_settings_modal():
     model_section.appendChild(model_wrap)
     body.appendChild(model_section)
 
-    slider_section = el("div", cls="settings-field")
-    slider_section.appendChild(el("span", cls="section-label", text="物件偵測信心值"))
-    slider_field = el("div", cls="slider-field")
-    slider = el("input", id="confSlider")
-    slider.setAttribute("type", "range")
-    slider.setAttribute("min", "0.1")
-    slider.setAttribute("max", "0.9")
-    slider.setAttribute("step", "0.05")
-    slider.setAttribute("value", "0.35")
-    conf_val = el("span", cls="val", id="confValue", text="0.35")
-    slider.addEventListener("input", create_proxy(lambda e: setattr(conf_val, "textContent", e.target.value)))
-    slider_field.appendChild(slider)
-    slider_field.appendChild(conf_val)
-    _dom["conf_slider"] = slider
-    slider_section.appendChild(slider_field)
-    body.appendChild(slider_section)
+    motion_section = el("div", cls="settings-field")
+    motion_section.appendChild(el("span", cls="section-label", text="動態效果"))
+    motion_label = el("label", cls="admin-check")
+    calm = el("input", id="calmToggle", type="checkbox")
+    calm.checked = document.documentElement.classList.contains("calm")
+
+    def _on_calm(event):
+        on = bool(event.target.checked)
+        document.documentElement.classList.toggle("calm", on)
+        try:
+            window.localStorage.setItem("sinco-calm", "1" if on else "0")
+        except Exception as exc:  # 瀏覽器禁止儲存時，只在這次生效
+            console.error(f"save motion setting failed: {exc}")
+
+    calm.addEventListener("change", create_proxy(_on_calm))
+    motion_label.appendChild(calm)
+    motion_label.appendChild(el("span", text="減少動態效果（角色停止動作，比較省電）"))
+    motion_section.appendChild(motion_label)
+    body.appendChild(motion_section)
 
     panel.appendChild(body)
     box.appendChild(panel)
@@ -1968,7 +2292,7 @@ def _build_notify_composer_modal():
     panel = el("div", cls="overlay-panel")
 
     head = el("div", cls="overlay-head")
-    head.appendChild(svg_span(ICONS["bell"].replace('viewBox', 'style="width:18px;height:18px;stroke:var(--accent);flex-shrink:0" viewBox')))
+    head.appendChild(svg_span(ICONS["bell"]))
     ht = el("div")
     ht.appendChild(el("h2", text="發送通知"))
     ht.appendChild(el("p", text="訊息會顯示在使用者前端的通知面板"))
@@ -1988,7 +2312,7 @@ def _build_notify_composer_modal():
     field.appendChild(text_input)
     body.appendChild(field)
 
-    send_btn = el("button", cls="btn-camera-toggle", text="發送")
+    send_btn = el("button", cls="btn-gel", text="發送")
     send_btn.setAttribute("type", "button")
     send_btn.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(_send_notification())))
     _dom["notify_composer_send"] = send_btn
@@ -2014,7 +2338,7 @@ def _build_membership_modal():
     panel = el("div", cls="overlay-panel")
 
     head = el("div", cls="overlay-head")
-    head.appendChild(svg_span(ICONS["membership"].replace('viewBox', 'style="width:18px;height:18px;stroke:var(--accent);flex-shrink:0" viewBox')))
+    head.appendChild(svg_span(ICONS["membership"]))
     ht = el("div")
     ht.appendChild(el("h2", text="會員訂閱"))
     ht.appendChild(el("p", text="訂閱 AI 會員方案"))
@@ -2095,6 +2419,10 @@ def _apply_admin_gui(gui):
     logged_in = gui is not None
     _dom["admin_login"].hidden = logged_in
     _dom["admin_panel"].hidden = not logged_in
+    if logged_in and "username" in gui:
+        _dom["admin_account"].textContent = (
+            f"目前帳號：{gui['username']}" if gui["username"]
+            else "還沒有設定帳號，目前只用密碼登入。請在後端電腦執行：python web/backend/admin_gui.py --set-username")
     _dom["usage_widget"].hidden = not (logged_in and gui["show_usage"])
     _dom["main"].style.background = _admin_background_css(gui) if logged_in else ""
     if not logged_in:
@@ -2135,6 +2463,7 @@ async def _admin_run(action, done=""):
             return
     if gui is not None:
         await refresh_admin_usage()
+    await refresh_home()  # 登入、登出會改變首頁顯示的額度
 
 
 def _admin_save(**changes):
@@ -2183,14 +2512,19 @@ def _on_admin_dim_input(event):
     _dom["main"].style.background = _admin_background_css({**gui, "dim": dim})
 
 
+async def _load_admin_gui():
+    session = await _admin_api("GET", "session")
+    return {**await _admin_api("GET", "gui"), "username": session.get("username")}
+
+
 def _on_admin_login(event):
     event.preventDefault()
     field = _dom["admin_password"]
-    password, field.value = field.value, ""
+    username, password, field.value = _dom["admin_username"].value, field.value, ""
 
     async def _action():
-        await _admin_api("POST", "login", {"password": password})
-        return await _admin_api("GET", "gui")
+        await _admin_api("POST", "login", {"username": username, "password": password})
+        return await _load_admin_gui()
 
     asyncio.ensure_future(_admin_run(_action))
 
@@ -2208,10 +2542,10 @@ async def _init_admin():
     try:
         session = await _admin_api("GET", "session")
         if session["authenticated"]:
-            _apply_admin_gui(await _admin_api("GET", "gui"))
+            _apply_admin_gui(await _load_admin_gui())
             await refresh_admin_usage()
         elif not session["configured"]:
-            _admin_status("尚未設定管理員密碼。請在後端電腦執行：python web/backend/admin_gui.py --set-password")
+            _admin_status("尚未設定管理員帳號與密碼。請在後端電腦執行：python web/backend/admin_gui.py --set-password")
     except Exception as exc:
         console.error(f"admin init failed: {exc}")
 
@@ -2250,6 +2584,8 @@ def _render_admin_usage(usage):
         tile.appendChild(el("strong", text=f"{value:,}"))
         tiles.appendChild(tile)
     box.appendChild(tiles)
+    box.appendChild(el("p", cls="usage-note",
+                       text=f"管理員：無上限。一般使用者上限：{usage['window_hours']} 小時 {usage['char_limit']:,} 字"))
     if not usage["clients"]:
         box.appendChild(el("p", cls="usage-note", text=f"最近 {usage['window_hours']} 小時沒有使用紀錄"))
         return
@@ -2294,39 +2630,35 @@ def _render_admin_usage(usage):
     table.appendChild(head)
     for client in usage["clients"]:
         row = el("tr")
-        percent = client["chars"] / usage["char_limit"] * 100
-        for text in (client["id"], f"{client['chars']:,}", f"{client['requests']:,}", f"{percent:.0f}%"):
+        share = "無上限" if client["unlimited"] else f"{client['chars'] / usage['char_limit'] * 100:.0f}%"
+        for text in (client["id"], f"{client['chars']:,}", f"{client['requests']:,}", share):
             row.appendChild(el("td", text=text))
         table.appendChild(row)
     wrap.appendChild(table)
     box.appendChild(wrap)
-    box.appendChild(el("p", cls="usage-note", text=f"每位使用者上限：{usage['window_hours']} 小時 {usage['char_limit']:,} 字"))
 
 
 def toggle_admin_modal():
-    box = _dom["admin_modal"]
-    if box.classList.contains("is-open"):
-        box.classList.remove("is-open")
-        return
-    box.classList.add("is-open")
-    if _state.get("admin_gui") is None:
-        _dom["admin_password"].focus()
-    else:
+    box, logged_in = _dom["admin_modal"], _state.get("admin_gui") is not None
+    _toggle_box(box, None if logged_in else _dom["admin_username"])
+    if logged_in and box.classList.contains("is-open"):
         asyncio.ensure_future(refresh_admin_usage())
 
 
 def _build_admin_login():
     form = el("form", cls="settings-field")
+    form.appendChild(el("label", cls="section-label", text="管理員帳號", **{"for": "adminUsername"}))
+    # 不設 required：還沒設定帳號的舊密碼檔只驗證密碼，帳號可以留空。
+    username = el("input", cls="admin-input", id="adminUsername", type="text", autocomplete="username",
+                  autocapitalize="none", spellcheck="false", maxlength="64")
+    form.appendChild(username)
     form.appendChild(el("label", cls="section-label", text="管理員密碼", **{"for": "adminPassword"}))
-    # 讓密碼管理工具知道這是哪個帳號；畫面上不需要顯示。
-    user = el("input", type="text", autocomplete="username", value="admin")
-    user.hidden = True
-    form.appendChild(user)
     password = el("input", cls="admin-input", id="adminPassword", type="password",
                   autocomplete="current-password", maxlength="256", required="")
     form.appendChild(password)
-    form.appendChild(el("button", cls="btn-camera-toggle", type="submit", text="登入"))
+    form.appendChild(el("button", cls="btn-gel", type="submit", text="登入"))
     form.addEventListener("submit", create_proxy(_on_admin_login))
+    _dom["admin_username"] = username
     _dom["admin_password"] = password
     return form
 
@@ -2338,7 +2670,7 @@ def _build_admin_background():
     modes = el("div", cls="admin-row", role="group", aria_label="背景類型")
     _dom["admin_modes"] = {}
     for mode, label in (("default", "預設"), ("color", "純色"), ("image", "圖片")):
-        button = el("button", cls="btn-camera-toggle admin-choice", type="button", text=label, data_mode=mode)
+        button = el("button", cls="btn-soft admin-choice", type="button", text=label, data_mode=mode)
         button.addEventListener("click", create_proxy(lambda _e, value=mode: _admin_choose_mode(value)))
         _dom["admin_modes"][mode] = button
         modes.appendChild(button)
@@ -2370,10 +2702,10 @@ def _build_admin_background():
     dim_row.appendChild(dim_value)
     image_row.appendChild(dim_row)
     buttons = el("div", cls="admin-row")
-    change = el("button", cls="btn-camera-toggle", type="button", text="更換圖片")
+    change = el("button", cls="btn-soft", type="button", text="更換圖片")
     change.addEventListener("click", create_proxy(lambda _e: _dom["admin_file"].click()))
     buttons.appendChild(change)
-    remove = el("button", cls="btn-camera-toggle", type="button", text="移除圖片")
+    remove = el("button", cls="btn-soft", type="button", text="移除圖片")
     remove.addEventListener("click", create_proxy(lambda _e: asyncio.ensure_future(
         _admin_run(lambda: _admin_api("DELETE", "background"), "已移除背景圖片"))))
     buttons.appendChild(remove)
@@ -2422,7 +2754,9 @@ def _build_admin_modal():
     usage_box = el("div", id="adminUsage")
     usage_section.appendChild(usage_box)
     content.appendChild(usage_section)
-    logout = el("button", cls="btn-camera-toggle admin-logout", type="button", text="登出")
+    account = el("p", cls="usage-note", id="adminAccount")
+    content.appendChild(account)
+    logout = el("button", cls="btn-soft admin-logout", type="button", text="登出")
     logout.addEventListener("click", create_proxy(_on_admin_logout))
     content.appendChild(logout)
     content.hidden = True
@@ -2433,28 +2767,28 @@ def _build_admin_modal():
     panel.appendChild(body)
     box.appendChild(panel)
     box.addEventListener("click", create_proxy(_close_on_backdrop(box)))
-    _dom.update(admin_modal=box, admin_login=login, admin_panel=content, admin_status=status,
+    _dom.update(admin_modal=box, admin_login=login, admin_panel=content, admin_status=status, admin_account=account,
                 admin_show_usage=show_usage, admin_usage=usage_box)
     return box
 
 
 def _build_chat_empty():
     empty = el("div", cls="chat-empty", id="chatEmpty")
-    empty.appendChild(el("span", cls="welcome-eyebrow", text="SINCO / 個人 AI 工作空間"))
-    empty.appendChild(el("h2", text="從一個好奇的問題開始"))
-    empty.appendChild(el("p", text="討論概念、釐清問題，或輸入「搜尋」查詢網頁資料。"))
+    # 切到新對話時 Sinco 的狀態可能正在變，直接沿用側邊欄那一顆的表情
+    logo = document.querySelector(".sidebar-brand sinco-orb")
+    empty.appendChild(el("sinco-orb", mood=logo.getAttribute("mood") if logo else "thinking"))
+    empty.appendChild(el("h2", text="從哪裡開始？"))
     prompts = el("div", cls="starter-prompts")
-    for label, question in (("投資入門", "你懂得股票投資嗎？"), ("理解模型", "什麼是交叉熵損失？"), ("名詞解釋", "名詞解釋什麼是 RAG")):
-        button = el("button", cls="starter-prompt", type="button")
-        button.appendChild(el("small", text=label))
-        button.appendChild(el("span", text=question))
+    for question in ("你懂得股票投資嗎？", "什麼是交叉熵損失？", "名詞解釋什麼是 RAG"):
+        button = el("button", cls="btn-soft", type="button", text=question)
+
         def _choose(_e, value=question):
             _dom["chat_input"].value = value
             _dom["chat_input"].focus()
+
         button.addEventListener("click", create_proxy(_choose))
         prompts.appendChild(button)
     empty.appendChild(prompts)
-
     return empty
 
 
@@ -2479,40 +2813,19 @@ def _toggle_sidebar(_e=None):
 
 
 def _build_chat_card():
-    """對話面板：結構/命名對齊 default.html 的
-    `.chat-header` / `.chat-messages` / `.chat-input-container` /
-    `#chat-form`（textarea + 右下角送出鍵），取代原本借用 Claude.ai
-    卡片外框的 `.card card-chat` 版型——這支才是真正在跑的前端
-    （index.html 載入 action.py），default.html 本身只是示範用的
-    靜態樣式參考，沒有接任何 JS/後端邏輯。
-    """
-    panel = el("section", cls="chat-panel is-empty")
+    """對話頁：標題與動作、訊息、輸入框。"""
+    panel = el("section", cls="page chat-panel is-empty", aria_label="對話")
     _dom["chat_panel"] = panel
 
     header = el("header", cls="chat-header")
-    menu_btn = el("button", cls="sidebar-toggle", id="sidebarToggle", text="☰", type="button", aria_label="展開或收合功能選單", aria_controls="sidebar", aria_expanded=str(not window.matchMedia("(max-width: 760px)").matches).lower())
-    menu_btn.addEventListener("click", create_proxy(_toggle_sidebar))
-    _dom["sidebar_toggle"] = menu_btn
-    header.appendChild(menu_btn)
-    model_entry = icon_button("model", "Sinco ▾", on_click=lambda _: toggle_settings_modal(), cls="header-model", btn_id="headerModelBtn")
-    model_entry.innerHTML = ICONS["model"] + "<span>" + _escape(_state["current_model"]) + " ▾</span>"
-    header.appendChild(model_entry)
-    _dom["header_model"] = model_entry
-    title_info = el("div", cls="chat-title-info")
-    title_el = el("h2", text="對話")
-    _dom["chat_title"] = title_el
-    title_info.appendChild(title_el)
-
-    header.appendChild(title_info)
-
-    export_btn = el("button", cls="btn-export-md", id="exportMdBtn", title="把目前這則對話匯出成 Markdown 檔案")
-    export_btn.setAttribute("type", "button")
-    export_btn.setAttribute("aria-label", "匯出 Markdown")
-    export_btn.appendChild(svg_span(ICONS["download"]))
-    export_btn.appendChild(el("span", cls="export-label", text="匯出 Markdown"))
-    export_btn.addEventListener("click", create_proxy(lambda _: export_conversation_markdown()))
-    header.appendChild(export_btn)
-
+    _dom["chat_title"] = el("h2", text="對話")
+    header.appendChild(_dom["chat_title"])
+    clear_btn = icon_button("clear", "清除", on_click=_on_clear_click, cls="btn-soft", btn_id="clearChatBtn",
+                            type="button", title="清除這則對話的所有訊息")
+    _dom["clear_btn"], _dom["clear_disarm"] = clear_btn, create_proxy(_disarm_clear)
+    header.appendChild(clear_btn)
+    header.appendChild(icon_button("download", "匯出", on_click=lambda _: export_conversation_markdown(), cls="btn-soft",
+                                   btn_id="exportMdBtn", type="button", title="匯出成 Markdown 檔案", aria_label="匯出 Markdown"))
     panel.appendChild(header)
 
     workspace = el("div", cls="chat-workspace")
@@ -2540,7 +2853,7 @@ def _build_chat_card():
     form = el("form", id="chatForm")
 
     chat_input = el("textarea", id="chatInput")
-    chat_input.setAttribute("placeholder", "傳送訊息給 Sinco…")
+    chat_input.setAttribute("placeholder", "問 Sinco，或輸入 / 看指令")
     chat_input.setAttribute("rows", "1")
     chat_input.setAttribute("aria-label", "輸入訊息")
     _dom["chat_input"] = chat_input
@@ -2589,7 +2902,8 @@ def _build_chat_card():
         # 的說明），這裡照理不會搶在它前面關掉選單，多留一點緩衝純粹保險。
         async def _delayed_close():
             await asyncio.sleep(0.15)
-            _close_command_menu()
+            if not chat_input.matches(":focus"):  # 這段時間又點回輸入框就不關
+                _close_command_menu()
         asyncio.ensure_future(_delayed_close())
 
     chat_input.addEventListener("input", create_proxy(_autosize))
@@ -2599,11 +2913,10 @@ def _build_chat_card():
 
     input_footer = el("div", cls="input-footer")
 
-    cam_btn = el("button", cls="btn-cam", id="camToggleBtn", title="物件偵測", html=ICONS["camera"])
-    cam_btn.setAttribute("type", "button")
-    cam_btn.addEventListener("click", create_proxy(lambda e: toggle_detect_overlay()))
-    _dom["cam_toggle_btn"] = cam_btn
-    input_footer.appendChild(cam_btn)
+    model_entry = icon_button("model", _state["current_model"], on_click=lambda _: toggle_settings_modal(),
+                              cls="btn-soft", btn_id="headerModelBtn", type="button", title="選擇模型")
+    _dom["header_model"] = model_entry
+    input_footer.appendChild(model_entry)
 
     send_btn = el("button", cls="btn-send", id="chatSend", html=ICONS["send"])
     send_btn.setAttribute("type", "submit")
@@ -2622,7 +2935,7 @@ def _build_chat_card():
 
     form.addEventListener("submit", create_proxy(_on_submit))
     footer.appendChild(form)
-    status = el("div", cls="input-status", id="inputStatus", text="Enter 送出 · Shift + Enter 換行 · / 指令", role="status")
+    status = el("div", cls="input-status", id="inputStatus", text="Enter 送出 · Shift + Enter 換行", role="status")
     _dom["input_status"] = status
     footer.appendChild(status)
     footer.appendChild(el("small", cls="welcome-note", text="Sinco 的回答可能有誤，請核對重要資訊與來源。"))
@@ -2642,14 +2955,31 @@ def build_ui():
     shell.appendChild(sidebar)
     backdrop = el("button", cls="sidebar-backdrop", type="button", aria_label="關閉功能選單")
     backdrop.addEventListener("click", create_proxy(_close_mobile_sidebar))
-    document.addEventListener("keydown", create_proxy(lambda e: _close_mobile_sidebar(e) if e.key == "Escape" else None))
+
+    def _on_escape(event):
+        if event.key != "Escape":
+            return
+        _close_open_menu()
+        opened = document.querySelector(".box.is-open")
+        if opened:
+            _set_box(opened, False)
+        else:
+            _close_mobile_sidebar()
+
+    document.addEventListener("keydown", create_proxy(_on_escape))
     shell.appendChild(backdrop)
 
     main = el("main", cls="main")
     _dom["main"] = main
-    grid = el("div", cls="main-grid")
-    grid.appendChild(_build_chat_card())
-    main.appendChild(grid)
+    menu_btn = el("button", cls="sidebar-toggle", id="sidebarToggle", html=ICONS["menu"], type="button",
+                  aria_label="展開或收合功能選單", aria_controls="sidebar")
+    menu_btn.addEventListener("click", create_proxy(_toggle_sidebar))
+    _dom["sidebar_toggle"] = menu_btn
+    main.appendChild(menu_btn)
+    _dom["pages"] = {"home": _build_home_page(), "chat": _build_chat_card(), "vision": _build_vision_page()}
+    for page in _dom["pages"].values():
+        page.hidden = True
+        main.appendChild(page)
     shell.appendChild(main)
 
     root.appendChild(shell)
@@ -2660,9 +2990,14 @@ def build_ui():
     root.appendChild(_build_membership_modal())
     root.appendChild(_build_admin_modal())
 
-    # 物件偵測介面掛在 index.html 既有的 `<div class="box" id="box">` 上，
-    # 不是 #root 底下——build_ui() 每次重繪 #root 都不會動到它。
-    _build_detect_overlay()
+    toast_box = el("div", cls="toast", role="status")
+    _dom["toast"] = toast_box
+    _dom["toast_close"] = create_proxy(lambda *_: toast_box.classList.remove("is-open"))
+    root.appendChild(toast_box)
+
+    _render_greeting()
+    _on_hash_change()
+    window.addEventListener("hashchange", create_proxy(_on_hash_change))
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -2671,8 +3006,8 @@ def build_ui():
 build_ui()
 document.addEventListener("click", create_proxy(lambda _e: _close_open_menu()))
 asyncio.ensure_future(_load_commands())
-asyncio.ensure_future(_init_conversations())
+_start_conversations()
 asyncio.ensure_future(check_health())
-asyncio.ensure_future(check_gpu())
 asyncio.ensure_future(_init_admin())
 window.setInterval(create_proxy(lambda: asyncio.ensure_future(refresh_admin_usage())), ADMIN_USAGE_INTERVAL_MS)
+window.setInterval(create_proxy(lambda: asyncio.ensure_future(_refresh_all())), REFRESH_INTERVAL_MS)

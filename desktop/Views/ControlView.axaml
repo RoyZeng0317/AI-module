@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Sinco.Views.ControlView">
+  <ScrollViewer>
+    <StackPanel Margin="40,26" Spacing="18" MaxWidth="820">
+      <StackPanel>
+        <TextBlock Classes="h2" Text="電腦操作" />
+        <TextBlock Classes="dim" Text="說出要做的事，Sinco 會看著畫面替你動滑鼠和鍵盤。過程中隨時可以停止。" />
+      </StackPanel>
+      <Border Name="Locked" Classes="panel">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h3" Text="這個功能還沒準備好" />
+          <TextBlock Name="LockedText" Classes="dim" />
+          <Button Classes="soft" Content="選擇專案資料夾" Click="OnSettings" />
+        </StackPanel>
+      </Border>
+      <Border Name="Form" Classes="panel">
+        <StackPanel Spacing="14">
+          <TextBox Name="Task" PlaceholderText="例如：打開記事本，輸入今天要買的東西" AcceptsReturn="False" MaxLength="500" />
+          <Grid ColumnDefinitions="*,Auto">
+            <ToggleSwitch Name="Preview" OnContent="只預演：找出目標，不動滑鼠" OffContent="真的操作滑鼠和鍵盤" AutomationProperties.Name="只預演" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <Button Name="StopButton" Classes="soft" Content="停止" Click="OnStop" IsVisible="False" />
+              <Button Name="Start" Classes="gel" Content="開始" Click="OnStart" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+      <StackPanel Name="Log" Spacing="10" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

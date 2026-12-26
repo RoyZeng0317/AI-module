@@ -97,9 +97,9 @@ def transcribe(data: bytes) -> str:
     return speech_to_text.recognize_waveform(waveform)
 
 
-def register(router: APIRouter, detect: Callable, chat: Callable, charge: Callable, client_id: Callable) -> None:
-    """detect(image) -> list；chat(text, history) -> (trace, reply)；
-    charge(client, chars) 檢查並累加用量，超過時丟 HTTPException。"""
+def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: Callable, add_usage: Callable) -> None:
+    """detect(image) -> list、chat(text, history) -> (trace, reply)，兩個都要 await；
+    start_charge(connection) 檢查上限並回傳用量名稱，超過時丟 HTTPException；add_usage(名稱, chars) 累加用量。"""
 
     @router.get("/api/live/status")
     async def status():
@@ -114,7 +114,7 @@ def register(router: APIRouter, detect: Callable, chat: Callable, charge: Callab
                 raise HTTPException(413, "錄音太長")
         if not await run_in_threadpool(speech_ready):
             raise HTTPException(503, "語音辨識模型尚未訓練，請改用手機鍵盤的麥克風輸入")
-        charge(client_id(request), 0)
+        start_charge(request)
         return {"text": await run_in_threadpool(transcribe, bytes(data))}
 
     @router.websocket("/ws/live")
@@ -128,17 +128,18 @@ def register(router: APIRouter, detect: Callable, chat: Callable, charge: Callab
         blocked: str | None = None
         asking: asyncio.Task | None = None
 
-        def look(image):
-            reason = admin_block_reason(ws, image)
-            return reason, [] if reason else detect(image)
+        async def look(image):
+            reason = await run_in_threadpool(admin_block_reason, ws, image)
+            return reason, [] if reason else await detect(image)
 
         async def reply_to(text: str, target: tuple | None) -> None:
             try:
                 question = live_vision.parse(text)
                 if question.kind == "chat":
-                    charge(client_id(ws), len(text))
-                    trace, reply = await run_in_threadpool(chat, text, list(history))
-                    charge(client_id(ws), len(reply), check=False)
+                    usage_id = start_charge(ws)
+                    add_usage(usage_id, len(text))
+                    trace, reply = await chat(text, list(history))
+                    add_usage(usage_id, len(reply))
                     history.append((text, reply))
                     del history[:-CHAT_HISTORY_TURNS]
                 elif blocked:
@@ -164,7 +165,7 @@ def register(router: APIRouter, detect: Callable, chat: Callable, charge: Callab
                         await ws.send_json({"type": "scene", "detections": [], "error": "無法讀取這格畫面"})
                         continue
                     try:
-                        blocked, detections = await run_in_threadpool(look, image)
+                        blocked, detections = await look(image)
                     except Exception as exc:
                         await ws.send_json({"type": "scene", "detections": [],
                                             "error": f"偵測失敗：{type(exc).__name__}"})

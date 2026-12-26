@@ -3,6 +3,12 @@ import pytest, requests
 import tools
 
 
+@pytest.fixture(autouse=True)
+def no_extra_sources(monkeypatch):
+    """補充相關網頁會連網；那一段由 test_web_answer.py 測。"""
+    monkeypatch.setattr(tools.web_answer, "add_sources", lambda text, *a, **kw: text)
+
+
 class Response:
     status_code = 200
     def __init__(self, text="", data=None):

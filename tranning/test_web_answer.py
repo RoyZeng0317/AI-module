@@ -70,7 +70,8 @@ def test_big5_page_is_not_garbled():
     assert "玉山海拔" in web_answer.page_text(html.encode("big5"), "big5")
 
 
-@pytest.mark.parametrize("html", [b"", b"\x00\xff" * 500, b"<p>" * 5000, b"<html><body></body></html>"])
+@pytest.mark.parametrize("html", [b"", b"\x00\xff" * 500, b"<p>" * 5000, b"<html><body></body></html>"],
+                         ids=["empty", "binary", "unclosed", "no_text"])
 def test_broken_html_does_not_raise(html):
     web_answer.page_text(html)
 
@@ -122,6 +123,30 @@ def test_unrelated_and_duplicate_results_are_dropped(monkeypatch):
     providers(monkeypatch, A=lambda q, l: [hit(), hit(), hit(title="政治人物", url="https://example.org/x", snippet="臉書貼文")],
               B=lambda q, l: [hit(url="https://www.example.com/nvidia/"), hit(url="javascript:alert(1)")])
     assert [r["url"] for r in web_answer.search("輝達執行長")] == ["https://example.com/nvidia"]
+
+
+def test_same_wikipedia_article_is_listed_once(monkeypatch):
+    name = "%E7%A5%9E%E7%B6%93%E8%AA%9E%E8%A8%80%E8%A6%8F%E5%8A%83"  # 神經語言規劃
+    urls = [f"https://zh.wikipedia.org/zh-tw/{name}", f"https://zh.wikipedia.org/wiki/{name}",
+            f"https://zh.m.wikipedia.org/zh-hant/{name}?variant=zh-tw", "https://zh.wikipedia.org/zh-cn/神经语言规划"]
+    providers(monkeypatch, Bing=lambda q, l: [hit(title=f"神經語言規劃{i}", url=u, snippet="神經語言規劃是一種方法")
+                                              for i, u in enumerate(urls)])
+    assert [r["url"] for r in web_answer.search("神經語言規劃")] == urls[:1]
+    # 不同條目、不同語言的維基百科不能被當成同一篇
+    keys = {web_answer._page_key(u) for u in ("https://zh.wikipedia.org/wiki/A", "https://zh.wikipedia.org/wiki/B",
+                                              "https://en.wikipedia.org/wiki/A", "https://zh.wikipedia.org/w/index.php?title=A")}
+    assert len(keys) == 4
+
+
+def test_repeated_passage_and_footnotes_are_not_quoted(monkeypatch):
+    text = "神經語言規劃是一種溝通方法。 ^ Passmore, Jonathan. 神經語言規劃 critical review.\n取自「https://zh.wikipedia.org/w/index.php?title=神經語言規劃&oldid=96223893」"
+    providers(monkeypatch, Bing=lambda q, l: [hit(title="神經語言規劃 甲站", url="https://a.example/1", snippet=text),
+                                              hit(title="神經語言規劃 乙站", url="https://b.example/2", snippet=text)])
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    reply = web_answer.answer("神經語言規劃是什麼")[0]
+    assert reply.count("一種溝通方法") == 1 and reply.count("https://") == 2  # 第二頁不重複引用，只列為相關網頁
+    assert reply.index("其他相關網頁") < reply.index("https://b.example/2")
+    assert "Passmore" not in reply and "oldid" not in reply
 
 
 def test_nothing_found_returns_none_and_is_not_cached(monkeypatch):
@@ -186,7 +211,8 @@ def test_missing_or_corrupt_model_disables_feature(tmp_path):
     assert search_intent.predict("玉山有多高", tmp_path / "bad.npz") == (False, 0.0)
 
 
-@pytest.mark.parametrize("text", ["", "   ", "😀" * 50, "\x00\u200b", "a" * 100000, "\ud800"])
+@pytest.mark.parametrize("text", ["", "   ", "😀" * 50, "\x00\u200b", "a" * 100000, "\ud800"],
+                         ids=["empty", "spaces", "emoji", "control", "very_long", "surrogate"])  # 太長的名稱在 Windows 會超過環境變數上限
 def test_classifier_survives_odd_input(text):
     search_intent.predict(text)
 
@@ -402,3 +428,168 @@ def test_validation_split_shares_no_sentence_with_training():
     key = lambda r: search_intent_data.canonical(search_intent.normalize(r[0]))
     assert val and len({key(r) for r in val}) == len(val)
     assert not {key(r) for r in train_rows} & {key(r) for r in val}
+
+
+# --- 2026-12-26：「玉山有多高」答非所問、只附一個連結 ---
+@pytest.mark.parametrize("query, expected", [
+    ("玉山有多高", "玉山"), ("聖母峰海拔多少", "聖母峰"), ("日本首都在哪裡", "日本"), ("紅樓夢是誰寫的", "紅樓夢"),
+    ("什麼是光合作用", "光合作用"), ("月球離地球多遠", "月球"), ("獅子可以活多久", "獅子"), ("天空為什麼是藍色的", "天空"),
+    ("How tall is Mount Everest", "Mount Everest"), ("Who wrote Pride and Prejudice", "Pride and Prejudice"),
+    ("When did World War II end", "World War II"), ("What is the capital of Australia", "Australia"), ("誰", "")])
+def test_subject_of(query, expected):
+    assert web_answer.subject_of(query) == expected
+
+
+YUSHAN = """玉山
+標高 3,952.430公尺（12,967英尺）
+玉山是臺灣最高的山，最高峰玉山主峰海拔3,952公尺，設有一等三角點。
+北玉山，位於玉山山脈的對關山西南，標高約1,849公尺。
+玉山北峰，標高3,858公尺，山頂設有玉山氣象站。
+此外有座名為「阿玉山」的山嶽，標高約1,419公尺。"""
+ROAD = "新中橫公路以玉山為中心，全線最高點海拔2800公尺。\n海拔2700公尺以上的地被植物，則是以玉山箭竹為主。"
+
+
+def test_height_question_quotes_the_mountain_itself():
+    ranked = web_answer.best_passages("玉山有多高", [ROAD, YUSHAN], ["新中橫公路", "玉山"], top=2)
+    assert all("3,952" in sentence for _, _, sentence in ranked)
+
+
+def test_redirected_article_name_counts_as_the_subject():
+    page = "珠穆朗瑪峰，臺灣稱聖母峰，是世界最高峰。\n海拔 8,848.86公尺\n聖母峰南3公里有洛子峰，海拔8,516公尺。"
+    assert "8,848" in web_answer.best_passages("聖母峰海拔多少", [page], ["珠穆朗瑪峰"])[0][2]
+
+
+def urls_in(text):
+    return [line for line in text.splitlines() if line.startswith("http")]
+
+
+def test_answer_lists_five_different_pages(monkeypatch):
+    pages = [hit(title=f"玉山的高度 第{i}站", url=f"https://site{i}.example/yushan", snippet=f"玉山主峰海拔3952公尺，資料{i}。") for i in range(8)]
+    providers(monkeypatch, DuckDuckGo=lambda q, l: pages)
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    text = web_answer.answer("玉山有多高")[0]
+    assert len(urls_in(text)) == len(set(urls_in(text))) == web_answer.WANTED_SOURCES and "這次只找到" not in text
+
+
+def test_too_few_pages_says_why_and_does_not_pad(monkeypatch):
+    def refused(q, l):
+        raise web_answer.SourceRefused("要求真人驗證")
+    bank = hit(title="玉山銀行 信用卡", url="https://bank.example/", snippet="玉山銀行提供信用卡與玉山金控服務")
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u, links=None: YUSHAN)
+    providers(monkeypatch, DuckDuckGo=refused, Bing=lambda q, l: [bank], Wikipedia=lambda q, l: [hit(title="玉山", url="https://zh.wikipedia.org/wiki/A", snippet="玉山是山。")])
+    text = web_answer.answer("玉山有多高")[0]
+    assert len(urls_in(text)) == 1 and "bank.example" not in text and "只找到 1 個" in text and "DuckDuckGo 要求真人驗證" in text
+    assert web_answer.search("玉山銀行客服電話")  # 真的在問銀行時不能被濾掉
+
+
+def test_article_references_fill_missing_sources_only_when_they_open(monkeypatch):
+    html = """<main><p>玉山是臺灣最高的山，海拔3,952公尺。</p><ul>
+      <li><a class="external" href="https://park.example/a">玉山國家公園管理處</a></li><li><a class="external" href="https://dead.example/a">玉山登山資訊</a></li>
+      <li><a class="external" href="https://web.archive.org/x">玉山備份頁面</a></li><li><a class="external" href="https://other.example/a">無關的書目資料</a></li>
+      <li><a class="external" href="https://park.example/b">玉山國家公園另一頁</a></li></ul></main>"""
+    links = web_answer.outside_links(html.encode())
+    assert [r["url"] for r in links] == ["https://park.example/a", "https://dead.example/a", "https://other.example/a"]
+
+    def fetch(url, found=None):
+        if found is not None:
+            found += links
+            return YUSHAN
+        return "玉山國家公園位於臺灣中部，玉山主峰是園區最高點。" if "park" in url else None
+    monkeypatch.setattr(web_answer, "fetch_page", fetch)
+    providers(monkeypatch, Wikipedia=lambda q, l: [hit(title="玉山", url="https://zh.wikipedia.org/wiki/A", snippet="玉山是山。")])
+    assert sorted(urls_in(web_answer.answer("玉山有多高")[0])) == ["https://park.example/a", "https://zh.wikipedia.org/wiki/A"]
+
+
+def test_same_quote_with_different_spacing_is_shown_once(monkeypatch):
+    providers(monkeypatch, A=lambda q, l: [hit(title="玉山高度", url="https://a.example/", snippet="以目前來說，玉山真正的高度是 3952 公尺。"),
+                                           hit(title="玉山高度兒童版", url="https://b.example/", snippet="以目前來說， 玉山真正的高度是3952公尺。")])
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    assert web_answer.answer("玉山有多高")[0].count("真正的高度") == 1
+
+
+def test_wikipedia_rate_limit_opens_the_article_directly(monkeypatch):
+    def limited(url, params):
+        raise requests.HTTPError("429")
+    monkeypatch.setattr(web_answer, "_fetch_provider", limited)
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: YUSHAN)
+    assert web_answer._wikipedia("玉山有多高", "zh")[0]["title"] == "玉山"
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    with pytest.raises(requests.HTTPError):
+        web_answer._wikipedia("玉山有多高", "zh")
+
+
+def test_encyclopedia_summary_also_gets_more_sources(monkeypatch):
+    """「什麼是○○」以前拿到百科摘要就停手，永遠只有一個連結。"""
+    page = "https://zh.wikipedia.org/zh-tw/%E7%8E%89%E5%B1%B1"
+    monkeypatch.setattr(tools, "web_search", lambda q: None)
+    monkeypatch.setattr(tools, "wikipedia_search", lambda q, lang="zh": tools._with_source("玉山是臺灣最高的山。", page))
+    providers(monkeypatch, A=lambda q, l: [hit(title="玉山", url="https://zh.wikipedia.org/wiki/玉山", snippet="玉山")]
+              + [hit(title=f"認識玉山 {i}", url=f"https://s{i}.example/", snippet="玉山介紹") for i in range(6)])
+    saved = {}
+    monkeypatch.setattr(tools.auto_learn, "save_candidate", lambda **kw: saved.update(kw))
+    text = tools.route_reply("什麼是玉山")[1]
+    assert "s0.example" not in saved["reply"]  # 相關網頁不能存成訓練資料
+    assert len(urls_in(text)) == 4 and "玉山是臺灣最高的山" in text and "這次只找到" not in text
+
+
+# --- 另一個模型測試時找到的錯誤 ---
+def test_company_question_is_not_filtered_as_a_company(monkeypatch):
+    providers(monkeypatch, A=lambda q, l: [hit(title="小米集團", url="https://a.example/", snippet="小米集團的創辦人是雷軍。")])
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    assert "雷軍" in web_answer.answer("小米的創辦人是誰")[0]
+
+
+def test_minus_sign_is_kept():
+    assert web_answer._plain_markdown("-89.2 度") == "-89.2 度" and web_answer._plain_markdown("- 項目") == "項目"
+
+
+@pytest.mark.parametrize("page", ["https://en.wikipedia.org/wiki/Mercury_(planet)", "https://en.wikipedia.org/wiki/%E7%8E%89_%E5%B1%B1"])
+def test_added_sources_do_not_repeat_the_summary_page(monkeypatch, page):
+    providers(monkeypatch, A=lambda q, l: [hit(title="Mercury", url=page, snippet="Mercury is a planet")])
+    text = web_answer.add_sources(tools._with_source("Mercury is a planet.", page), "What is Mercury", "en")
+    assert "only 1 related page " in text and "More pages" not in text
+
+
+def test_similar_spelling_tracking_links_and_empty_fields(monkeypatch):
+    providers(monkeypatch, A=lambda q, l: [hit(title="Marshall Islands", url="https://a.example/", snippet="big tourism"),
+                                           hit(title="Mars", url="https://b.example/m", snippet="Mars is a planet"), hit(title=None, url=None, snippet=None),
+                                           hit(title="Mars facts", url="https://b.example/m?utm_source=x", snippet="Mars")])
+    assert [r["url"] for r in web_answer.search("How big is Mars", "en")] == ["https://b.example/m"]
+
+
+def test_event_year_and_english_followup():
+    page = "柏林圍牆最早建於1961年8月13日，全長167.8公里。\n柏林圍牆在1989年11月9日倒塌。"
+    assert "1989" in web_answer.best_passages("柏林圍牆是哪一年倒塌的", [page], ["柏林圍牆"])[0][2]
+    assert web_answer.resolve_followup("what about Microsoft", [("Who founded Amazon?", "")]) == "Who founded Microsoft"
+
+
+def test_no_direct_answer_is_said_plainly(monkeypatch):
+    providers(monkeypatch, A=lambda q, l: [hit(title="玉山", url="https://a.example/", snippet="玉山是一座很漂亮的山，冬天會下雪。")])
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u: None)
+    assert "沒有找到直接回答的句子" in web_answer.answer("玉山有多高")[0]
+
+
+# --- 2026-12-26 在 Roy 電腦上實測後的來源品質 ---
+def test_only_pages_about_the_subject_are_listed(monkeypatch):
+    road = hit(title="新中橫公路", url="https://zh.wikipedia.org/wiki/road", snippet="新中橫公路以玉山為中心，海拔2800公尺，經過玉山國家公園。")
+    pages = [hit(title=f"玉山的高度 {i}", url=f"https://s{i}.example/", snippet="玉山主峰海拔3952公尺。") for i in range(3)]
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u, links=None: None)
+    providers(monkeypatch, A=lambda q, l: [*pages, road])
+    text = web_answer.answer("玉山有多高")[0]
+    assert "zh.wikipedia.org/wiki/road" not in text and "只找到 3 個" in text
+
+
+def test_official_site_first_and_blocked_page_last(monkeypatch):
+    pages = [hit(title="玉山 - 百科", url="https://blocked.example/", snippet="玉山主峰海拔3952公尺，是台灣第一高峰。"),
+             hit(title="玉山介紹", url="https://open.example/", snippet="玉山主峰海拔3952公尺，在南投。"),
+             hit(title="玉山的高度", url="https://www.nps.gov.tw/a", snippet="玉山主峰海拔3,952.430公尺。")]
+    monkeypatch.setattr(web_answer, "fetch_page", lambda u, links=None: "玉山主峰海拔3952公尺，在南投、嘉義與高雄交界。" if "open" in u else None)
+    providers(monkeypatch, A=lambda q, l: pages)
+    text = web_answer.answer("玉山有多高")[0]
+    assert text.index("nps.gov.tw") < text.index("open.example") < text.index("blocked.example")
+
+
+@pytest.mark.parametrize("url, expected", [("https://www.nps.gov.tw/a", True), ("https://www.ntu.edu.tw/", True), ("https://nasa.gov/", True),
+                                           ("https://gov.tw.evil.example/", False), ("https://mygov.com/", False)])
+def test_official_hosts(url, expected):
+    assert web_answer._is_official(url) == expected

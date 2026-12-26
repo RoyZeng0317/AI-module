@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Sinco.Controls"
+             x:Class="Sinco.Views.HomeView">
+  <ScrollViewer>
+    <StackPanel Margin="40,26,40,36" Spacing="22" MaxWidth="1180">
+      <Grid ColumnDefinitions="*,Auto" MinHeight="300">
+        <StackPanel VerticalAlignment="Center" Spacing="10" Classes="rise">
+          <TextBlock Name="Greeting" Classes="h1" />
+          <TextBlock Name="Hint" Classes="dim" FontSize="16" />
+          <Border Name="AskBox" Margin="0,14,0,0" MaxWidth="560" HorizontalAlignment="Left" Background="{DynamicResource Surface}"
+                  BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="24" Padding="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Name="Ask" Classes="bare" Width="430" PlaceholderText="直接問 Sinco…" VerticalContentAlignment="Center" />
+              <Button Name="AskButton" Grid.Column="1" Classes="round primary" Click="OnAsk" AutomationProperties.Name="送出">
+                <PathIcon Data="{StaticResource IconSend}" />
+              </Button>
+            </Grid>
+          </Border>
+          <StackPanel Name="OfflineActions" Orientation="Horizontal" Spacing="12" Margin="0,14,0,0">
+            <Button Name="StartButton" Classes="gel" Click="OnStart" Content="啟動 Sinco" />
+            <Button Classes="soft" Click="OnSettings" Content="連線設定" />
+          </StackPanel>
+        </StackPanel>
+        <c:Orb Name="Big" Grid.Column="1" Width="300" Height="300" />
+      </Grid>
+      <UniformGrid Name="Tiles" ColumnSpacing="16" RowSpacing="16" />
+      <Grid Name="Status" ColumnDefinitions="*,16,*">
+        <Border Classes="panel">
+          <StackPanel Spacing="14">
+            <TextBlock Classes="h3" Text="使用狀況" />
+            <StackPanel Name="Meters" Spacing="16" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="panel">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h3" Text="通知" VerticalAlignment="Center" />
+              <Button Name="ReadAll" Grid.Column="1" Classes="soft" Click="OnReadAll" Content="全部已讀" />
+            </Grid>
+            <StackPanel Name="Notices" Spacing="12" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

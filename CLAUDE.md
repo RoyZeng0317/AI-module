@@ -40,7 +40,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   「思考中」狀態列），後端跟桌面版共用同一個 `smart_reply_traced()`，不新增任何模型
   或路由邏輯
 - **網頁**：`web/backend/app.py`（FastAPI），`/api/chat` 接 `smart_reply`、`/api/detect`
-  丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面
+  丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面。
+  8080 的畫面在 `web/admin/frontend/src/components/`，外觀要跟 `desktop/` 一致：`action.py` 產生內容，
+  `script.js` 只放每秒重畫的動畫
+- **原生電腦版**：`desktop/`（C# / Avalonia，.NET 10），透過 HTTP 連 `web/backend/app.py`，可以一鍵啟動
+  後端；電腦操作則是直接執行 `python -m lib.screen_control --json`。見 [desktop/README.md](desktop/README.md)
+- **原生手機版**：`mobile/app/`（Flutter，Android 與 iOS），一樣連 `web/backend/app.py`。見
+  [mobile/app/README.md](mobile/app/README.md)。兩個 App 的功能按鈕靠 `GET /api/features` 自動解鎖：
+  新功能只要加後端路由，再到 `desktop/Core/Feature.cs`、`mobile/app/lib/core/features.dart` 填畫面
 - **手機即時影像問答**：`mobile/packages/live_qa`（Flutter 套件，匯出 `LiveQaScreen`）連到
   `web/backend/live_api.py` 的 `/ws/live`；畫面問題由 `live_vision.py` 用 YOLO 結果與規則回答，
   不可以改交給看不到畫面的聊天模型，其餘問題才走 `smart_reply_traced()`
@@ -79,6 +86,20 @@ LTX-Video 0.9，程式碼 Apache 2.0、權重另有 LTX 社群授權，年營收
 `lib/sdxl_checkpoints/`／`lib/ltxvideo_checkpoints/`（已排除版控），`enable_model_
 cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，這次只完成
 後端模組跟測試，`/image`、`/video` 指令本身的 UI 層還沒接，是刻意分開的下一步。**
+
+**語音回覆的 Kokoro 也是顯式例外**（2026-12-25 使用者要求回應要有聲音、從零製作成本太高）：
+`lib/KokoroTTS.py` 用 sherpa-onnx 在 CPU 離線執行 Kokoro v1.1-zh（Apache 2.0、103 種聲音），
+使用者自己執行 `--download` 後才會啟用。語音辨識仍是自己從零訓練的。網頁／原生 App 用
+`POST /api/voice/transcribe`、`POST /api/voice/speak`（沒有模型時回 503）。
+
+**會算很久的工作不要直接寫在 async 路由裡**（`web/backend/app.py`）：否則算完之前整個後端都停住。用
+`_run_on()` 交給專用執行緒：聊天模型 `_ANSWERING`、看圖 `_LOOKING`、`/data` 等檔案處理 `_FILES`，同類工作依序做，
+不會同時搶顯示卡。讀寫 JSON 紀錄檔則留在事件迴圈，才不會互相覆寫。
+
+**照片與即時畫面用不同大小的 YOLO**（`web/backend/detector.py`）：即時串流用 `detect()`
+（yolo26n），單張照片用 `detect_photo()`（yolo26m＋約 600 種的 yolov8m-oiv7＋看整張照片的
+yolo26m-cls，中文名稱在 `photo_labels.py`、`scene_labels.py`；下載失敗就用剩下的模型）；讀圖一律用
+`load_image()`，`cv2.imread()` 在 Windows 讀不到中文路徑。
 
 **即時畫面電腦操作**（2026-12-25）：`lib/screen_control/`，`/control` 看著螢幕操作滑鼠鍵盤（比照
 ChatGPT 的 Skydive），`/cloud` 是模型自己的 Linux 電腦（Docker）。看畫面與拆指令都是自製的比對規則，
@@ -123,6 +144,11 @@ python tranning/chats.py --chat   # 互動測試
 # 啟動桌面 GUI（在專案根目錄執行，讓 lib.components.* 這種絕對匯入找得到）
 python -m lib.main
 
+# 原生 App（見 desktop/README.md、mobile/app/README.md）
+dotnet run --project desktop
+dotnet test desktop/tests
+cd mobile/app && flutter run        # 測試用 flutter test
+
 # 啟動終端機 CLI
 python lib/components/cli.py
 python lib/components/cli.py --character 周柯宇
@@ -148,6 +174,12 @@ python tranning/aishell_import.py --aishell-dir <data_aishell> --to-traditional 
 python tranning/syllable_tts.py --record        # 錄自己的音節（--coverage 查還缺哪些）
 python tranning/syllable_tts.py --say "你好"
 python lib/components/cli.py                   # 進去後輸入 /voice 開始語音對話
+# 訓練資料：Common Voice 25 台灣口音（CC0，8 萬句），說話者與句子都不跨 train/val/test
+python tranning/commonvoice_tw_import.py --parquet cv/validated-*.parquet --out-dir tranning/commonvoice_tw
+python tranning/speech_to_text.py --train-manifest tranning/commonvoice_tw/train.json --val-manifest tranning/commonvoice_tw/val.json --schedule onecycle --epochs 20 --batch-size 32 --amp --resume
+python tranning/speech_to_text.py --evaluate tranning/commonvoice_tw/test.json [--noise-snr 10]
+# 回覆的聲音：自己錄的音節夠唸整句就優先用，否則用現成的離線語音 Kokoro（下載一次約 410MB）
+pip install sherpa-onnx && python lib/KokoroTTS.py --download
 
 # YOLO 偵測訓練（yolo_custom.py 通用骨架、circuit_diagram_train.py/pcb_defect_train.py/
 # road_sign_yolo_train.py/materials_yolo_train.py 各自領域，--detach 背景訓練 + --status 查進度）
@@ -224,12 +256,16 @@ pytest lib/test_img.py
 pytest web/backend/tests/
 pytest shape-vision/tests/
 
+# 股票漲跌預測（自己的價量＋前一晚美股，ExtraTrees，見 to_do_list.md #64；需要 pip install scikit-learn pandas openpyxl pyarrow huggingface_hub）
+python lib/stocks_predict.py --stock 0050     # 每次重新訓練、回測、預測，約 5 秒；第一次會下載美股資料
+python lib/stocks_predict.py --stock all      # 全部股票；美股日期必須早於台股日期，否則就是偷看答案
+
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）
 python tranning/circuit_ic_generator.py --ic mega2560 --out output/mega.kicad_sch --check --render output/mega.png
 python tranning/circuit_rule_check.py output/mega.kicad_sch      # ERC + overlapping_symbols 重疊檢查
 
 # 網頁版管理員（自訂背景／使用量，見 to_do_list.md #55）：先設定密碼，再啟動後端並點側邊欄「管理員」
-python web/backend/admin_gui.py --set-password
+python web/backend/admin_gui.py --set-password   # 設定帳號與密碼；--set-username 只改帳號
 python web/backend/app.py
 
 # 打包安裝前置檢查 exe
@@ -250,7 +286,8 @@ pyinstaller --onefile --console --name install_check app/install/install_check.p
 
 - 私人自建 AI 專案，禁止呼叫其他雲端 LLM API、禁止使用其他人已訓練好的模型（Rule 06），
   另有一個內容檢查用的例外：`web/backend/content_guard.py` 的 NudeNet（本機執行，只在網頁版管理員
-  登入時檢查影像，見 to_do_list.md #55）。其餘四個顯式例外都是手動切換才會生效（見上）：`/model nvidia`（外部雲端 API）、
+  登入時檢查影像，見 to_do_list.md #55）。其餘五個顯式例外都是手動切換或自行下載才會生效（見上）：
+  `/model nvidia`（外部雲端 API）、`lib/KokoroTTS.py`（語音回覆）、
   `/voice indextts2`、`/image sdxl`、`/video ltxvideo`（皆為本機開源權重模型，
   私人非商業使用）
 - 每支訓練腳本都有對應 `test_*.py`，用合成假資料驗證訓練管線本身能跑完、不代表真實

@@ -38,7 +38,8 @@ HEADERS = {"User-Agent": "sinco-AI-module/1.0 (local desktop app; no contact URL
 TIMEOUT = (4, 6)
 PAGE_SECONDS = 8          # 單頁讀取總時間上限，避免對方一次只吐幾個 byte 拖住回覆
 MAX_BYTES = 2 * 1024 * 1024
-MAX_PAGES = 3
+MAX_PAGES = 6
+WANTED_SOURCES = 5        # 每則回答附幾個不同的相關網頁；湊不到時明說原因，不用無關連結充數
 MAX_REDIRECTS = 4
 CACHE_SECONDS = 600
 MIN_COVERAGE = 0.34       # 搜尋結果至少要含這麼多比例的查詢詞，否則視為無關
@@ -94,6 +95,37 @@ def _split_question(text: str) -> tuple[str, str]:
     return (text[:match.start()], match.group()) if match else (text, "")
 
 
+# 「首都」「作者」是在問主題的哪一點，不是主題本身
+_ATTRIBUTE = (r"人口|首都|作者|執行長|創辦人|創始人|發明人|發明者|總統|市長|總理|首相|國王|女王|校長|董事長|導演|主唱|面積|海拔|高度|長度|全長|"
+              r"總長|深度|重量|體重|身高|年齡|年紀|壽命|生日|出生日期|售價|價格|價錢|票價|股價|匯率|意思|定義|由來|原因|全名|本名|速度|溫度|距離|直徑")
+_ASKING = re.compile(rf"(?:的?(?:{_ATTRIBUTE}))?(?:現在|目前|總共|一共|通常|大概|大約|到底|究竟)*(?:是|在|有|由|被|會|可以|能|要|位於|離|距離)*(?:誰|什麼|甚麼|多|幾|哪|何|怎|為什麼|為何|如何|是不是|有沒有).*$")
+_ASKING_FIRST = re.compile(r"^(?:什麼是|甚麼是|何謂|誰是|誰(?:發明|創立|創辦|寫|畫|導演|執導|發現)了?|(?:為什麼|為何|怎麼|如何)(?:會|要|能)?|哪裡(?:有|可以))")
+_HAPPENED = (r"出生|誕生|過世|去世|逝世|死亡|倒塌|沉沒|成立|創立|建立|建成|建造|完工|興建|啟用|通車|發生|結束|開始|爆發|滅亡|上市|推出|發行|發明|蓋好|登陸|獨立")
+_OCCUPATION = r"建築師|作家|小說家|詩人|畫家|音樂家|作曲家|歌手|演員|導演|科學家|物理學家|化學家|數學家|哲學家|發明家"
+_EN_ASKING = re.compile(
+    r"^(?:in (?:what|which) (?:year|city|country) |how many \w+ (?:are there |are )?(?:in |on |of )?|(?:what|which) (?:year|country|city) )?(?:(?:what|who|where|when|why|how(?: (?:tall|high|long|far|old|big|large|deep|heavy|fast|many|much|hot))?)\s+)?"
+    r"(?:(?:is|are|was|were|did|does|do|has|have|will|can|could)\s+)?"
+    r"(?:(?:wrote|invented|founded|created|discovered|painted|directed|built|won|owns|runs)\s+)?"
+    r"(?:the\s+)?(?:(?:capital(?: city)?|population|height|length|area|author|ceo|founder|inventor|president|meaning|definition|price|cost|distance|age|elevation)\s+(?:of|to)\s+)?(?:the\s+)?", re.I)
+_EN_TAIL = re.compile(r"\s+(?:from\s.+|(?:first\s+)?(?:begin|start|end|happen|released?|born|die|died|made|built|founded|invented|sink|sank|have|run|fly|swim|fall|open|change|turn|occur|grow|get|become|cost|live|located|weigh|mean)\b.*|in (?:meters|feet|miles|km)|tall|high|long|old)$", re.I)
+
+
+def subject_of(query: str) -> str:
+    """問題問的是哪個東西：「玉山有多高」→ 玉山。看不出來時回傳空字串。"""
+    text = query.strip(" ?？")
+    if re.search(f"[{_CJK}]", text):
+        core = _ASKING_FIRST.sub("", text)
+        core = _ASKING.sub("", core)
+        core = re.sub(rf"(?<=.)的?(?:{_ATTRIBUTE})$", "", core).strip(" ,，")
+        core = re.sub(rf"(?<=..)(?:是|在|於)?(?:{_HAPPENED})(?:於|在)?$|(?<=..)(?:每[秒年天]|一[年天])$", "", core)
+        core = re.sub(rf"^(?:{_OCCUPATION})(?=[{_CJK}]{{2}})", "", core)
+        core = re.sub(r"(?<=..)(?:(?:可以|能夠|距離|離).*|是|的|在|有)$", "", core).strip()
+        return core if 2 <= len(core) <= 16 else ""
+    core = _EN_TAIL.sub("", _EN_ASKING.sub("", text)).strip()
+    core = re.sub(r"^(?:people )?live in\s+|^(?:the|a|an)\s+", "", core, flags=re.I)
+    return core if 2 <= len(core) <= 50 and len(core.split()) <= 6 else ""
+
+
 def previous_question(history) -> str:
     """上一句使用者的話；它自己也是追問時先補完整，連問三題才不會掉了主題。"""
     question = ""
@@ -114,7 +146,10 @@ def resolve_followup(message: str, history) -> str:
         english = re.match(r"(.*\b(?:is|are|was|were|of|in|for)(?: the)?\s+)(.+)", previous, re.I)
         if _PRONOUN.search(rest):
             return f"{_PRONOUN.sub('', rest).strip()} {english.group(2) if english else previous}"
-        return f"{english.group(1)}{rest}" if english else f"{previous} {rest}"
+        if english:
+            return f"{english.group(1)}{rest}"
+        topic = subject_of(previous)  # Who founded Amazon → what about Microsoft
+        return previous.replace(topic, rest) if topic else f"{previous} {rest}"
     subject, asked = _split_question(previous)
     if _PRONOUN.search(rest):  # 輝達執行長是誰 → 那他幾歲
         return f"{subject.strip()} {_PRONOUN.sub('', rest).strip()}"
@@ -154,7 +189,7 @@ _STOP = set("a an the of in on at to for and or is are was were be been do does 
             "many much long far old tall can could would should i you my your me it its this that with by from there have has had "
             "about tell please latest news".split())
 _ZH_FUNCTION = re.compile(r"是不是|為什麼|為何|什麼時候|什麼|甚麼|怎麼樣|怎麼|如何|哪一年|哪一|哪裡|哪位|哪個|哪家|哪些|哪|誰|多少|幾|請問|是否|有沒有|"
-                          r"要來|來了|現在|目前|今天|最近|最新|新聞|消息|的|了|嗎|呢|是|在|有|會|要|被|和|與|跟")
+                          r"多高|多長|多遠|多大|多久|多重|多深|多快|要來|來了|現在|目前|今天|最近|最新|新聞|消息|的|了|嗎|呢|是|在|有|會|要|被|和|與|跟")
 # 常見簡繁差異字：只供比對，不改動顯示的原文
 
 
@@ -186,6 +221,23 @@ def terms(text: str, is_query: bool = False) -> list[str]:
     return [_SAME_WORD.get(w, w) for w in words]
 
 
+_COMPANY = r"(?:商業)?(?:銀行|金控|金融|證券|人壽|投信|集團|企業|控股|公司|建設|科技|餐廳|飯店)|金(?![屬字黃色山門])"
+
+
+_PHYSICAL = re.compile(r"多高|海拔|標高|高度|多長|長度|多大|面積|人口|位於|在哪|哪裡|多深|多遠|幾座|氣溫|登山|怎麼爬")
+
+
+def only_a_company(query: str, subject: str, text: str) -> bool:
+    """問「玉山有多高」時，只提到「玉山銀行」「玉山金」的網頁不是在講玉山。
+
+    只用在問地形、大小、位置的時候；「小米的創辦人是誰」問的就是小米集團。
+    """
+    if not subject or not _PHYSICAL.search(query) or not re.search(f"[{_CJK}]$", subject):
+        return False
+    name, text = re.escape(_fold(subject)), _fold(text)
+    return bool(re.search(name, text)) and not re.search(rf"{name}(?!{_fold_pattern(_COMPANY)})", text)
+
+
 def coverage(query: str, text: str) -> float:
     """查詢詞有多少比例出現在 text（0~1）。"""
     wanted = set(terms(query, is_query=True))
@@ -195,7 +247,9 @@ def coverage(query: str, text: str) -> float:
         return 0.0
     folded = _fold(text)
     found = set(terms(text))
-    score = sum(w in found or w in folded for w in wanted) / len(wanted)
+    # 英文要整個單字相同，Mars 不能算在 Marshall 裡
+    score = sum(w in found or (bool(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", folded)) if w.isascii() else w in folded)
+                for w in wanted) / len(wanted)
     # 中文問句夾的英文（NBA、iPhone）通常就是主題，沒出現就不算相關
     names = [w for w in wanted if w.isascii() and not w.isdigit()]
     if re.search(f"[{_CJK}]", query) and names and not any(w in folded for w in names):
@@ -260,8 +314,11 @@ def _fetch_provider(url: str, params: dict) -> bytes:
     return resp.content if resp is not None and not resp.is_redirect else b""
 
 
-def fetch_page(url: str) -> str | None:
-    """回傳網頁的段落文字（一段一行）；任何失敗都回傳 None。"""
+def fetch_page(url: str, links: list | None = None) -> str | None:
+    """回傳網頁的段落文字（一段一行）；任何失敗都回傳 None。
+
+    給 links 時，順便把頁面引用的站外連結 {title, url} 收進去。
+    """
     try:
         for _ in range(MAX_REDIRECTS + 1):
             if not _public_url(url):
@@ -278,7 +335,36 @@ def fetch_page(url: str) -> str | None:
         return None
     # 交給 BeautifulSoup 依 HTTP 標頭／meta 判斷編碼，Big5、GBK 網頁才不會變亂碼
     header = re.search(r"charset=([\w-]+)", resp.headers.get("Content-Type", ""), re.I)
-    return page_text(resp.content, header.group(1) if header else None)
+    encoding = header.group(1) if header else None
+    if links is not None:
+        links += outside_links(resp.content, encoding)
+    return page_text(resp.content, encoding)
+
+
+# 存檔副本、書目與識別碼頁面不是給人讀的內容
+_NOT_READING = re.compile(r"(?:^|\.)(?:wiki[a-z]*|archive|doi|worldcat|viaf|google|isni|jstor|geohack|toolforge|wmflabs|bnf|loc)\.(?:org|com|is|today|gov|fr)$|\.(?:pdf|jpe?g|png|zip|docx?|xlsx?)$", re.I)
+
+
+def outside_links(html: bytes, encoding: str | None = None) -> list[dict]:
+    """維基百科條目的「參考資料」與「外部連結」：編輯者選的、和主題有關的其他網站。"""
+    try:
+        soup = BeautifulSoup(html, "html.parser", from_encoding=encoding)
+    except (LookupError, RecursionError):
+        return []
+    found, hosts = [], set()
+    for anchor in soup.select("a.external[href]"):
+        url, title = str(anchor["href"]), " ".join(anchor.get_text(" ").split())
+        url = "https:" + url if url.startswith("//") else url
+        try:
+            parts = urllib.parse.urlsplit(url)
+        except ValueError:
+            continue
+        host = (parts.hostname or "").removeprefix("www.")
+        if len(title) < 4 or not host or host in hosts or _NOT_READING.search(host) or _NOT_READING.search(parts.path):
+            continue
+        hosts.add(host)
+        found.append({"title": title, "url": url, "snippet": ""})
+    return found
 
 
 def page_text(html: bytes, encoding: str | None = None) -> str | None:
@@ -288,7 +374,8 @@ def page_text(html: bytes, encoding: str | None = None) -> str | None:
         return None
     for tag in soup(["script", "style", "nav", "header", "footer", "noscript", "form", "aside", "svg", "button", "select", "template"]):
         tag.decompose()
-    for tag in soup.select("[hidden], [aria-hidden=true], .mw-editsection, sup.reference"):
+    for tag in soup.select("[hidden], [aria-hidden=true], .mw-editsection, sup.reference, "
+                           ".hatnote, .navbox, .reflist, .references, .mw-references-wrap, .metadata, .toc, #toc, .catlinks, .portal-bar"):
         tag.decompose()
     root = soup.find("article") or soup.find("main") or soup.body or soup
     if len(root.get_text()) < 200:
@@ -373,15 +460,47 @@ def _google_news(query: str, lang: str) -> list[dict]:
     return [{**r, "snippet": "", "news": True} for r in results]  # description 只是標題的重複
 
 
+def _same_name(title: str, subject: str) -> bool:
+    """標題就是主題本身，忽略網站名稱與「(台灣)」這種消歧義括號。"""
+    name = re.split(r"\s+[-|–—_]\s*|\s*[(（|｜]", title.strip(), maxsplit=1)[0]
+    return bool(subject) and _fold(name).replace(" ", "") == _fold(subject).replace(" ", "")
+
+
+# 消歧義頁只列出同名的東西，本身不是答案
+_LISTS_MEANINGS = re.compile(r"\b(?:may|can|could) (?:also )?refer to\b|(?:可以|可能|也可)是?指[:：]|可以?指[:：]")
+
+
+def _article(host: str, subject: str) -> dict | None:
+    if not subject:
+        return None
+    url = f"https://{host}/{'wiki' if host.startswith('en') else 'zh-tw'}/{urllib.parse.quote(subject.replace(' ', '_'), safe='')}"
+    text = fetch_page(url)
+    return {"title": subject, "snippet": text[:1500], "url": url} if text and not _LISTS_MEANINGS.search(text[:300]) else None
+
+
 def _wikipedia(query: str, lang: str) -> list[dict]:
     host = "en.wikipedia.org" if lang == "en" else "zh.wikipedia.org"
-    params = {"action": "query", "format": "json", "generator": "search", "gsrsearch": query, "gsrlimit": 3,
-              "prop": "extracts|info", "exintro": 1, "explaintext": 1, "exlimit": 3, "inprop": "url", "redirects": 1}
+    params = {"action": "query", "format": "json", "generator": "search", "gsrlimit": 8,
+              "prop": "extracts|info", "exintro": 1, "explaintext": 1, "exlimit": 8, "inprop": "url", "redirects": 1}
     if lang != "en":
         params["variant"] = "zh-tw"
-    data = json.loads(_fetch_provider(f"https://{host}/w/api.php", params) or b"{}")
-    pages = sorted(((data.get("query") or {}).get("pages") or {}).values(), key=lambda p: p.get("index", 9))
-    return [{"title": p.get("title", ""), "snippet": (p.get("extract") or "")[:1500], "url": p.get("fullurl", "")} for p in pages]
+    # 百科用條目名稱找：整句「長江有多長」會先找到「長江企業」而不是長江
+    subject = subject_of(query)
+    pages = []
+    for words in dict.fromkeys(filter(None, (subject, query))):
+        try:
+            data = json.loads(_fetch_provider(f"https://{host}/w/api.php", {**params, "gsrsearch": words}) or b"{}")
+        except requests.HTTPError:  # 查詢介面限流時，直接開同名條目；沒有這個條目就照實回報失敗
+            article = _article(host, subject)
+            if article is None:
+                raise
+            return [article]
+        pages = sorted(((data.get("query") or {}).get("pages") or {}).values(), key=lambda p: p.get("index", 9))
+        if pages:
+            break
+    pages.sort(key=lambda p: not _same_name(p.get("title", ""), subject))
+    return [{"title": p.get("title", ""), "snippet": (p.get("extract") or "")[:1500], "url": p.get("fullurl", "")}
+            for p in pages if not _LISTS_MEANINGS.search((p.get("extract") or "")[:300])]
 
 
 PROVIDERS = {"DuckDuckGo": _duckduckgo, "Bing": _bing, "Wikipedia": _wikipedia, "Google News": _google_news}
@@ -414,7 +533,24 @@ def _why(result) -> str | None:
     return "連線失敗" if isinstance(result, (requests.RequestException, OSError)) else type(result).__name__
 
 
-def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6, problems: dict | None = None) -> list[dict]:
+def _page_key(url: str) -> tuple[str, str, str]:
+    """同一個網頁的不同網址得到同一個值。
+
+    中文維基的 /zh-tw/條目、/wiki/條目、手機版網域是同一篇文章，只差繁簡轉換。
+    """
+    parts = urllib.parse.urlsplit(url)
+    host, path, query = parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"), parts.query
+    query = "&".join(q for q in query.split("&") if not re.match(r"(?:utm_\w+|fbclid|gclid)=", q))
+    if host.endswith(".wikipedia.org"):
+        host = host.replace(".m.wikipedia.org", ".wikipedia.org")
+        article = re.fullmatch(r"/(?:wiki|zh(?:-[a-z]+)?)/(.+)", path, re.I)
+        if article:
+            query = "&".join(q for q in query.split("&") if not q.startswith("variant="))
+            path = "/wiki/" + _fold(urllib.parse.unquote(article[1]).replace("_", " "))
+    return host, path, query
+
+
+def search(query: str, lang: str = "zh", news: bool = False, limit: int = 15, problems: dict | None = None) -> list[dict]:
     """問所有來源、去重、依查詢詞覆蓋率排序；明顯無關的結果直接丟掉。
 
     新聞標題平常只給新聞類問題用；其他來源全部落空時才拿來當備援。
@@ -422,6 +558,7 @@ def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6, pro
     names = [n for n in PROVIDERS if not (news and n == "Wikipedia")]  # 百科回答不了「最近」「昨天」
     gathered = _gather({n: (lambda n=n: PROVIDERS[n](query, lang)) for n in names}, seconds=10)
     ranked, seen, hosts = [], set(), Counter()
+    subject = subject_of(query)
     for name in names:
         result = gathered.get(name, TimeoutError())
         if isinstance(result, Exception):
@@ -430,46 +567,109 @@ def search(query: str, lang: str = "zh", news: bool = False, limit: int = 6, pro
             gathered[name] = []
     for name in names:
         for rank, item in enumerate(gathered.get(name) or []):
-            url = item.get("url", "")
+            item = {**item, **{k: str(item.get(k) or "") for k in ("title", "snippet")}}
+            url = str(item.get("url") or "").replace("[", "%5B").replace("]", "%5D")
+            item["url"] = url
             if not url.startswith(("http://", "https://")) or not source_link(url):
                 continue
-            cover = coverage(query, f"{item['title']} {item['snippet']}")
+            text = f"{item['title']} {item['snippet']}"
+            if lang == "en" and len(re.findall(f"[{_CJK}]", text)) > len(text) * 0.3:
+                continue  # 英文問題不引用中文網頁
+            cover = coverage(query, text)
+            if subject:  # 整個主題都沒出現的網頁不是在講它
+                about = 0 if only_a_company(query, subject, text) else coverage(subject, text)
+                cover = min(cover, about) if about < 0.5 else cover
             if cover >= MIN_COVERAGE:
                 ranked.append({**item, "provider": name, "score": cover + 0.25 / (rank + 1)
-                               + (0.15 if item.get("news") else 0)})
+                               + (0.15 if item.get("news") else 0) + (0.5 if _same_name(item["title"], subject) else 0)})
     if not news and any(not r.get("news") for r in ranked):
         ranked = [r for r in ranked if not r.get("news")]
     results = []
     for item in sorted(ranked, key=lambda r: -r["score"]):
-        parts = urllib.parse.urlsplit(item["url"])
-        key, title = (parts.netloc.removeprefix("www."), parts.path.rstrip("/"), parts.query), _fold(item["title"])
-        if key in seen or title in seen or hosts[parts.netloc] >= (4 if item.get("news") else 2):
+        key, title = _page_key(item["url"]), _fold(item["title"])
+        if key in seen or title in seen or hosts[key[0]] >= (WANTED_SOURCES if item.get("news") else 3 if key[0].endswith("wikipedia.org") else 2):
             continue
         seen.update((key, title))
-        hosts[parts.netloc] += 1
+        hosts[key[0]] += 1
         results.append(item)
     return results[:limit]
 
 
 # --- 從網頁挑出能回答問題的句子 -------------------------------------------------
-_JUNK = re.compile(r"cookie|javascript|版權所有|all rights reserved|隱私權|登入|註冊|訂閱|點擊|追蹤我們|廣告|sign in|log in|subscribe|privacy policy", re.I)
+_JUNK = re.compile(r"cookie|javascript|版權所有|all rights reserved|隱私權|登入|註冊|訂閱|點擊|追蹤我們|廣告|sign in|log in|subscribe|privacy policy|oldid=\d|頁面存檔備份|原始內容存檔|存檔於|維基共享資源|重新導向自|標題包含|消歧義|disambiguation|redirected from|archived from|retrieved \d|climate data", re.I)
+# 維基百科的參考文獻列，例如「^ Passmore, Jonathan; ...」，不是內文
+_FOOTNOTE = re.compile(r"(?m)(?:^|(?<=[。！？]))[ \t]*[\^↑][ \t].*$")
 _NUMBER = r"[\d０-９一二三四五六七八九十百千萬億兩]"
 # (問題長相, 答案句子通常會有的東西, 表格／短句裡的欄位名, 加分)
 _TYPES = (
     (r"多少錢|價格|售價|票價|how much|price|cost", r"(?:NT\$|US\$|\$|€|¥)\s*\d|\d[\d,.]*\s*萬?(?:元|塊|美元|美金|日圓|dollars|usd)",
-     r"售價|定價|價格|票價|price", 0.45),
-    (r"多高|海拔|how (?:tall|high)", r"\d[\d,.]*\s*(?:公尺|米|公分|英尺|m\b|cm\b|met(?:er|re)s?|feet|ft)", r"高度|海拔|身高|height|elevation", 0.45),
-    (r"多遠|多長|距離|how (?:far|long is)", r"\d[\d,.]*\s*萬?(?:公里|公尺|km\b|miles?|kilomet)", r"距離|長度|全長|distance|length", 0.45),
+     r"售價|定價|價格|票價|price", 0.5),
+    (r"多高|海拔|how (?:tall|high)", r"\d[\d,.]*\s*(?:公尺|米|公分|英尺|m\b|cm\b|met(?:er|re)s?|feet|ft)", r"高度|海拔|標高|身高|height|elevation", 0.5),
+    (r"多遠|多長|距離|how (?:far|long is)", r"\d[\d,.]*\s*萬?(?:公里|公尺|km\b|miles?|kilomet)", r"距離|長度|全長|distance|length", 0.5),
+    (rf"哪一年|哪年|(?:什麼時候|何時).*(?:{_HAPPENED})|what year|which year|when (?:did|was|were)", r"\b\d{3,4}\b|\d{3,4}\s*年|[前元]\d+年", None, 0.45),
+    (r"多快|速度|how fast|speed", r"\d[\d,.]*\s*(?:公里|公尺|米|km|mph|mi|kilomet\w+|miles?|m/s|met\w+)", r"速度|speed", 0.45),
     (r"什麼時候|何時|哪一年|哪年|幾年|幾月|幾號|幾點|日期|生日|\bwhen\b|what (?:time|year|date)",
      rf"{_NUMBER}+\s*(?:年|月|日|號|點|世紀|時)|\b\d{{4}}\b|\d+:\d+|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b", None, 0.2),
+    (r"人口|多少人|population|how many people", r"\d[\d,.]*\s*[萬億]?\s*人|\d[\d,.]*\s*(?:million|billion)|\d{1,3}(?:,\d{3}){2,}", r"人口|population", 0.45),
+    (r"多大", r"(?:直徑|半徑|面積).{0,12}\d|\d[\d,.]*\s*萬?\s*(?:平方公里|公頃|坪|km²|km2)|(?:diameter|radius|area).{0,30}\d", r"直徑|半徑|面積|area|diameter", 0.45),
+    (r"面積", r"\d[\d,.]*\s*萬?\s*(?:平方公里|平方公尺|平方米|公頃|km²|km2)", r"面積|area", 0.45),
+    (r"(?:什麼時候|何時|哪一?年|幾年).*(?:出生|生的)|生日|出生日期|\bborn\b|birthday", r"\d{3,4}\s*年.{0,12}(?:出生|[-－—–~]|生於|誕生)|(?:出生|生於|誕生|born).{0,16}\d{3,4}|\d{4}\s*[-–—]\s*\d{4}",
+     r"出生|born", 0.45),
+    (r"首都|capital", r"首都|\bcapital\b", r"首都|capital", 0.45),
+    (r"誰(?:寫|著)|作者|who wrote|author", r"(?:作者|原著|著者|撰寫|所著|創作|written by|\bauthor|\bwrote\b|novel(?:s|ist)? by)", r"作者|author", 0.45),
+    (r"誰發明|發明[人者]|發明的|who invented|inventor", r"發明|專利|\binvent|\bpatent", None, 0.3),
+    (r"執行長|\bceo\b", r"執行長|\bceo\b|chief executive", r"執行長|ceo", 0.3),
+    (r"創辦人|創始人|誰創[立辦]|who founded|founder", r"首任董事長|創辦人|創始人|創立|創辦|\bfound(?:ed|er)", r"創[辦始]人|founder", 0.45),
+    (r"(?:什麼時候|何時|哪一?年|幾年).*(?:成立|創立|設立)|成立", r"\d{4}\s*年.{0,20}(?:成立|創立|設立|創辦)|(?:成立|創立).{0,12}\d{4}", r"成立|創立|founded", 0.45),
+    (r"\breleased?\b|上市|推出", r"\d{4}.{0,40}(?:release|appear|上市|推出|發行|發表)|(?:release|appear|上市|推出|發行|發表).{0,40}\d{4}", r"first appeared|initial release|發行日期?|上市日期?|推出日期", 0.45),
     (r"多少|幾|多大|多久|多重|股價|匯率|人口|熱量|how (?:many|long|old|big|much)|population",
      rf"\d|{_NUMBER}{{2,}}|{_NUMBER}(?:個|人|元|公尺|公里|歲|年|次|種)", None, 0.2),
     (r"誰|作者|執行長|總統|創辦人|冠軍|得主|\bwho\b|\bceo\b|author|president",
      r"執行長|總統|作者|創辦|發明|冠軍|獲得|擔任|\b(?:defeated|beat|won|champions?)\b|由.{2,12}(?:創|寫|發明|執導)|·|\b[A-Z][a-z]+ [A-Z][a-z]+", None, 0.2),
-    (r"哪裡|在哪|何處|哪個(?:國家|城市|縣|地)|\bwhere\b", r"位於|位在|在.{1,12}(?:市|縣|省|州|國|區|島|鎮|村)|\b(?:located|in [A-Z])", None, 0.2),
-    (r"為什麼|為何|原因|\bwhy\b|causes?", r"因為|由於|導致|造成|所以|因此|原因|\b(?:because|due to|caused? by)\b", None, 0.2),
-    (r"什麼是|是什麼|介紹|意思|\bwhat (?:is|are)\b", r"是(?:一|指|由|位|個|種)|指的是|又稱|\b(?:is|are) (?:a|an|the)\b", None, 0.2),
+    (r"哪裡|在哪|何處|哪個(?:國家|城市|縣|地)|\bwhere\b", r"位於|位在|坐落|在.{1,12}(?:市|縣|省|州|國|區|島|鎮|村)|\b(?:located|in [A-Z])", r"位置|地點|所在地|location", 0.45),
+    (r"為什麼|為何|原因|\bwhy\b|causes?", r"因為|由於|導致|造成|所以|因此|原因|\b(?:because|due to|caused? by)\b", None, 0.45),
+    (r"什麼是|是什麼|介紹|意思|\bwhat (?:is|are)\b", r"是.{0,40}(?:一|指|由|位|個|種|過程|方法|現象)|指的是|又稱|\b(?:is|are|was|were) (?:a|an|the)\b", None, 0.45),
 )
+
+
+# 百科後半的「參見」「外部連結」只有清單，沒有答案
+_TAIL_SECTION = re.compile(r"(?:參見|參考文獻|參考資料|參考來源|外部連結|延伸閱讀|註釋|注釋|腳註|资料来源|参考文献|外部链接|See also|References|External links|Further reading|Notes)(?:\s*\[?(?:編輯|编辑|edit)\]?)?", re.I)
+
+
+def _body(text: str) -> str:
+    lines = text.split("\n")
+    for i in range(len(lines) // 2, len(lines)):
+        if _TAIL_SECTION.fullmatch(lines[i].strip()):
+            return "\n".join(lines[:i])
+    return text
+
+
+# 「有幾顆行星」的答案要有「數字＋顆／大＋行星」
+_COUNT = re.compile(r"(?:有|共|分成|分為)(?:多少|幾)([個顆座條隻位種次國省州縣]?)(?:大)?([㐀-鿿]{1,4})?$")
+
+
+# 問的那個性質就寫在數字旁邊：「塔樓高508公尺」「全長6300公里」，比句中隨便一個長度可靠
+_NEXT_TO_NUMBER = tuple((re.compile(ask, re.I), re.compile(_fold_pattern(near))) for ask, near in (
+    (r"多高|海拔|高度|how (?:tall|high)", r"(?:高|海拔|標高|高度|elevation|height)(?:為|是|約|達|有|of|is)*\D{0,6}\d|\d[\d,.]*\s*(?:m|ft|met\w+|feet)\b.{0,14}\b(?:tall|high)\b"),
+    (r"多長|長度|how long is", r"(?:全長|總長|長度|長|length)(?:為|是|約|達|有|of|is)*\D{0,6}\d|\d[\d,.]*\s*(?:km|mi\w*|kilomet\w+)\b.{0,14}\blong\b"),
+    (r"多遠|距離|how far", r"(?:距離|相距|distance).{0,14}\d"),
+    (r"人口|population", r"(?:人口|population)(?:總數|數|有|為|是|約|達|超過|of|is|was)*\D{0,8}\d(?![\d.]*%)"),
+    (r"多大", r"(?:(?<!角)直徑|面積|diameter|area)(?:為|是|約|達|有|of|is)*\D{0,4}\d(?![\d.]*%)"),
+    (r"\breleased?\b|上市|推出|發行", r"first.{0,20}(?:release|appear)|(?:首次|首度|最早).{0,8}(?:發行|推出|發布|上市)|initial release"),
+    (r"發明|invent", r"(?:發明者|發明人|inventor).{0,6}|\d{4}年?.{0,20}發明|(?:credited|patent)"),
+))
+
+
+def _expected(question: str) -> list[tuple]:
+    """問題類型 → [(答案長相, 欄位名, 加分)]；句子可能是簡體，兩邊都轉成同一種字形再比。"""
+    found = [(re.compile(_fold_pattern(answer) if "[A-Z]" not in answer else canonical(answer)),
+              field and re.compile(_fold_pattern(field)), bonus)
+             for ask, answer, field, bonus in _TYPES if re.search(ask, question, re.I)][:2]
+    count = _COUNT.search(question.strip(" ?？"))
+    if count and (count[1] or count[2]):
+        what = _fold_pattern(rf"{_NUMBER}+\s*(?:大|{count[1] or '個'})?\s*{count[2] or ''}")
+        found.insert(0, (re.compile(what), None, 0.5))
+    return found[:2]
 
 
 def sentences(text: str) -> list[str]:
@@ -483,7 +683,7 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
     wanted = list(dict.fromkeys(terms(question, is_query=True)))
     if not wanted:
         return []
-    split = [[s for s in sentences(d) if len(s) >= 6 and not (len(s) < 80 and _JUNK.search(s))
+    split = [[s for s in sentences(_FOOTNOTE.sub("", _body(d))) if len(s) >= 6 and not (len(s) < 80 and _JUNK.search(s))
               and len(re.findall(r"[|｜›»]", s)) < 3] for d in documents]
     bags = [[Counter(terms(s)) for s in doc] for doc in split]
     # 單一漢字的查詢詞不在雙字組裡，直接數出現次數
@@ -496,15 +696,36 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
     df = Counter(w for doc in bags for b in doc for w in wanted if b[w])
     idf = {w: math.log(1 + (count - df[w] + 0.5) / (df[w] + 0.5)) for w in wanted}
     total = sum(idf.values()) or 1
-    # 句子可能是簡體，兩邊都轉成同一種字形再比
-    expected = [(re.compile(_fold_pattern(answer) if "[A-Z]" not in answer else canonical(answer)),
-                 field and re.compile(_fold_pattern(field)), bonus)
-                for ask, answer, field, bonus in _TYPES if re.search(ask, question, re.I)][:2]
+    expected = _expected(question)
+    near_number = [near for ask, near in _NEXT_TO_NUMBER if ask.search(question)]
     # 問 iPhone 17 時，只提到 iPhone 16 的句子不是答案
     models = re.findall(r"([a-z]{2,})\s*(\d+)", _fold(question))
     ranked = []
+    subject = subject_of(question)
+    name = re.escape(_fold(subject))
+    # 問句除了主題還有很多線索時（考題式長問句），靠那些詞比對就好
+    clues = len(terms(_fold(question).replace(_fold(subject), " "), is_query=True)) if subject else 0
+    trust = 1 / max(1, clues) if subject and clues <= 2 else 0
+    event = re.search(_HAPPENED, question)
+    event = _fold(event.group()) if event else ""
+    own = set(terms(subject, is_query=True)) if trust else set()
+    # 短問句只能靠答案長相；長問句的線索夠多，長相只是輔助
+    expected = [(answer, field, bonus if bonus > 0.45 else min(bonus, 0.2 + 0.25 * trust)) for answer, field, bonus in expected]
+    strict = trust * any(bonus >= 0.449 for *_, bonus in expected)
+    # 主題當主詞：前面是句首或標點，後面不是接成別的名字（「玉山北峰」「北玉山」「玉山箭竹」都不是玉山）
+    follows = _fold_pattern(r"\s*(?:[（(,，、:：是為乃的位在於有由海標高全總長又最主約共現當初會能可成於創出人面首票售]|\d|\b(?:is|was|are|were|has|had|stands|rises|runs|flows|began|ended)\b)")
+    before = r"(?:^|[。！？!?;；,，、:：(（「《\s])" if re.search(f"[{_CJK}]", subject) else r"^(?:[^,]{0,40}, )?"
     for d, (doc, doc_bags) in enumerate(zip(split, bags)):
+        # 「聖母峰」會導到「珠穆朗瑪峰」：標題不同，但開頭就提到主題，也算在講它
+        same = _same_name(titles[d], subject) or bool(subject and re.search(name, _fold("".join(doc[:4])[:200])))
+        names = name
+        if same and not _same_name(titles[d], subject):  # 內文多半用條目名稱，兩個名字都要認
+            alias = re.split(r"\s+[-|–—_]\s*|\s*[(（|｜]", titles[d].strip(), maxsplit=1)[0]
+            names = f"(?:{name}|{re.escape(_fold(alias))})" if 2 <= len(alias) <= 16 else name
+        leads = re.compile(rf"{before}(?:the )?[《「]?{names}[》」]?{follows}") if subject else None
         title = _fold(titles[d])
+        # 百科的第一個完整句子（資訊欄之後）通常就是定義，連同後面幾句最重要
+        lead = next((i for i, s in enumerate(doc) if len(s) >= 20 and leads and leads.search(_fold(s))), 0) if same else 0
         whole = Counter()
         for b in doc_bags:
             whole.update(b)
@@ -512,7 +733,9 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
         base = []
         for b in doc_bags:
             size = sum(b.values())
-            base.append(sum(idf[w] * b[w] * 2.2 / (b[w] + 1.2 * (0.6 + 0.4 * size / average)) for w in wanted) / total)
+            gain = {w: idf[w] * b[w] * 2.2 / (b[w] + 1.2 * (0.6 + 0.4 * size / average)) / total for w in wanted}
+            # 短問句裡每句都有主題名稱，出現幾次不代表有回答到問題
+            base.append(sum(g * (1 - 0.3 * trust) if w in own else g for w, g in gain.items()))
         for i, sentence in enumerate(doc):
             if len(sentence) < 40 and set(doc_bags[i]) <= set(wanted):
                 continue  # 只是把題目重複一次的小標題
@@ -520,9 +743,29 @@ def best_passages(question: str, documents: list[str], titles: list[str] | None 
             folded = _fold(sentence)
             cased = canonical(sentence)
             matched = sum(bonus for e, _, bonus in expected if e.search(folded) or e.search(cased))
-            specific = matched >= 0.45
+            specific = matched >= 0.449
             is_field = specific and len(sentence) < 40 and any(f and f.search(folded) for _, f, _ in expected)
+            # 條目最上方的資訊欄：「海拔 8,848公尺」「作者 曹雪芹」
+            in_box = specific and same and i <= lead and any(
+                f and re.match(rf".{{0,2}}(?:{f.pattern})[\s:：]+\S", folded) for _, f, _ in expected)
+            mentions = bool(trust and re.search(names, folded))
+            about = bool(trust and leads.search(folded))
+            if mentions and not about:
+                is_field = in_box = False  # 「海拔2700公尺以上以玉山箭竹為主」不是玉山的資料欄
             value = base[i] + (0.6 if specific else 0.25) * near + 0.5 * support + matched + 0.4 * is_field
+            value += (0.1 + 0.5 * trust) * any(near.search(folded) for near in near_number)
+            if event and matched and event in folded:
+                value += 0.4 * trust  # 問倒塌的年份，就要講倒塌，不是興建
+            if not specific:
+                value -= 0.5 * strict  # 問高度，句子裡卻沒有任何長度，就不是答案
+            if trust:
+                value += trust * 0.35 * about
+                if mentions and not about and not is_field:
+                    value -= trust * 0.4  # 名字只是別的名稱的一部分：那是北玉山的高度，不是玉山的
+                elif not mentions and not same:
+                    value -= trust * 0.4  # 別的條目裡沒提到主題的句子，多半在講別的東西
+                elif same and (matched or not expected):
+                    value += max(0.8 / (1 + (i - lead) / 4) if i >= lead else 0, 1.6 * in_box)
             for word, number in models:
                 numbers = re.findall(rf"{word}\s*(\d+)", folded)
                 if numbers and number not in numbers:
@@ -571,7 +814,85 @@ def _plain_markdown(text: str) -> str:
 
     不用反斜線或 &lt; 跳脫：桌面、終端機、網頁三個畫面的還原規則不同，會直接露出來。
     """
-    return re.sub(r"^[#>\-+\s]+", "", text.translate(str.maketrans("<>[]*`|", "＜＞［］＊＇｜")))
+    return re.sub(r"^(?:[#>+\s]|-(?=\s))+", "", text.translate(str.maketrans("<>[]*`|", "＜＞［］＊＇｜")))
+
+
+def _squash(text: str) -> str:
+    """只比字，不比空白與標點：兩頁常引用同一句話，只差一個空格。"""
+    return re.sub(r"[\W_]+", "", _fold(text))
+
+
+def _title(result: dict, traditional: bool) -> str:
+    return _plain_markdown(_display(result["title"], traditional, 80))
+
+
+def _headline(result: dict, lang: str, traditional: bool) -> str:
+    date = f"（{result['date']}）" if result.get("date") else ""
+    # Google 新聞的網址有好幾百字，顯示成短標籤
+    link = source_link(result["url"], "Open the news story" if lang == "en" else "開啟新聞")
+    return f"{_plain_markdown(_display(result['title'], traditional))}{date}\n{link}"
+
+
+def _read(results: list[dict]) -> tuple[list[str], list[dict]]:
+    """同時讀這幾頁。回傳（每頁的文字加搜尋摘要，頁面引用的站外連結）；讀不到的只剩摘要。"""
+    links: list[dict] = []
+    jobs = {}
+    for i, r in enumerate(results):
+        wiki = urllib.parse.urlsplit(r["url"]).netloc.endswith("wikipedia.org")
+        jobs[i] = (lambda u=r["url"]: fetch_page(u, links)) if wiki else (lambda u=r["url"]: fetch_page(u))
+    pages = _gather(jobs, seconds=PAGE_SECONDS + 2) if jobs else {}
+    return [((pages[i] + "\n") if isinstance(pages.get(i), str) else "") + r["snippet"] for i, r in enumerate(results)], list(links)
+
+
+_OFFICIAL = re.compile(r"(?:^|\.)(?:gov|gob|gouv|go|edu|ac)(?:\.[a-z]{2})?$")
+
+
+def _is_official(url: str) -> bool:
+    """政府與學校的網站。"""
+    return bool(_OFFICIAL.search((urllib.parse.urlsplit(url).hostname or "").lower()))
+
+
+def _on_topic(result: dict, query: str) -> bool:
+    """列為相關網頁的門檻：標題就在講主題，或搜尋摘要裡有主題也有問的那種答案。
+
+    只在內文常提到主題的網頁（問玉山高度時的新中橫公路）不算。
+    """
+    subject = subject_of(query)
+    if coverage(subject or query, result["title"]) >= (0.6 if subject else 0.5):
+        return True
+    if not subject or coverage(subject, result["snippet"]) < 0.99:
+        return False
+    wants = [answer_like for answer_like, _, bonus in _expected(query) if bonus >= 0.45 and re.search(r"\\d", answer_like.pattern)]
+    return any(w.search(_fold(result["snippet"])) for w in wants) and not result["url"].startswith(("https://zh.wikipedia.org/", "https://en.wikipedia.org/"))
+
+
+def _more_pages(others: list[dict], shown: int, problems: dict, lang: str, traditional: bool) -> str:
+    """答案沒引用到的相關網頁，湊到 WANTED_SOURCES 個；不夠就說明原因。"""
+    others = others[:max(0, WANTED_SOURCES - shown)]
+    text = ""
+    if others:
+        text += "\n\n" + ("More pages on this topic (not quoted above):" if lang == "en" else "其他相關網頁（上面沒有引用，供延伸閱讀）：")
+        text += "".join(f"\n\n{_title(r, traditional)}\n{source_link(r['url'])}" for r in others)
+    total = shown + len(others)
+    if total < WANTED_SOURCES:
+        if lang == "en":
+            why = f"{', '.join(problems)} could not be reached" if problems else "the other results were unrelated or came from the same sites"
+            text += f"\n\nI found only {total} related page{'s' if total != 1 else ''} this time, because {why}."
+        else:
+            why = "、".join(f"{name} {reason}" for name, reason in problems.items()) if problems else "其他結果和問題無關，或重複來自同一個網站"
+            text += f"\n\n這次只找到 {total} 個相關網頁，原因：{why}。"
+    return text
+
+
+def add_sources(text: str, message: str, lang: str = "zh") -> str:
+    """已經有一段附來源的摘要時，再補其他相關網頁，湊到 WANTED_SOURCES 個。"""
+    query, problems = build_query(message), {}
+    # 來源獨立一行，或寫成 [可讀標籤](<實際網址>)；標籤裡的網址不能重複算
+    have = {_page_key(a or b) for a, b in re.findall(r"\]\(<(https?://[^>\s]+)>\)|^(https?://\S+)$", text, re.M)}
+    results = [r for r in search(query, lang, problems=problems)
+               if not r.get("news") and _page_key(r["url"]) not in have and _on_topic(r, query)]
+    results.sort(key=lambda r: not _is_official(r["url"]))
+    return text + _more_pages(results, len(have), problems, lang, lang == "zh" and _to_traditional(message) == message)
 
 
 def answer(message: str, history=None, lang: str = "zh", now: datetime | None = None) -> tuple[str | None, str]:
@@ -591,43 +912,67 @@ def answer(message: str, history=None, lang: str = "zh", now: datetime | None = 
     if not results:
         return None, f"查詢「{query}」，各來源都沒有相關結果{note}"
     # Google News 的連結是轉址頁，沒有內文可讀，只用標題
-    readable = [r for r in results if not r.get("news")][:MAX_PAGES]
-    pages = _gather({i: (lambda u=r["url"]: fetch_page(u)) for i, r in enumerate(readable)}, seconds=PAGE_SECONDS + 2)
-    texts = [((pages.get(i) if isinstance(pages.get(i), str) else "") + "\n" + r["snippet"]).strip() for i, r in enumerate(readable)]
+    readable = [r for r in results if not r.get("news")]
+    texts, links = _read(readable[:MAX_PAGES])
+    subject = subject_of(query)
+    related = sum(_on_topic(r, query) for r in readable)
+    if not news and related < WANTED_SOURCES and links:
+        # 搜尋來源不夠時，改用條目編輯者引用的其他網站；確認打得開、有提到主題才算
+        known = {_page_key(r["url"])[0] for r in readable}
+        extra = [r for r in links if coverage(subject or query, r["title"]) >= 0.99 and not only_a_company(query, subject, r["title"])
+                 and _page_key(r["url"])[0] not in known and source_link(r["url"])]
+        extra = sorted(extra, key=lambda r: -coverage(query, r["title"]))[:6]
+        extra_texts, _ = _read(extra)
+        opened = [(r, t) for r, t in zip(extra, extra_texts) if t and coverage(subject or query, t) >= 0.99][:WANTED_SOURCES - related]
+        texts += [""] * (len(readable) - len(texts)) + [t for _, t in opened]
+        readable += [{**r, "provider": "Wikipedia"} for r, _ in opened]
+    # 試過卻打不開的網頁（要求驗證、需要登入），使用者點了可能也看不到，所以往後排
+    closed = {i for i, (r, t) in enumerate(zip(readable[:MAX_PAGES], texts)) if t == r["snippet"]}
+    texts += [r["snippet"] for r in readable[len(texts):]]  # 沒讀內文的也看搜尋摘要
     question = query if len(query) >= len(_strip(message)) else message
     picked: dict[int, list[str]] = {}
-    ranked = best_passages(f"{question} {message}" if history else question, texts, [r["title"] for r in readable], top=12)
+    ranked = best_passages(question, texts, [r["title"] for r in readable], top=40)
+    trust = [0.4 if _is_official(r["url"]) else -0.8 if i in closed else 0 for i, r in enumerate(readable)]
+    ranked = sorted(((value + trust[doc], doc, sentence) for value, doc, sentence in ranked), key=lambda x: -x[0])
     best = ranked[0][0] if ranked else 0
     for value, doc, sentence in ranked:
         chosen = picked.setdefault(doc, [])
-        if value >= 0.6 * best and len(chosen) < 2 and not any(_fold(sentence) in _fold(c) or _fold(c) in _fold(sentence) for c in chosen):
+        if value >= 0.6 * best and len(chosen) < 2 and sum(map(bool, picked.values())) <= 3 and not any(
+                _squash(sentence) in _squash(c) or _squash(c) in _squash(sentence) for others in picked.values() for c in others):
             chosen.append(sentence)
+    picked = {doc: chosen for doc, chosen in picked.items() if chosen}
     blocks = []
-    for doc, chosen in picked.items():
-        if chosen:
-            r = readable[doc]
-            chosen.sort(key=texts[doc].find)
-            body = " ".join(_display(s, traditional) for s in chosen)
-            # 標題放前面：網頁常常只在標題寫出人名，內文用「他」
-            blocks.append(f"【{_plain_markdown(_display(r['title'], traditional, 80))}】\n{_plain_markdown(body)}\n{source_link(r['url'])}")
-    headlines = []
-    for r in sorted((r for r in results if r.get("news")), key=lambda r: r.get("date", ""), reverse=True):
-        date = f"（{r['date']}）" if r.get("date") else ""
-        # Google 新聞的網址有好幾百字，顯示成短標籤
-        link = source_link(r["url"], "Open the news story" if lang == "en" else "開啟新聞")
-        headlines.append(f"{_plain_markdown(_display(r['title'], traditional))}{date}\n{link}")
+    for doc, chosen in list(picked.items())[:3]:
+        r = readable[doc]
+        chosen.sort(key=texts[doc].find)
+        body = " ".join(_display(s, traditional) for s in chosen)
+        # 標題放前面：網頁常常只在標題寫出人名，內文用「他」
+        blocks.append(f"【{_title(r, traditional)}】\n{_plain_markdown(body)}\n{source_link(r['url'])}")
+    headlines = [_headline(r, lang, traditional) for r in
+                 sorted((r for r in results if r.get("news")), key=lambda r: r.get("date", ""), reverse=True)]
     quoted = bool(blocks)
-    blocks = headlines[:3] + blocks if news else blocks + headlines
+    others = [(doc, r) for doc, r in enumerate(readable) if doc not in list(picked)[:3] and _on_topic(r, query)]
+    others = [r for doc, r in sorted(others, key=lambda x: (not _is_official(x[1]["url"]), x[0] in closed))]
+    if news:
+        room = max(WANTED_SOURCES - len(blocks), 3)  # 新聞題以新聞為主
+        blocks = headlines[:room] + blocks
+    elif not quoted:
+        blocks = headlines[:WANTED_SOURCES]
     if not blocks:
         return None, f"查詢「{query}」，找到 {len(results)} 筆結果，但沒有能回答問題的內容{note}"
-    if quoted:
+    wants = [answer_like for answer_like, _, bonus in _expected(question) if bonus >= 0.45]
+    direct = not wants or any(w.search(form) for w in wants for chosen in picked.values() for c in chosen for form in (_fold(c), canonical(c)))
+    if quoted and not direct:
+        head = ("I found no sentence that answers this directly. These are the closest passages:" if lang == "en"
+                else "我上網查了，但沒有找到直接回答的句子。以下是最接近的內容（摘自各網頁原文）：")
+    elif quoted:
         head = "I looked this up online. These lines are quoted from the pages below:" if lang == "en" else "我上網查到以下內容（摘自各網頁原文，請以來源為準）："
     else:
         head = ("I only found these news headlines. I have not read the full stories:" if lang == "en"
                 else "目前只查到這些新聞標題（沒有讀到內文，請點開確認）：")
-    text = head + "\n\n" + "\n\n".join(blocks[:4])
+    text = head + "\n\n" + "\n\n".join(blocks) + _more_pages(others, len(blocks), problems, lang, traditional)
     used = "、".join(dict.fromkeys(r["provider"] for r in results))
-    trace = f"查詢「{query}」，來源 {used}，讀取 {sum(isinstance(v, str) for v in pages.values())} 個網頁{note}"
+    trace = f"查詢「{query}」，來源 {used}，讀取 {sum(t != r['snippet'] for t, r in zip(texts, readable))} 個網頁{note}"
     with _cache_lock:
         if len(_cache) > 200:
             _cache.clear()

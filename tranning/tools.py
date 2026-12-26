@@ -763,6 +763,17 @@ def _read_the_web(question: str, lang: str) -> str | None:
     return text or general_web_search(question, lang=lang)
 
 
+def _with_more_sources(result: str, source: str, question: str, lang: str) -> str:
+    """百科摘要只有一個來源，回覆前補上其他相關網頁；不寫進候選訓練資料。"""
+    if source == "general_search":
+        return result
+    try:
+        return web_answer.add_sources(result, question, lang)
+    except Exception as exc:  # 補來源失敗不影響已經查到的答案
+        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        return result
+
+
 def _lookup(subject: str, lang: str = "zh", fresh: bool = False, question: str | None = None) -> tuple[str | None, str]:
     """知識題依序查摘要、百科與一般索引；明確搜尋／最新資料僅查一般索引。
     網頁摘要是外部資料，不是模型生成的事實判斷；無結果時回傳 None。
@@ -822,8 +833,9 @@ def _load_image_bgr(source: str, lang: str = "zh"):
     圖片本身的 bytes 交給本機的 YOLO 模型判讀，不是把圖片丟給任何雲端視覺
     API，一樣符合 Rule 06。
     """
-    import cv2
-    import numpy as np
+    if str(_WEB_BACKEND_DIR) not in sys.path:
+        sys.path.insert(0, str(_WEB_BACKEND_DIR))
+    from detector import load_image
 
     if source.lower().startswith(("http://", "https://")):
         try:
@@ -831,12 +843,12 @@ def _load_image_bgr(source: str, lang: str = "zh"):
             resp.raise_for_status()
         except requests.RequestException as exc:
             return None, _bilingual(lang, f"圖片下載失敗：{exc}", f"Failed to download the image: {exc}")
-        image = cv2.imdecode(np.frombuffer(resp.content, dtype=np.uint8), cv2.IMREAD_COLOR)
+        image = load_image(resp.content)
     else:
         path = Path(source).expanduser()
         if not path.is_file():
             return None, _bilingual(lang, f"找不到圖片檔案：{source}", f"Image file not found: {source}")
-        image = cv2.imread(str(path))
+        image = load_image(path)
 
     if image is None:
         return None, _bilingual(
@@ -857,7 +869,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     """
     if str(_WEB_BACKEND_DIR) not in sys.path:
         sys.path.insert(0, str(_WEB_BACKEND_DIR))
-    from detector import detect
+    from detector import detect_photo
 
     image, error = _load_image_bgr(source, lang=lang)
     if error is not None:
@@ -865,7 +877,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     assert image is not None  # _load_image_bgr 的合約：error 是 None 時 image 一定不是 None
 
     try:
-        detections = detect(image, conf=0.35)
+        detections = detect_photo(image, conf=0.25)
     except Exception as exc:  # ultralytics/模型端任何未預期錯誤都要看得到原因
         return _bilingual(lang, f"圖片辨識失敗：{exc}", f"Image recognition failed: {exc}")
 
@@ -875,7 +887,7 @@ def recognize_image(source: str, lang: str = "zh") -> str:
     if lang == "en":
         items = ", ".join(f'{d["label"]} (confidence {d["confidence"]:.0%})' for d in detections[:10])
         return f"Detected {len(detections)} object(s): {items}"
-    items = "、".join(f'{d["label"]}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
+    items = "、".join(f'{d.get("name", d["label"])}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
     return f"偵測到 {len(detections)} 個物件：{items}"
 
 
@@ -1338,7 +1350,7 @@ def route_reply(message: str) -> tuple[str, str] | None:
         not_found = _bilingual(
             lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results.'
         )
-        return reason, (result or not_found)
+        return reason, (_with_more_sources(result, source, message, lang) if result else not_found)
 
     # 上面都沒比對到、也還不是死心的時候：試著把這句話當成「問 sinco 知不知道
     # X」的隱含查詢句型，而不是直接讓死記式聊天模型硬答一句文不對題的內容。
@@ -1358,6 +1370,6 @@ def route_reply(message: str) -> tuple[str, str] | None:
             if source != "general_search":
                 auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
                 reason += " 並存為候選訓練資料（/learn 審核）"
-            return reason, result
+            return reason, _with_more_sources(result, source, message, lang)
 
     return None

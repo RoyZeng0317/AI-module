@@ -431,6 +431,15 @@ def _out_dir(source: Path, out_dir, action: str) -> Path:
     out = out.resolve()
     if not out.is_relative_to(ROOT):
         raise ValueError(f"輸出必須在專案資料夾內（規則 01）：{out}")
+    if not out_dir:
+        # 自動命名只到秒：同一秒的兩個要求（例如 /data 與聊天同時拆分）要各自建立資料夾，不可共用
+        for n in range(1, 1000):
+            unique = out if n == 1 else out.with_name(f"{out.name}_{n}")
+            try:
+                unique.mkdir(parents=True)
+                return unique
+            except FileExistsError:
+                continue
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"輸出資料夾已存在且非空，不覆寫：{out}")
     out.mkdir(parents=True, exist_ok=True)
