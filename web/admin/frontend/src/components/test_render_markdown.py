@@ -34,8 +34,9 @@ def action():
     pyscript_mod.document.getElementById.return_value = MagicMock()
     pyscript_mod.window = MagicMock()
     pyscript_mod.window.location = types.SimpleNamespace(
-        protocol="http:", host="localhost:8000", pathname="/",
+        protocol="http:", host="localhost:8000", pathname="/", hash="",
     )
+    pyscript_mod.window.Date.new.return_value.getHours.return_value = 12  # 首頁問候語要比大小
     sys.modules["pyscript"] = pyscript_mod
 
     js_mod = types.ModuleType("js")
