@@ -40,7 +40,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   「思考中」狀態列），後端跟桌面版共用同一個 `smart_reply_traced()`，不新增任何模型
   或路由邏輯
 - **網頁**：`web/backend/app.py`（FastAPI），`/api/chat` 接 `smart_reply`、`/api/detect`
-  丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面
+  丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面。
+  8080 的畫面在 `web/admin/frontend/src/components/`，外觀要跟 `desktop/` 一致：`action.py` 產生內容，
+  `script.js` 只放每秒重畫的動畫
 - **原生電腦版**：`desktop/`（C# / Avalonia，.NET 10），透過 HTTP 連 `web/backend/app.py`，可以一鍵啟動
   後端；電腦操作則是直接執行 `python -m lib.screen_control --json`。見 [desktop/README.md](desktop/README.md)
 - **原生手機版**：`mobile/app/`（Flutter，Android 與 iOS），一樣連 `web/backend/app.py`。見
@@ -85,13 +87,24 @@ LTX-Video 0.9，程式碼 Apache 2.0、權重另有 LTX 社群授權，年營收
 cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，這次只完成
 後端模組跟測試，`/image`、`/video` 指令本身的 UI 層還沒接，是刻意分開的下一步。**
 
+**生圖標準是「直接生圖」，不是躁點（擴散）生圖**（2026-12-25 決定）：`/image <描述>`（GUI、CLI）
+預設寫一支 Pillow 程式再執行（`tranning/imagegen/code_draw.py`，規則式、不需訓練）；
+`/image model <描述>` 用自訓的直接生圖模型（`tranning/imagegen/direct_draw.py`：VQ 圖塊編碼＋
+GPT 逐塊產生，沒有加躁／去躁步驟），未訓練時只說明、不拿程式畫圖頂替。`lib/SDXL.py` 是擴散模型，
+保留但不接到 `/image`。通過驗收的權重才放 `tranning/imagegen/direct_runs/default/`。
+
 **語音回覆的 Kokoro 也是顯式例外**（2026-12-25 使用者要求回應要有聲音、從零製作成本太高）：
 `lib/KokoroTTS.py` 用 sherpa-onnx 在 CPU 離線執行 Kokoro v1.1-zh（Apache 2.0、103 種聲音），
 使用者自己執行 `--download` 後才會啟用。語音辨識仍是自己從零訓練的。網頁／原生 App 用
 `POST /api/voice/transcribe`、`POST /api/voice/speak`（沒有模型時回 503）。
 
+**會算很久的工作不要直接寫在 async 路由裡**（`web/backend/app.py`）：否則算完之前整個後端都停住。用
+`_run_on()` 交給專用執行緒：聊天模型 `_ANSWERING`、看圖 `_LOOKING`、`/data` 等檔案處理 `_FILES`，同類工作依序做，
+不會同時搶顯示卡。讀寫 JSON 紀錄檔則留在事件迴圈，才不會互相覆寫。
+
 **照片與即時畫面用不同大小的 YOLO**（`web/backend/detector.py`）：即時串流用 `detect()`
-（yolo26n），單張照片用 `detect_photo()`（yolo26m，下載失敗自動退回 yolo26n）；讀圖一律用
+（yolo26n），單張照片用 `detect_photo()`（yolo26m＋約 600 種的 yolov8m-oiv7＋看整張照片的
+yolo26m-cls，中文名稱在 `photo_labels.py`、`scene_labels.py`；下載失敗就用剩下的模型）；讀圖一律用
 `load_image()`，`cv2.imread()` 在 Windows 讀不到中文路徑。
 
 **即時畫面電腦操作**（2026-12-25）：`lib/screen_control/`，`/control` 看著螢幕操作滑鼠鍵盤（比照
@@ -152,6 +165,15 @@ python lib/img.py --train-edit edits.json --epochs 100
 python lib/img.py --generate "a red circle" "a blue square"
 python lib/img.py --edit before.png "make it blue"
 
+# 不用躁點的生圖（見 to_do_list.md #66）；訓練依 #43 需逐次核准
+python -m tranning.imagegen.code_draw "天藍色背景，左上角黃色太陽，中間房子"
+python -m tranning.imagegen.code_draw --run my_drawing.py
+python -m tranning.imagegen.direct_draw --train data/imagegen_shapes/v1/train.json --val data/imagegen_shapes/v1/dev.json --out-dir tranning/imagegen/direct_runs/pilot_v1
+python -m tranning.imagegen.direct_draw --generate "紅色圓形" --out-dir tranning/imagegen/direct_runs/pilot_v1
+
+# 直接生圖第三輪：教材、訓練、驗收一行完成，中斷後重跑同一行會接續（需要 GPU）
+python -m tranning.imagegen.round3
+
 # 模糊變清晰（只需要一個清晰圖片資料夾，自動合成模糊配對，見 to_do_list.md #32）
 python lib/img.py --train-deblur path/to/sharp_photos/ --epochs 100
 python lib/img.py --deblur blurry.jpg
@@ -182,6 +204,19 @@ python tranning/pcb_dataset_prep.py --images <圖片資料夾> --annotations <XM
 python tranning/pcb_defect_train.py --data data/pcb_yolo/data.yaml --detach
 python tranning/road_sign_yolo_train.py --dataset-dir <資料夾> --classes stop yield no-entry
 python tranning/materials_yolo_train.py --data <data.yaml>
+
+# Swin Transformer（從零訓練，見 to_do_list.md #55）：物件偵測＋中英手寫段落辨識
+python tranning/swin_detect.py --train tranning/yolo_data/data.yaml --img-size 320 --epochs 50
+python tranning/swin_detect.py --detect photo.jpg
+python tranning/handwriting_data.py --download iam casia --out data/handwriting      # 需要 pip install pyarrow；先加 --limit 500 試跑
+python tranning/handwriting_data.py --synth 20000 --chars-dir data/tc_chars --corpus data/corpus_zh_starter.txt --out data/handwriting/tc
+python tranning/swin_handwriting.py --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
+# 資料少時（尤其中文字多）先用字型合成短字詞預訓練，再用 --init-from 接真實手寫
+python tranning/handwriting_data.py --synth 20000 --font C:/Windows/Fonts/kaiu.ttf C:/Windows/Fonts/msjh.ttc --corpus data/handwriting/iam/train.json data/handwriting/casia/train.json --min-len 1 --max-len 8 --out data/handwriting/short
+# 預設架構是 CNN 前段＋Swin（--stem deep）；原版 Swin（--stem patch）資料少時學不起來，見 ErrorLog 2026-12-26
+python tranning/swin_handwriting.py --resume          # 中斷後接續
+# 顯示卡只用約一半顯存、放慢步調降低噪音（--resume 時也要再加）：--gpu-memory 0.5 --gpu-load 0.6；CPU 預設最多用四成核心（--cpu 0.4）
+python tranning/swin_handwriting.py --read page.jpg   # 讀整頁；--json 附每個字的信心與候選字
 
 # 影像分類 data leakage 檢查與分層＋分組 k-fold（見 to_do_list.md #52）
 # 路徑請直接寫實際資料夾，不要保留角括號（PowerShell 會把 < 當運算子報錯，見 ErrorLog 2026-11-11）
@@ -235,6 +270,10 @@ pytest lib/screen_control/
 pytest lib/test_img.py
 pytest web/backend/tests/
 pytest shape-vision/tests/
+
+# 股票漲跌預測（自己的價量＋前一晚美股，ExtraTrees，見 to_do_list.md #64；需要 pip install scikit-learn pandas openpyxl）
+python lib/stocks_predict.py --stock 0050     # 每次重新訓練、回測、預測，約 5 秒；第一次會下載美股資料
+python lib/stocks_predict.py --stock all      # 全部股票；美股日期必須早於台股日期，否則就是偷看答案
 
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）
 python tranning/circuit_ic_generator.py --ic mega2560 --out output/mega.kicad_sch --check --render output/mega.png
@@ -328,6 +367,7 @@ AI-module/
 │   ├── shape_vision/               # __init__  camera  gui  pipeline
 │   └── tests/test_pipeline.py
 ├── tranning/                       # sinco 模型訓練
+│   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py   # Swin 骨幹／偵測／手寫辨識／資料（#55）
 │   ├── chats.py                    # seq2seq 聊天/程式碼模型 + smart_reply()
 │   ├── transformer_chat.py  character_model.py  reward_model.py  embedding_model.py
 │   ├── train_gui.py  train_utils.py  train_grpo.py  prompt_gui.py  bpe_tokenizer.py

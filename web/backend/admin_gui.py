@@ -57,8 +57,8 @@ MAX_IMAGE_PIXELS = 40_000_000
 MAX_IMAGE_SIDE = 2560
 IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
 
-# 介面文字固定是淺色（style.css 的 --text），太亮的背景會讓字看不見。
-TEXT_COLOR = "#e8eee9"
+# 介面文字固定是淺色（style.css 的 --ink），太亮的背景會讓字看不見。
+TEXT_COLOR = "#eaf3ed"
 MIN_CONTRAST = 4.5
 # 60% 黑色遮罩時，就算圖片全白，文字對比仍有 4.5 以上。
 MIN_DIM = 60

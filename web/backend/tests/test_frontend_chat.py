@@ -178,3 +178,13 @@ def test_hidden_command_menu_has_author_style_override():
     import re
     css = SOURCE.with_name("style.css").read_text(encoding="utf-8")
     assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;", css)
+
+
+def test_every_icon_used_by_the_page_exists():
+    """圖示名稱打錯時 icon_button() 只會默默不畫，畫面上才看得出來。"""
+    import re
+    source = SOURCE.read_text(encoding="utf-8")
+    icons = _renderers().load_renderer(SOURCE)["ICONS"]
+    used = set(re.findall(r'ICONS\["(\w+)"\]', source)) | set(re.findall(r'icon_button\(\s*"(\w+)"', source))
+    assert len(used) > 15 and used <= set(icons)
+    assert all(svg.startswith("<svg ") and 'd="M' in svg for svg in icons.values())

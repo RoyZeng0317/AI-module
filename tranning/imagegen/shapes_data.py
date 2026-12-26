@@ -1,5 +1,5 @@
 """Deterministic teaching images, never model output. No training is performed."""
-import argparse, hashlib, json, random
+import argparse, hashlib, json, math, random
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -55,10 +55,64 @@ def build(output, variants=30, seed=42):
     (output / "spec.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     return spec
 
+def build_painter_captions(dataset, seed=11):
+    """第二階段（看文字作畫）用的 painter_train.json，讓模型把「顏色」和「形狀」分開學。
+
+    只用整句說明時，模型只看過 8 種固定搭配，容易把「正方形」記成「紅色」。這裡把 train 的說明
+    隨機改成：六成整句、兩成只有顏色、兩成只有形狀；隨機圖形只標顏色（例如「紅色圖形」）。
+    dev／test 的組合（例如「紅色三角形」）仍然不會以文字出現。
+    """
+    dataset, rng, rows = Path(dataset).resolve(), random.Random(seed), []
+    for r in json.loads((dataset / "train.json").read_text(encoding="utf-8")):
+        text = rng.choices([r["caption"], ZH[r["color"]], ZH[r["shape"]]], [6, 2, 2])[0]
+        rows.append({"image": r["image"], "caption": text})
+    for index, path in enumerate(sorted((dataset / "images/figures").glob("*.png"))):
+        rows.append({"image": path.relative_to(dataset).as_posix(), "caption": ZH[list(COLORS)[index % 4]] + "圖形"})
+    with (dataset / "painter_train.json").open("x", encoding="utf-8") as stream:
+        json.dump(rows, stream, ensure_ascii=False, indent=2)
+    return len(rows)
+
+
+def add_random_figures(dataset, count=2400, seed=7):
+    """第一階段（圖塊編碼）專用教材：四種顏色、任意大小角度的單一圖形，加上原本的 train。
+
+    這些圖沒有形狀標籤，用來學「怎麼把邊緣畫準」；其中會有任意形狀的紅色三角形等圖，但不會標出
+    dev／test 的組合名稱。輸出 tokenizer_train.json。
+    """
+    dataset, rng = Path(dataset).resolve(), random.Random(seed)
+    target = dataset / "tokenizer_train.json"
+    if target.exists():
+        raise FileExistsError("tokenizer_train.json already exists")
+    rows = [{"image": r["image"], "caption": r["caption"]} for r in json.loads((dataset / "train.json").read_text(encoding="utf-8"))]
+    (dataset / "images/figures").mkdir(parents=True, exist_ok=True)
+    for index in range(count):
+        im = Image.new("RGB", (64, 64), "white")
+        draw, fill = ImageDraw.Draw(im), COLORS[list(COLORS)[index % 4]]
+        kind = index // 4 % 3
+        if kind == 0:
+            w, h = rng.randint(12, 44), rng.randint(12, 44)
+            x, y = rng.randint(4, 59 - w), rng.randint(4, 59 - h)
+            draw.ellipse((x, y, x + w, y + h), fill=fill)
+        else:  # 任意三角形或四邊形，依角度排序避免邊線交叉
+            points = [(rng.randint(5, 58), rng.randint(5, 58)) for _ in range(2 + kind)]
+            cx, cy = (sum(p[k] for p in points) / len(points) for k in (0, 1))
+            draw.polygon(sorted(points, key=lambda p: math.atan2(p[1] - cy, p[0] - cx)), fill=fill)
+        relative = f"images/figures/{index:05d}.png"
+        im.save(dataset / relative)
+        rows.append({"image": relative, "caption": "圖形"})
+    target.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    return len(rows)
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--variants", type=int, default=30)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--random-figures", type=int, default=0, metavar="N",
+                        help="對已存在的教材加入 N 張隨機圖形，供圖塊編碼訓練")
     args = parser.parse_args()
+    if args.random_figures:
+        print("tokenizer_train.json:", add_random_figures(args.output, args.random_figures))
+        print("painter_train.json:", build_painter_captions(args.output))
+        raise SystemExit
     print(json.dumps(build(args.output, args.variants, args.seed), ensure_ascii=False, indent=2))

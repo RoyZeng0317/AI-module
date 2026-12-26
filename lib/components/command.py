@@ -36,7 +36,7 @@ from lib.components.session_store import (
 # .md 指令定義檔跟這支程式檔不是同一個資料夾：這支在 app/components/，
 # 指令檔在旁邊的 app/command/ 底下
 COMMAND_DIR = Path(__file__).resolve().parent.parent / "command"
-BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data", "control", "cloud"}
+BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data", "image", "control", "cloud"}
 COMMANDS = sorted(BUILTIN_COMMANDS | {p.stem for p in COMMAND_DIR.glob("*.md")})
 
 # @ 檔案附加：預設候選清單以整個專案資料夾為根，打相對路徑、即使打出 "../"
@@ -79,6 +79,7 @@ MODEL_LABELS = {
 ARG_SUGGESTIONS = {"model": MODEL_MODES, "resume": ["clear"], "conversations": ["list", "new", "open"],
                    "control": ["preview", "help"],
                    "cloud": ["start", "open", "do", "read", "shot", "status", "stop", "cancel", "reset"],
+                   "image": ["code", "model"],
                    "data": ["analyze", "split", "kfold"]}
 
 # /resume 還原歷史時，補回 self.conversation.history 要跟 conversation.py 的
@@ -246,6 +247,9 @@ class CommandPalette:
         if name == "see":
             self._run_see(arg)
             return
+        if name == "image":
+            self._run_image(arg)
+            return
 
         path = COMMAND_DIR / f"{name}.md"
         if not path.exists():
@@ -368,6 +372,26 @@ class CommandPalette:
         from lib.components.data_tools import run_data
         self._system_message("資料處理中…")
         threading.Thread(target=lambda: self.windows.after(0, self._system_message, run_data(arg)), daemon=True).start()
+
+    # /image [code|model] <描述>：不用躁點的生圖（見 image_tools.py），完成後把圖直接貼在對話裡。
+    def _run_image(self, arg: str):
+        import threading
+        from lib.components.image_tools import run_image
+        self._system_message("畫圖中…")
+        threading.Thread(target=lambda: self.windows.after(0, self._show_image, *run_image(arg)), daemon=True).start()
+
+    def _show_image(self, text: str, path: Path | None):
+        if path is not None:
+            from PIL import Image, ImageTk
+            with Image.open(path) as image:
+                image.thumbnail((400, 400))
+                photo = ImageTk.PhotoImage(image)
+            self._photos = [*getattr(self, "_photos", []), photo]  # Tk 不會自己保留圖片，沒有參照就會消失
+            self.chat_display.configure(state="normal")
+            self.chat_display.image_create(tk.END, image=photo)
+            self.chat_display.insert(tk.END, "\n")
+            self.chat_display.configure(state="disabled")
+        self._system_message(text)
 
     # /control <要做的事>：看著螢幕操作滑鼠鍵盤（見 control_tools.py）。在子程序執行，
     # 有自己的狀態列與停止鈕；一次只跑一個，避免兩邊搶滑鼠。
