@@ -23,7 +23,7 @@ Pair = tuple[int, int]
 class SwinConfig:
     in_channels: int = 3
     patch_size: int = 4
-    stem: str = "patch"                           # "patch"：4x4 切塊（原版）；"conv"：CNN 前端
+    stem: str = "patch"                           # "patch"：4x4 切塊（原版）；"conv"：3x3 卷積前端；"deep"：完整 CNN
     embed_dim: int = 96
     depths: tuple[int, ...] = (2, 2, 6, 2)
     num_heads: tuple[int, ...] = (3, 6, 12, 24)
@@ -39,9 +39,9 @@ class SwinConfig:
         self.depths, self.num_heads = tuple(self.depths), tuple(self.num_heads)
         self.windows = tuple(tuple(w) for w in self.windows)
         self.merges = tuple(tuple(m) for m in self.merges)
-        if self.stem not in ("patch", "conv"):
-            raise ValueError(f"stem 只能是 patch 或 conv，收到 {self.stem!r}")
-        if self.stem == "conv" and self.patch_size != 4:
+        if self.stem not in ("patch", "conv", "deep"):
+            raise ValueError(f"stem 只能是 patch、conv 或 deep，收到 {self.stem!r}")
+        if self.stem != "patch" and self.patch_size != 4:
             raise ValueError("CNN 前端固定縮小 4 倍，patch_size 必須是 4")
         n = len(self.depths)
         if not (len(self.num_heads) == len(self.windows) == n and len(self.merges) == n - 1):
@@ -49,6 +49,11 @@ class SwinConfig:
         for i, heads in enumerate(self.num_heads):
             if (self.embed_dim * 2 ** i) % heads:
                 raise ValueError(f"stage {i} 的維度 {self.embed_dim * 2 ** i} 不能被 {heads} 個 head 整除")
+
+    @property
+    def row_stride(self) -> int:
+        """第一個 stage 的高度縮小倍率；寬度一律是 patch_size。"""
+        return 16 if self.stem == "deep" else self.patch_size
 
     @property
     def out_dims(self) -> list[int]:
@@ -205,6 +210,31 @@ class ConvStem(nn.Module):
         return self.project(x)
 
 
+class DeepStem(nn.Module):
+    """完整的 CNN 前段（給文字行用）：高度縮 16 倍、寬度縮 4 倍，再交給 Swin 看前後文。
+
+    從零訓練、資料又少時，切塊或淺層卷積的 Swin 會卡在「全部輸出空白」；
+    有 BatchNorm 的 CNN 先學會筆畫，CTC 才對得齊。評估時 BatchNorm 用固定的統計值，
+    加上每層清掉補白欄，結果同樣不受同一批的其他圖影響。
+    """
+
+    POOLS = ((2, 2), (2, 2), (2, 1), (2, 1))
+
+    def __init__(self, in_channels: int, dim: int):
+        super().__init__()
+        widths = (in_channels, dim // 4, dim // 2, dim, dim)
+        self.convs = nn.ModuleList(nn.Conv2d(a, b, 3, 1, 1, bias=False) for a, b in zip(widths, widths[1:]))
+        self.norms = nn.ModuleList(nn.BatchNorm2d(w) for w in widths[1:])
+
+    def forward(self, x, cols=None):
+        for conv, norm, pool in zip(self.convs, self.norms, self.POOLS):
+            x = F.max_pool2d(F.relu(norm(conv(x))), pool)
+            if cols is not None:
+                limit = cols * (2 if conv is self.convs[0] else 1)
+                x = x * (torch.arange(x.shape[-1], device=x.device)[None] < limit[:, None])[:, None, None]
+        return x
+
+
 class SwinBackbone(nn.Module):
     """輸入 (B, C, H, W)，輸出每個 stage 的特徵圖 (B, dim, h, w)，解析度由大到小。"""
 
@@ -212,7 +242,8 @@ class SwinBackbone(nn.Module):
         super().__init__()
         self.cfg = cfg
         dims = cfg.out_dims
-        self.patch_embed = (ConvStem(cfg.in_channels, dims[0]) if cfg.stem == "conv" else
+        stems = {"conv": ConvStem, "deep": DeepStem}
+        self.patch_embed = (stems[cfg.stem](cfg.in_channels, dims[0]) if cfg.stem in stems else
                             nn.Conv2d(cfg.in_channels, dims[0], cfg.patch_size, cfg.patch_size))
         self.patch_norm = nn.LayerNorm(dims[0])
         rates = torch.linspace(0, cfg.drop_path, sum(cfg.depths)).tolist()
@@ -236,11 +267,11 @@ class SwinBackbone(nn.Module):
     def forward(self, images, widths=None) -> list[torch.Tensor]:
         """widths: (B,) 每張圖補白前的實際像素寬度；不給就當作整張都有效。"""
         p = self.cfg.patch_size
-        images = F.pad(images, (0, -images.shape[-1] % p, 0, -images.shape[-2] % p))
+        images = F.pad(images, (0, -images.shape[-1] % p, 0, -images.shape[-2] % self.cfg.row_stride))
         cols = None
         if widths is not None:
             cols = torch.div(widths.to(images.device) + p - 1, p, rounding_mode="floor")
-        x = self.patch_embed(images, cols) if self.cfg.stem == "conv" else self.patch_embed(images)
+        x = self.patch_embed(images, cols) if self.cfg.stem != "patch" else self.patch_embed(images)
         x = self.patch_norm(x.permute(0, 2, 3, 1))
         b, h, w, _ = x.shape
         valid = torch.ones(b, h, w, dtype=torch.bool, device=x.device)

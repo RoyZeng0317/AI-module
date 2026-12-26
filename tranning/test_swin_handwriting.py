@@ -122,7 +122,7 @@ def manifest(tmp_path):
 OPTIONS = dict(preset="tiny", batch_size=4, budget=4000, device="cpu")
 
 
-@pytest.mark.parametrize("stem", ["patch", "conv"])
+@pytest.mark.parametrize("stem", ["patch", "conv", "deep"])
 def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch, stem):
     first, val = manifest("zh", ["你好", "我們", "你們"]), manifest("en", ["ab", "你x"])
     out = tmp_path / "out"

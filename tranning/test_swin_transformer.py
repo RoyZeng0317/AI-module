@@ -33,6 +33,19 @@ def test_padding_never_changes_the_result(width, stem):
     assert torch.allclose(batched, alone, atol=1e-5)
 
 
+@pytest.mark.parametrize("width", [1, 5, 33, 130, 200])
+def test_deep_stem_shrinks_height_and_ignores_padding(width):
+    model = SwinBackbone(SwinConfig(in_channels=1, stem="deep", embed_dim=16, depths=(2,), num_heads=(2,),
+                                    windows=((4, 8),), merges=())).eval()
+    x = torch.zeros(2, 1, 64, 200)
+    x[1, :, :, :width] = torch.rand(1, 64, width)
+    steps = -(-width // 4)
+    batched = model(x, torch.tensor([200, width]))[-1]
+    assert batched.shape == (2, 16, 4, 50)
+    alone = model(x[1:, :, :, :width], torch.tensor([width]))[-1]
+    assert torch.allclose(batched[1:, :, :, :steps], alone, atol=1e-5)
+
+
 def test_shift_connects_neighbouring_windows_but_not_opposite_edges():
     def influence(shifted):
         torch.manual_seed(0)

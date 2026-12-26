@@ -12,7 +12,7 @@
     python tranning/swin_handwriting.py \
         --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json \
         --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
-    # 比較 CNN＋Swin：同樣的資料與參數，只多 --stem conv，並換一個 --out-dir
+    # 預設是 CNN 前段＋Swin（--stem deep）；原版 Swin 是 --stem patch，資料少時學不起來
     python tranning/swin_handwriting.py --resume            # 中斷後接續
     python tranning/swin_handwriting.py --evaluate data/handwriting/iam/test.json
     python tranning/swin_handwriting.py --read page.jpg     # 讀整頁；--json 輸出候選字
@@ -50,6 +50,19 @@ PRESETS = {
 }
 # 高 64 的圖在四個 stage 的特徵高度是 16、8、4、2；寬度一直保持 1/4
 LINE_LAYOUT = dict(in_channels=1, windows=((8, 8), (8, 8), (4, 16), (2, 32)), merges=((2, 1),) * 3)
+# "deep" 前段已經把高度縮到 4，後面只要一個 stage，視窗涵蓋整個高度
+DEEP_PRESETS = {
+    "tiny": dict(embed_dim=128, depths=(4,), num_heads=(4,)),
+    "small": dict(embed_dim=256, depths=(6,), num_heads=(8,)),
+}
+DEEP_LAYOUT = dict(in_channels=1, windows=((4, 16),), merges=())
+STEMS = ("deep", "patch", "conv")
+
+
+def model_config(preset: str, stem: str, **options) -> SwinConfig:
+    if stem == "deep":
+        return SwinConfig(**DEEP_PRESETS[preset], **DEEP_LAYOUT, stem=stem, **options)
+    return SwinConfig(**PRESETS[preset], **LINE_LAYOUT, stem=stem, **options)
 
 
 # ---------------------------------------------------------------- 影像前處理
@@ -391,7 +404,7 @@ class SwinLineRecognizer(nn.Module):
         super().__init__()
         self.backbone = SwinBackbone(cfg)
         dim = cfg.out_dims[-1]
-        rows = HEIGHT // cfg.patch_size
+        rows = HEIGHT // cfg.row_stride
         for stride, _ in cfg.merges:
             rows //= stride
         self.neck = nn.Sequential(nn.Linear(dim * rows, dim), nn.GELU(), nn.LayerNorm(dim), nn.Dropout(dropout))
@@ -485,7 +498,7 @@ def _save(path: Path, data: dict) -> None:
 def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path = DEFAULT_OUT_DIR,
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
-          init_from: Path | None = None, device: str | None = None, stem: str = "patch",
+          init_from: Path | None = None, device: str | None = None, stem: str = "deep",
           overwrite: bool = False, gpu_memory: float = 1.0, gpu_load: float = 1.0) -> list[dict]:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     limit = GpuLimit(device, gpu_memory, gpu_load)
@@ -533,8 +546,7 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
     if unseen:
         print(f"驗證集有 {len(unseen)} 個字沒在訓練集出現，一定會認錯：{''.join(sorted(unseen))[:40]}")
 
-    cfg = SwinConfig(**PRESETS[s["preset"]], **LINE_LAYOUT, stem=s.get("stem", "patch"),
-                     grad_checkpoint=s["grad_checkpoint"])
+    cfg = model_config(s["preset"], s.get("stem", "patch"), grad_checkpoint=s["grad_checkpoint"])
     model = SwinLineRecognizer(len(charset), cfg).to(device)
     if init_from and not resume:
         load_partial(model, charset, Path(init_from))
@@ -867,8 +879,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="輸出每個字的信心與候選字")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="small")
-    parser.add_argument("--stem", choices=("patch", "conv"), default="patch",
-                        help="patch = 原版 Swin；conv = CNN 前端＋Swin")
+    parser.add_argument("--stem", choices=STEMS, default="deep",
+                        help="deep = 完整 CNN 前段＋Swin（預設）；patch = 原版 Swin；conv = 淺層卷積＋Swin")
     parser.add_argument("--epochs", type=positive_int, default=60)
     parser.add_argument("--batch-size", type=positive_int, default=32)
     parser.add_argument("--budget", type=positive_int, default=16000, help="每批像素總寬上限；顯存不足就調小")
