@@ -208,3 +208,6 @@ tranning/schmitt_chat_runs/checkpoint/
 # 斷詞訓練語料（segmentation_data.py --download 可重新下載）與訓練產物
 data/segmentation/icwb2/
 tranning/segmenter_runs/
+
+# 上網判斷模型的公開資料集（search_intent_data.py --download 可重新下載，不進版控）
+data/web_search/raw/
