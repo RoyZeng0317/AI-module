@@ -125,7 +125,8 @@ def test_long_bracket_runs_do_not_freeze_the_page():
     for path in fixtures.SOURCES[:2]:
         inline = fixtures.load_renderer(path)["_inline"]
         start = time.perf_counter()
-        for text in ("[" * 20000, "[a" * 10000, "[\\" * 10000, "[a](<https://x" * 2000):
+        for text in ("[" * 20000, "[a" * 10000, "[\\" * 10000, "[a](<https://x" * 2000,
+                     "https://e.com/" + ")" * 160000):
             inline(text)
         assert time.perf_counter() - start < 5  # 修正前光是一長串 [ 就要 7 秒
 

@@ -338,13 +338,12 @@ def _trim_bare_url(url, before):
     for quote, closing in (("&quot;", "&quot;"), ("&#39;", "&#39;"), ("&lt;", "&gt;")):
         if before.endswith(quote):
             url = url.partition(closing)[0]
-    while url:
-        # 維基百科常見 Foo_(bar)：右括號只有多出來的才不算網址。
-        if url[-1] in ".,:!?*" or (url[-1] == ")" and url.count(")") > url.count("(")):
-            url = url[:-1]
-        else:
-            break
-    return url
+    # 維基百科常見 Foo_(bar)：右括號只有多出來的才不算網址。只數一次括號，超長內容也不會卡住。
+    end, extra = len(url), url.count(")") - url.count("(")
+    while end and (url[end - 1] in ".,:!?*" or (url[end - 1] == ")" and extra > 0)):
+        extra -= url[end - 1] == ")"
+        end -= 1
+    return url[:end]
 
 
 def _inline(line):
