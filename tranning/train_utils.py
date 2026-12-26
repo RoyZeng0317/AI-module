@@ -181,7 +181,8 @@ class GpuLimit:
         if self.cuda and memory < 1:
             total = torch.cuda.get_device_properties(device).total_memory / 2 ** 30
             allowed = max(0.1, memory - self.CONTEXT_GB / total)
-            torch.cuda.set_per_process_memory_fraction(allowed, device)
+            # 這個函式不接受沒有編號的 "cuda"
+            torch.cuda.set_per_process_memory_fraction(allowed, torch.device(device).index or 0)
             print(f"顯存上限約 {memory * total:.1f}/{total:.1f} GB", flush=True)
         self.started = time.monotonic()
 

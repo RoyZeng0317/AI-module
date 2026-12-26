@@ -389,3 +389,14 @@ def test_gpu_load_rests_between_steps():
     time.sleep(0.1)
     limit.rest()
     assert time.monotonic() - start >= 0.19
+
+
+def test_gpu_memory_limit_leaves_room_for_cuda_itself(monkeypatch):
+    from types import SimpleNamespace
+    from train_utils import GpuLimit
+    calls = []
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda d: SimpleNamespace(total_memory=8 * 2 ** 30))
+    monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", lambda f, d: calls.append((f, d)))
+    GpuLimit("cuda", memory=0.5)
+    GpuLimit("cuda:1", memory=0.5)
+    assert calls == [(0.4375, 0), (0.4375, 1)]
