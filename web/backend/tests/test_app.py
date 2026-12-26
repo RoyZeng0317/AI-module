@@ -18,6 +18,8 @@ client = TestClient(app)
 def isolate_usage_file(tmp_path, monkeypatch):
     # HTTP tests must not charge or overwrite the user's real usage ledger.
     monkeypatch.setattr(app_module.usage_store, "USAGE_PATH", tmp_path / "usage.json")
+    # 整批測試一分鐘內會超過 20 次提問，前面的測試不能佔用後面的額度。
+    app_module._chat_request_log.clear()
 
 
 def test_index_served():
