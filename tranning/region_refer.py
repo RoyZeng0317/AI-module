@@ -42,6 +42,7 @@ import torch.nn as nn  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
 from bayesian_utils import low_confidence_warning  # noqa: E402
+from data_split import assign_groups  # noqa: E402
 from embedding_model import DEFAULT_OUT_DIR as TEXT_ENCODER_DIR  # noqa: E402
 from embedding_model import embed_texts, load_encoder  # noqa: E402
 from train_utils import EarlyStopper, plateau_scheduler  # noqa: E402
@@ -80,7 +81,7 @@ def make_synthetic(out: Path, n: int = 300, size: int = IMG_SIZE, seed: int = 0)
     crop_dir.mkdir(parents=True, exist_ok=True)
 
     pairs, idx = [], 0
-    for _ in range(n):
+    for scene in range(n):
         canvas = np.full((size, size, 3), 30, np.uint8)
         placed = []
         for _ in range(rng.randint(2, 3)):
@@ -94,7 +95,7 @@ def make_synthetic(out: Path, n: int = 300, size: int = IMG_SIZE, seed: int = 0)
             x1, y1, x2, y2 = max(cx - r - 2, 0), max(cy - r - 2, 0), min(cx + r + 2, size), min(cy + r + 2, size)
             crop_path = crop_dir / f"{idx}.jpg"
             cv2.imwrite(str(crop_path), canvas[y1:y2, x1:x2])
-            pairs.append({"crop": str(crop_path.relative_to(out).as_posix()), "caption": caption})
+            pairs.append({"crop": str(crop_path.relative_to(out).as_posix()), "caption": caption, "scene": scene})
             idx += 1
 
     pairs_path = out / "pairs.jsonl"
@@ -157,9 +158,13 @@ def train(data_dir: Path, out_dir: Path = RUNS, epochs: int = 30, batch_size: in
     pairs = [json.loads(line) for line in (data_dir / "pairs.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     if len(pairs) < 4:
         raise ValueError("需要至少 4 筆 (crop, caption) 樣本才能做對比學習（同批次內互為負例）")
+    if any("scene" not in p for p in pairs):
+        raise ValueError(f"{data_dir / 'pairs.jsonl'} 缺少 scene（裁圖來自哪一張畫面），無法避免同一張畫面分到兩邊。"
+                         "合成資料請用 --make-data 重新產生；自己的資料請替每筆加上 scene")
     random.Random(0).shuffle(pairs)
-    n_val = max(1, int(len(pairs) * val_ratio))
-    train_pairs, val_pairs = pairs[n_val:], pairs[:n_val]
+    # 以整張畫面為單位切分，同一張畫面裁出的物件不會同時出現在訓練與驗證
+    parts = assign_groups([p["scene"] for p in pairs], {"train": 1 - val_ratio, "val": val_ratio}, seed=0)
+    train_pairs, val_pairs = ([p for p, part in zip(pairs, parts) if part == name] for name in ("train", "val"))
 
     with torch.no_grad():
         train_txt = torch.tensor(embed_texts([p["caption"] for p in train_pairs], text_model, tokenizer), device=device)
