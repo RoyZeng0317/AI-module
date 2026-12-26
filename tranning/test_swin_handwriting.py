@@ -379,3 +379,13 @@ def test_cp950_console_and_readable_errors(manifest, tmp_path):
     run = subprocess.run([*command, "--read", tmp_path / "bad.png", *out], env=env, capture_output=True)
     message = run.stderr.decode("cp950")
     assert run.returncode == 1 and "不是能讀取的圖片" in message and "Traceback" not in message
+
+
+def test_gpu_load_rests_between_steps():
+    from train_utils import GpuLimit
+    import time
+    limit = GpuLimit("cpu", memory=0.5, load=0.5)
+    start = time.monotonic()
+    time.sleep(0.1)
+    limit.rest()
+    assert time.monotonic() - start >= 0.19

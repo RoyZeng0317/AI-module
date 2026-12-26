@@ -159,6 +159,41 @@ def run_cli(main) -> None:
         raise SystemExit(1) from None
 
 
+def fraction(text: str) -> float:
+    """argparse 用：大於 0、最多 1 的比例。"""
+    value = float(text)
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(f"必須大於 0、最多 1，收到 {text}")
+    return value
+
+
+class GpuLimit:
+    """讓訓練不要占滿顯示卡：限制顯存比例，並在每一步之後休息，降低溫度與風扇噪音。
+
+    memory=0.5 是整張卡的一半；超過會直接報顯存不足，不會去搶其他程式的顯存。
+    load=0.6 表示大約六成時間在運算，訓練時間會變成約 1/0.6 倍。
+    """
+
+    CONTEXT_GB = 0.5      # CUDA 本身的占用，不算在 PyTorch 的上限裡，先扣掉
+
+    def __init__(self, device: str, memory: float = 1.0, load: float = 1.0):
+        self.cuda, self.load = device.startswith("cuda"), load
+        if self.cuda and memory < 1:
+            total = torch.cuda.get_device_properties(device).total_memory / 2 ** 30
+            allowed = max(0.1, memory - self.CONTEXT_GB / total)
+            torch.cuda.set_per_process_memory_fraction(allowed, device)
+            print(f"顯存上限約 {memory * total:.1f}/{total:.1f} GB", flush=True)
+        self.started = time.monotonic()
+
+    def rest(self) -> None:
+        """每一步結束時呼叫。"""
+        if self.load < 1:
+            if self.cuda:
+                torch.cuda.synchronize()      # 等顯示卡真的算完，量到的時間才對
+            time.sleep((time.monotonic() - self.started) * (1 / self.load - 1))
+        self.started = time.monotonic()
+
+
 class Progress:
     """大資料集一輪要很久，每隔一段時間印一次進度與預估剩餘時間。"""
 

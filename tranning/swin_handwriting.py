@@ -36,7 +36,7 @@ from torch.utils.data import DataLoader, Dataset, Sampler
 
 from OCR import BLANK, _edit_distance
 from swin_detect import warmup_cosine
-from train_utils import Progress, open_image, positive_int, run_cli
+from train_utils import GpuLimit, Progress, fraction, open_image, positive_int, run_cli
 from swin_transformer import SwinBackbone, SwinConfig
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "swin_handwriting_runs"
@@ -486,8 +486,9 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
           init_from: Path | None = None, device: str | None = None, stem: str = "patch",
-          overwrite: bool = False) -> list[dict]:
+          overwrite: bool = False, gpu_memory: float = 1.0, gpu_load: float = 1.0) -> list[dict]:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    limit = GpuLimit(device, gpu_memory, gpu_load)
     out_dir = Path(out_dir)
     last = None
     if not resume and not overwrite and ((out_dir / "last.pt").exists() or (out_dir / "best_model.pt").exists()):
@@ -579,6 +580,7 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
             total += loss.item() * len(images)
             count += len(images)
             progress.update(step, loss.item())
+            limit.rest()
         result = evaluate(model, val_records, charset, s["batch_size"], s["budget"], device, seen)
         history.append({"epoch": epoch, "train_loss": total / count, "val_cer": result["cer"],
                         "by_source": result["by_source"], "by_seen": result["by_seen"]})
@@ -874,13 +876,15 @@ def main():
     parser.add_argument("--mix", type=float, default=0.2, help="把兩行接成一行的機率（中英混寫）")
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--grad-checkpoint", action="store_true")
+    parser.add_argument("--gpu-memory", type=fraction, default=1.0, help="最多用整張卡多少比例的顯存，例如 0.5")
+    parser.add_argument("--gpu-load", type=fraction, default=1.0, help="運算時間比例，例如 0.6；較安靜但較慢")
     args = parser.parse_args()
     if args.resume or args.train:
         if args.train and not args.val:
             parser.error("--train 需要搭配 --val")
         train(args.train, args.val, args.out_dir, args.preset, args.epochs, args.batch_size, args.budget, args.lr,
               args.mix, args.workers, args.grad_checkpoint, args.resume, args.init_from, stem=args.stem,
-              overwrite=args.overwrite)
+              overwrite=args.overwrite, gpu_memory=args.gpu_memory, gpu_load=args.gpu_load)
     elif args.evaluate:
         model, charset = load(args.out_dir)
         texts = args.out_dir / "train_texts.json"

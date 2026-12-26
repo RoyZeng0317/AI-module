@@ -158,6 +158,7 @@ python tranning/handwriting_data.py --synth 20000 --chars-dir data/tc_chars --co
 python tranning/swin_handwriting.py --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
 # 比較 CNN＋Swin：同樣的訓練指令多加 --stem conv，並換一個 --out-dir
 python tranning/swin_handwriting.py --resume          # 中斷後接續
+# 顯示卡只用約一半顯存、放慢步調降低噪音（--resume 時也要再加）：--gpu-memory 0.5 --gpu-load 0.6
 python tranning/swin_handwriting.py --read page.jpg   # 讀整頁；--json 附每個字的信心與候選字
 
 # 影像分類 data leakage 檢查與分層＋分組 k-fold（見 to_do_list.md #52）
