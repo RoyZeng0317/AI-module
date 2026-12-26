@@ -164,6 +164,8 @@ python tranning/swin_detect.py --detect photo.jpg
 python tranning/handwriting_data.py --download iam casia --out data/handwriting      # 需要 pip install pyarrow；先加 --limit 500 試跑
 python tranning/handwriting_data.py --synth 20000 --chars-dir data/tc_chars --corpus data/corpus_zh_starter.txt --out data/handwriting/tc
 python tranning/swin_handwriting.py --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
+# 資料少時直接學整行會學不起來：先用字型合成短字詞預訓練，再用 --init-from 接真實手寫
+python tranning/handwriting_data.py --synth 20000 --font C:/Windows/Fonts/kaiu.ttf C:/Windows/Fonts/msjh.ttc --corpus data/handwriting/iam/train.json data/handwriting/casia/train.json --min-len 1 --max-len 8 --out data/handwriting/short
 # 比較 CNN＋Swin：同樣的訓練指令多加 --stem conv，並換一個 --out-dir
 python tranning/swin_handwriting.py --resume          # 中斷後接續
 # 顯示卡只用約一半顯存、放慢步調降低噪音（--resume 時也要再加）：--gpu-memory 0.5 --gpu-load 0.6

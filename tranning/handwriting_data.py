@@ -202,6 +202,19 @@ class FontBank:
         return self._draw(char, size).rotate(rng.uniform(-4, 4), Image.Resampling.BILINEAR, fillcolor=255)
 
 
+class MixedBank:
+    """多個字型輪流用，每個字隨機挑一個有這個字的字型，避免只記得一種字體。"""
+
+    def __init__(self, banks: list):
+        self.banks = banks
+
+    def __call__(self, char, size, split, rng):
+        for bank in rng.sample(self.banks, len(self.banks)):
+            if (glyph := bank(char, size, split, rng)) is not None:
+                return glyph
+        return None
+
+
 # ---------------------------------------------------------------- 拼成文字行
 
 def render_line(text: str, bank, split: str, rng: random.Random, height: int = 96) -> tuple[Image.Image, str] | None:
@@ -236,8 +249,11 @@ def render_line(text: str, bank, split: str, rng: random.Random, height: int = 9
 
 def corpus_lines(corpus: Path, min_len: int = 6, max_len: int = 26) -> list[str]:
     """把語料切成一行長度的片段，保留標點與中英混排。"""
+    raw = Path(corpus).read_text(encoding="utf-8-sig")
+    # 也可以直接給訓練用的 manifest，拿裡面的句子來合成
+    paragraphs = [row["text"] for row in json.loads(raw)] if Path(corpus).suffix == ".json" else raw.splitlines()
     lines = []
-    for paragraph in Path(corpus).read_text(encoding="utf-8-sig").splitlines():
+    for paragraph in paragraphs:
         text = clean_text(paragraph)
         start = 0
         while len(text) - start >= min_len:
@@ -250,8 +266,14 @@ def corpus_lines(corpus: Path, min_len: int = 6, max_len: int = 26) -> list[str]
     return lines
 
 
-def synthesize(bank, corpus: Path, out: Path, count: int, source: str, seed: int = 0) -> None:
-    lines = corpus_lines(corpus)
+def synthesize(bank, corpora: list[Path], out: Path, count: int, source: str, seed: int = 0,
+               min_len: int = 6, max_len: int = 26) -> None:
+    lines = [line for corpus in corpora for line in corpus_lines(corpus, min_len, max_len)]
+    random.Random(seed).shuffle(lines)
+    lines = list(dict.fromkeys(lines))      # 重複的句子只留一次，驗證集才不會跟訓練集相同
+    if len(lines) < 10:
+        raise ValueError(f"語料去掉重複後只剩 {len(lines)} 種句子，內容太少，至少要 10 種")
+    trained = set()
     cut = len(lines) * 9 // 10        # 驗證集的句子取自語料後 10%，不跟訓練集重複
     for split, pool, n in (("train", lines[:cut], count), ("val", lines[cut:], max(1, count // 10))):
         rng = random.Random(f"{seed}-{split}")
@@ -260,11 +282,14 @@ def synthesize(bank, corpus: Path, out: Path, count: int, source: str, seed: int
         while len(records) < n and tries < n * 20:
             tries += 1
             result = render_line(rng.choice(pool), bank, split, rng)
-            if result is None:
+            # 字型缺字會被拿掉，不同句子可能因此變成一樣，所以要用最後的文字再比一次
+            if result is None or (split == "val" and result[1] in trained):
                 continue
             name = f"{split}/{len(records):06d}.png"
             result[0].save(out / name)
             records.append({"image": name, "text": result[1], "source": source})
+        if split == "train":
+            trained = {r["text"] for r in records}
         if len(records) < n:
             print(f"警告：{split} 只產生 {len(records)}/{n} 行，單字圖涵蓋的字太少")
         write_manifest(out / f"{split}.json", records)
@@ -277,8 +302,10 @@ def main():
     parser.add_argument("--synth", type=positive_int, metavar="N", help="合成 N 行訓練資料（另加 10%% 驗證）")
     parser.add_argument("--chars-dir", type=Path)
     parser.add_argument("--gnt-dir", type=Path)
-    parser.add_argument("--font", type=Path)
-    parser.add_argument("--corpus", type=Path)
+    parser.add_argument("--font", type=Path, nargs="+", help="可以給多個字型檔，隨機混用")
+    parser.add_argument("--corpus", type=Path, nargs="+", help="文字檔，或訓練用的 manifest（.json）")
+    parser.add_argument("--min-len", type=positive_int, default=6, help="合成的每行最少幾個字")
+    parser.add_argument("--max-len", type=positive_int, default=26, help="合成的每行最多幾個字")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not args.download and not args.synth:
@@ -289,10 +316,12 @@ def main():
         if not args.corpus or not (args.font or args.chars_dir or args.gnt_dir):
             parser.error("--synth 需要 --corpus，以及 --chars-dir、--gnt-dir 或 --font 其中之一")
         if args.font:
-            bank, source = FontBank(args.font), "font"
+            bank, source = MixedBank([FontBank(f) for f in args.font]), "font"
         else:
             bank, source = CharBank(args.chars_dir, args.gnt_dir), "chars"
-        synthesize(bank, args.corpus, args.out, args.synth, source)
+        if args.min_len > args.max_len:
+            parser.error("--min-len 不能大於 --max-len")
+        synthesize(bank, args.corpus, args.out, args.synth, source, min_len=args.min_len, max_len=args.max_len)
 
 
 if __name__ == "__main__":

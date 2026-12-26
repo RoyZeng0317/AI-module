@@ -480,7 +480,7 @@ def kfold_path(path, k=5, seed=42, target=None, group=None, out_dir=None) -> dic
     from kfold import stratified_group_kfold
     if path.is_dir():
         from kfold import make_folds, summarize
-        folds = make_folds(path, k, seed)
+        folds = make_folds(path, k, seed, group_regex=group)
         out = _out_dir(path, out_dir, "kfold")
         (out / "folds.json").write_text(json.dumps(folds, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"kind": "images", "source": _rel(path), "out_dir": _rel(out), "k": k,

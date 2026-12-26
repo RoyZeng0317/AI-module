@@ -219,3 +219,7 @@ output/cloud_computer/
 
 # 上網判斷模型的公開資料集（search_intent_data.py --download 可重新下載，不進版控）
 data/web_search/raw/
+# PCB 轉檔輸出（約 7GB，可重新產生）
+data/pcb_yolo/
+data/pcb_crops/
+data/pcb_split/

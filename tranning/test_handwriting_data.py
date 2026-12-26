@@ -89,9 +89,21 @@ def test_missing_glyphs_are_removed_from_the_label_too(chars):
 
 def test_synthesize_and_short_corpus(chars, tmp_path):
     corpus = tmp_path / "c.txt"
-    corpus.write_text("我的字寫得很好看\n" * 30, encoding="utf-8")
-    hd.synthesize(hd.CharBank(chars), corpus, tmp_path / "out", 10, "chars")
+    texts = ["".join("我字"[n >> i & 1] for i in range(8)) for n in range(256)]
+    corpus.write_text("\n".join(texts), encoding="utf-8")
+    hd.synthesize(hd.CharBank(chars), [corpus], tmp_path / "out", 10, "chars")
     assert len(json.loads((tmp_path / "out/train.json").read_text(encoding="utf-8"))) == 10
+    train, val = ({r["text"] for r in json.loads((tmp_path / f"out/{s}.json").read_text(encoding="utf-8"))}
+                  for s in ("train", "val"))
+    assert not train & val
+    # manifest 也能當語料，並且可以限制成很短的字詞
+    hd.synthesize(hd.MixedBank([hd.CharBank(chars)]), [tmp_path / "out/train.json"], tmp_path / "short", 10, "chars",
+                  min_len=1, max_len=3)
+    short = json.loads((tmp_path / "short/train.json").read_text(encoding="utf-8"))
+    assert short and max(len(r["text"]) for r in short) <= 3
+    corpus.write_text("我的字寫得很好看\n" * 30, encoding="utf-8")
+    with pytest.raises(ValueError, match="太少"):
+        hd.synthesize(hd.CharBank(chars), [corpus], tmp_path / "same", 10, "chars")
     corpus.write_text("短", encoding="utf-8")
     with pytest.raises(ValueError, match="太少"):
-        hd.synthesize(hd.CharBank(chars), corpus, tmp_path / "out2", 10, "chars")
+        hd.synthesize(hd.CharBank(chars), [corpus], tmp_path / "out2", 10, "chars")
