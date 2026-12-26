@@ -30,7 +30,9 @@ Usage:
 import argparse
 import json
 import random
+import re
 import string
+import unicodedata
 from pathlib import Path
 
 from data_split import assign_groups
@@ -147,7 +149,9 @@ def split_pairs(entries: list[dict], val_ratio: float, seed: int = 42) -> tuple[
     first = {}
     for i, entry in enumerate(entries):
         for field in ("prompt", "reply"):
-            key = field, "".join(entry[field].split()).lower()
+            # 只差空白、大小寫、全半形或標點的算同一句
+            plain = unicodedata.normalize("NFKC", entry[field]).lower()
+            key = field, re.sub(r"[\W_]+", "", plain) or plain
             parent[root(i)] = root(first.setdefault(key, i))
     parts = assign_groups([root(i) for i in range(len(entries))], {"train": 1 - val_ratio, "val": val_ratio}, seed)
     return tuple([e for e, part in zip(entries, parts) if part == name] for name in ("train", "val"))

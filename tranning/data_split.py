@@ -70,7 +70,9 @@ def assign_groups(keys: list, ratios: dict, seed: int = 42) -> list:
         raise ValueError(f"只有 {len(sizes)} 組不同來源的資料，分不成 {len(ratios)} 份（{'、'.join(ratios)}）")
     groups = sorted(sizes, key=str)
     random.Random(seed).shuffle(groups)
-    groups.sort(key=lambda g: -sizes[g])        # 大組先放，比例比較準；一樣大的維持洗牌後的順序
+    # 大致由大到小放，比例比較準；加一點亂數，換 seed 才會換到不同的組
+    rng = random.Random(seed)
+    groups.sort(key=lambda g: -sizes[g] * rng.uniform(0.3, 1))
     total, placed, where = sum(ratios.values()), Counter(), {}
     for position, group in enumerate(groups):
         empty = [name for name in ratios if not placed[name]]
@@ -105,6 +107,12 @@ def split_dataset(source: Path, output: Path, train: float = 0.7, val: float = 0
     classes = list_classes(source)
     if not classes:
         raise ValueError(f"No class subfolders found under {source}")
+
+    old = next((p for name in ("train", "val", "test") for p in (output / name).rglob("*")
+                if p.suffix.lower() in IMAGE_EXTS), None)
+    if old:
+        raise FileExistsError(f"{output} 已經有切分好的圖片（{old.name} 等）。混進舊的切分會造成資料洩漏，"
+                              "請換一個輸出資料夾，或先自行清空")
 
     ratios = {"train": train, "val": val, "test": test}
     assert abs(sum(ratios.values()) - 1.0) < 1e-6, "train+val+test must sum to 1.0"

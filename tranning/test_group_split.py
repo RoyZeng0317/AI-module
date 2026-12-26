@@ -22,6 +22,32 @@ def test_groups_stay_together_and_every_part_gets_data():
         assign_groups(["same"] * 50, {"train": 0.8, "val": 0.2})
 
 
+def test_another_seed_holds_out_other_groups():
+    sizes = [1200, 1199, 600, 499, 245, 240, 239, 238, 237, 128]
+    keys = [i for i, n in enumerate(sizes) for _ in range(n)]
+    ratios = {"train": 0.7, "val": 0.15, "test": 0.15}
+    held = set()
+    for seed in range(20):
+        parts = assign_groups(keys, ratios, seed)
+        assert 0.5 < parts.count("train") / len(keys) < 0.85
+        held.add(frozenset(k for k, p in zip(keys, parts) if p == "val"))
+    assert len(held) > 5
+
+
+def test_rotated_phone_photo_keeps_correct_boxes(tmp_path):
+    photo = Image.new("RGB", (200, 100))          # 直拍：看起來是 100x200
+    exif = photo.getexif()
+    exif[274] = 6
+    for i in range(2):
+        photo.save(tmp_path / f"p{i}.jpg", exif=exif)
+        (tmp_path / f"p{i}.xml").write_text("<annotation><object><name>short</name><bndbox><xmin>10</xmin><ymin>150</ymin>"
+                                            "<xmax>90</xmax><ymax>190</ymax></bndbox></object></annotation>")
+    pcb.prep_yolo(tmp_path, tmp_path, tmp_path / "out", val_ratio=0.5)
+    label = next((tmp_path / "out" / "labels").rglob("*.txt")).read_text()
+    assert [float(v) for v in label.split()] == pytest.approx([0, 0.5, 0.85, 0.8, 0.2])
+    assert pcb.prep(tmp_path, tmp_path, tmp_path / "crops") == {"short": 2}
+
+
 def _pku(root, normalized=False):
     """每塊板子一張原圖＋擴增版；valid/test 放擴增版，而且跟 train 有同名檔案，和真實資料集一樣。"""
     for split in ("train", "valid", "test"):
@@ -71,6 +97,8 @@ def test_grouped_image_split_is_shared_by_all_classes(tmp_path):
     split_dataset(tmp_path / "in", tmp_path / "out", 0.5, 0.25, 0.25, group_regex="^(.+?)__")
     where = {(p.stem.split("__")[0], p.parts[-3]) for p in (tmp_path / "out").rglob("*.jpg")}
     assert len(where) == 8 and len({s for _, s in where}) == 3
+    with pytest.raises(FileExistsError):          # 再切一次會跟舊的混在一起
+        split_dataset(tmp_path / "in", tmp_path / "out", 0.5, 0.25, 0.25, group_regex="^(.+?)__")
     with pytest.raises(ValueError, match="不符合"):
         split_dataset(tmp_path / "in", tmp_path / "out2", 0.5, 0.25, 0.25, group_regex="board(.+)")
 
@@ -87,6 +115,16 @@ def test_typos_are_added_after_splitting(tmp_path, monkeypatch):
     assert len({r["reply"] for r in val}) == 10 and not {r["reply"] for r in train} & {r["reply"] for r in val}
     assert source.read_bytes() == before        # 原始資料沒被改掉
     assert all(r in json.loads(before) for r in val)
+
+
+def test_same_sentence_with_other_punctuation_stays_together():
+    rows = [{"prompt": p, "reply": str(i)} for i, p in enumerate(
+        ["Ok, got it.", "ok got it", "好嗎？", "好嗎?", "？", "！", "a", "b", "c", "d"])]
+    for seed in range(10):
+        train, val = typo_augment.split_pairs(rows, 0.3, seed)
+        assert len(train) + len(val) == 10
+        for i in (0, 2):
+            assert (rows[i] in val) == (rows[i + 1] in val)
 
 
 def test_region_refer_keeps_a_scene_in_one_part(tmp_path, monkeypatch):

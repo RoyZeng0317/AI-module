@@ -445,7 +445,7 @@ def split_path(path, ratios=(0.7, 0.15, 0.15), seed=42, target=None, group=None,
         if len(ratios) != 3:
             raise ValueError("影像資料夾拆分需要 3 個比例（train val test）")
         out = _out_dir(path, out_dir, "split")
-        summary = split_dataset(path, out, *ratios, seed=seed)
+        summary = split_dataset(path, out, *ratios, seed=seed, group_regex=group)   # 圖片資料夾的 --group 是檔名正規式
         leak = check_split_leakage(out)
         counts = {s: sum(c.get(s, 0) for c in summary.values()) for s in SPLIT_NAMES}
         return {"kind": "images", "source": _rel(path), "out_dir": _rel(out), "counts": counts,
@@ -700,7 +700,7 @@ def main():
         p.add_argument("path", type=Path)
         p.add_argument("--target", help="目標／標籤欄位（不給會自動猜 label/class/score…）")
         if name != "analyze":
-            p.add_argument("--group", help="分組欄位：同一組不跨 split／fold")
+            p.add_argument("--group", help="分組欄位：同一組不跨 split／fold；圖片資料夾則是檔名的正規式，例如 ^(.+?)__")
             p.add_argument("--seed", type=int, default=42)
             p.add_argument("--out-dir", type=Path)
         if name == "split":

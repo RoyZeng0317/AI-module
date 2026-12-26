@@ -11,8 +11,7 @@ short/spur/spurious_copper）→ 兩種輸出格式都支援，資料集由使�
          python pcb_defect_train.py --data data/pcb_yolo/data.yaml
 
   3. PKU 擴增版（{train,valid,test}/{images,labels}，txt 標註）：原本的切分會洩漏，合併後以板子為單位重切。
-         python pcb_dataset_prep.py --pku-dir "data/pcb/archive/PKU-Market-PCB(Data enhanced version)" \\
-             --yolo-out data/pcb_yolo --val-ratio 0.15 --test-ratio 0.15
+         python pcb_dataset_prep.py --pku-dir "data/pcb/archive/PKU-Market-PCB(Data enhanced version)" --yolo-out data/pcb_yolo --val-ratio 0.15 --test-ratio 0.15
 
 同一塊板子的照片只會出現在 train、val、test 其中一份（板號由檔名判斷，其他命名用 --group-regex）。
 兩種模式互不影響，也不動舊的合成色塊資料（data/dataset/、image_classifier_runs/）。
@@ -44,6 +43,13 @@ def _groups(stems: list, group_regex: str | None) -> list:
     return [key or stem for stem, key in zip(stems, keys)]
 
 
+def _size(path: Path) -> tuple:
+    """看圖時的寬高：手機直拍的照片會用 EXIF 標記轉向，標註工具、cv2 與 YOLO 都是看轉正後的圖。"""
+    with Image.open(path) as img:
+        w, h = img.size
+        return (h, w) if img.getexif().get(274, 1) >= 5 else (w, h)
+
+
 def _parse_annotations(images: Path, annotations: Path):
     """讀所有找得到對應圖片的 VOC XML，回傳 [(stem, 圖片路徑, w, h, [(name, x1, y1, x2, y2), ...]), ...]。"""
     files = {p.stem: p for p in images.rglob("*") if p.suffix.lower() in IMAGE_EXTS}
@@ -53,8 +59,7 @@ def _parse_annotations(images: Path, annotations: Path):
         if img_path is None:
             continue
         try:
-            with Image.open(img_path) as img:
-                w, h = img.size
+            w, h = _size(img_path)
         except OSError:
             continue
         objs = []
@@ -94,8 +99,7 @@ def _parse_pku(root: Path):
     boxes = [v for *_, values in rows for v in values]
     normalized = all(0 <= x <= 1 for v in boxes for x in v[1:])      # 編號 cx cy w h；否則是 x1 y1 x2 y2 編號
     for stem, path, name, values in rows:
-        with Image.open(path) as img:
-            w, h = img.size
+        w, h = _size(path)
         objs = []
         for v in values:
             ids[name].add(int(v[0] if normalized else v[4]))
@@ -202,7 +206,7 @@ def main():
     if a.pku_dir:
         if not a.yolo_out:
             ap.error("--pku-dir 需要搭配 --yolo-out")
-        counts = write_yolo(_parse_pku(a.pku_dir), a.yolo_out, a.classes or PCB_CLASSES, a.val_ratio, a.seed,
+        counts = write_yolo(_parse_pku(a.pku_dir), a.yolo_out, [c.lower() for c in a.classes or PCB_CLASSES], a.val_ratio, a.seed,
                             a.test_ratio, a.group_regex)
     elif not (a.images and a.annotations):
         ap.error("請給 --images 與 --annotations，或 --pku-dir")
