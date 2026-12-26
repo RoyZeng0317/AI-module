@@ -24,6 +24,7 @@ WINDOW = 30
 FEATURES = ["漲跌幅", "收盤／當日均價", "收盤／5日均價", "收盤／20日均價", "成交值／20日均值"]
 WARMUP = 19          # 20 日均線需要先有 19 天
 PRICE_LIMIT = 0.1005  # 台股漲跌幅上限 10%，超過的一定是分割、減資或除權息，不是真的漲跌
+LEVERAGED_LIMIT = 0.2005  # 國內兩倍槓桿 ETF（代號結尾是 L，例如 00631L）的上限是 20%
 VAL_START, TEST_START = "2023-01-01", "2025-01-01"
 
 
@@ -60,12 +61,16 @@ def read_prices(path):
     return data.reset_index(drop=True)
 
 
-def make_samples(data):
+def price_limit(code):
+    return LEVERAGED_LIMIT if code.upper().endswith("L") else PRICE_LIMIT
+
+
+def make_samples(data, limit=PRICE_LIMIT):
     """回傳 x、y、答案日期、答案是否可用；最後一筆的答案是還沒發生的下一個交易日。"""
     if len(data) < WARMUP + WINDOW:
         raise SystemExit(f"至少需要 {WARMUP + WINDOW} 個交易日，只有 {len(data)} 個")
     change = data["close"].pct_change().fillna(0)
-    event = change.abs() > PRICE_LIMIT
+    event = change.abs() > limit
     change = change.mask(event, 0)
     price = (1 + change).cumprod()    # 去掉分割、減資造成的假漲跌
     average = data["value"] / data["volume"]
@@ -161,7 +166,7 @@ def print_score(result):
 
 
 def print_prediction(code, data, model, result):
-    x = make_samples(data)[0]
+    x = make_samples(data, price_limit(code))[0]
     chance = float(model.predict(x[-1:], verbose=0)[0, 0])
     print(f"\n{code} 資料到 {data['date'].iloc[-1]:%Y-%m-%d}，收盤 {data['close'].iloc[-1]:g} 元")
     print(f"下一個交易日預測：{'上漲' if chance >= 0.5 else '未上漲（下跌或平盤）'}")
@@ -176,7 +181,7 @@ def train(code, epochs=40, seed=0, data_dir=DATA_DIR, out_dir=OUT_DIR, verbose=2
     from tensorflow import keras
     keras.utils.set_random_seed(seed)
     data = read_prices(find_file(code, data_dir))
-    x, y, dates, usable = make_samples(data)
+    x, y, dates, usable = make_samples(data, price_limit(code))
     known_x, known_y = x[:-1][usable], y[usable]
     best, result = backtest(known_x, known_y, dates[usable], epochs, verbose)
     print_score(result)
@@ -220,6 +225,7 @@ def main():
     args = parser.parse_args()
     if not args.stock.isalnum():
         parser.error("--stock 只能是股票代號，例如 6116")
+    args.stock = args.stock.upper()   # 00631l 也能用
     if args.epochs < 1:
         parser.error("--epochs 至少要 1")
     if not 0 <= args.seed < 2 ** 32:
