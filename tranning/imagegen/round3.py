@@ -76,6 +76,21 @@ def draw_shape(color, shape, x, y, size):
     return image
 
 
+def draw_figure(rng, index):
+    """隨機的單色圖案：只練習顏色與邊緣，不屬於八種形狀。"""
+    color = list(COLORS)[index % len(COLORS)]
+    image = Image.new("RGB", (SIZE, SIZE), "white")
+    points = [(rng.randint(5, 58), rng.randint(5, 58)) for _ in range(rng.randint(3, 6))]
+    cx, cy = (sum(p[k] for p in points) / len(points) for k in (0, 1))
+    if index // len(COLORS) % 3 == 0:
+        (x0, y0), (x1, y1) = points[:2]
+        box = (min(x0, x1), min(y0, y1), max(x0, x1, min(x0, x1) + 8), max(y0, y1, min(y0, y1) + 8))
+        ImageDraw.Draw(image).ellipse(box, fill=COLORS[color])
+    else:
+        ImageDraw.Draw(image).polygon(sorted(points, key=lambda p: math.atan2(p[1] - cy, p[0] - cx)), fill=COLORS[color])
+    return image, color
+
+
 def build(folder, variants=150, figures=4000, seed=2026):
     """寫出 tokenizer.json（第一階段）、painter.json（第二階段）、val.json（挑選與驗收用）。"""
     folder = Path(folder)
@@ -114,16 +129,7 @@ def build(folder, variants=150, figures=4000, seed=2026):
                 # 有時只說顏色、有時只說形狀，讓兩者分開學
                 rows["painter"].append({"image": path, "caption": rng.choices([color + shape, color, shape], [6, 2, 2])[0]})
     for index in range(figures):
-        color = list(COLORS)[index % len(COLORS)]
-        image = Image.new("RGB", (SIZE, SIZE), "white")
-        points = [(rng.randint(5, 58), rng.randint(5, 58)) for _ in range(rng.randint(3, 6))]
-        cx, cy = (sum(p[k] for p in points) / len(points) for k in (0, 1))
-        if index // len(COLORS) % 3 == 0:
-            (x0, y0), (x1, y1) = points[:2]
-            box = (min(x0, x1), min(y0, y1), max(x0, x1, min(x0, x1) + 8), max(y0, y1, min(y0, y1) + 8))
-            ImageDraw.Draw(image).ellipse(box, fill=COLORS[color])
-        else:
-            ImageDraw.Draw(image).polygon(sorted(points, key=lambda p: math.atan2(p[1] - cy, p[0] - cx)), fill=COLORS[color])
+        image, color = draw_figure(rng, index)
         path = save(image, f"figure_{index:05d}.png")
         rows["tokenizer"].append({"image": path, "caption": color + "圖案"})
         rows["painter"].append({"image": path, "caption": color + "圖案"})
@@ -207,12 +213,12 @@ def _contact_sheet(paths, path):
     sheet.save(path)
 
 
-def evaluate_model(model_dir, split, out_dir, seeds=(201, 202, 203), device=None):
+def evaluate_model(model_dir, split, out_dir, seeds=(201, 202, 203), device=None, **sampling):
     from tranning.imagegen import direct_draw
     targets, paths = combos(split), []
     for seed in seeds:
         folder = Path(out_dir) / f"{split}_{seed}"
-        paths += direct_draw.generate([c + s for c, s in targets], model_dir, folder, seed=seed, device=device)
+        paths += direct_draw.generate([c + s for c, s in targets], model_dir, folder, seed=seed, device=device, **sampling)
     all_targets = targets * len(seeds)
     _contact_sheet(paths, Path(out_dir) / f"{split}.png")
     images = []
@@ -316,18 +322,16 @@ def limit_gpu(vram_gb):
     torch.cuda.set_per_process_memory_fraction(min(1.0, vram_gb * 2 ** 30 / total))
 
 
-def main():
-    parser = argparse.ArgumentParser(description="直接生圖第三輪：一行指令完成訓練與評分")
-    parser.add_argument("--run-dir", type=Path, default=RUN_DIR)
+def add_limits(parser):
     parser.add_argument("--batch-size", type=int, default=32, help="顯示記憶體不足時改成 16")
-    parser.add_argument("--codebook-size", type=int, default=2048)
-    parser.add_argument("--tokenizer-epochs", type=int, default=15)
-    parser.add_argument("--painter-epochs", type=int, default=20)
     parser.add_argument("--vram-gb", type=float, default=3.5, help="顯存上限（GB），預設約用 8GB 卡的一半")
     parser.add_argument("--pace", type=float, default=.6, help="顯示卡工作時間比例；調低更安靜但更慢，1 為全速")
     parser.add_argument("--cpu-cores", type=int, default=0, help="最多使用幾個 CPU 邏輯核心，預設四分之一")
     parser.add_argument("--allow-cpu", action="store_true", help="沒有 GPU 也執行（會非常慢）")
-    args = parser.parse_args()
+
+
+def run_limited(parser, args, work):
+    """套用 CPU／顯存限制後執行 work()，常見錯誤改成看得懂的訊息。"""
     if not 0 < args.pace <= 1 or args.vram_gb <= 0:
         parser.error("--pace 必須大於 0、不超過 1，--vram-gb 必須大於 0")
     if args.cpu_cores < 0:
@@ -350,9 +354,7 @@ def main():
     try:
         if torch.cuda.is_available():
             limit_gpu(args.vram_gb)
-        run(args.run_dir, tokenizer_epochs=args.tokenizer_epochs, painter_epochs=args.painter_epochs,
-            batch_size=args.batch_size, codebook_size=args.codebook_size,
-            pace=args.pace)
+        work()
         if torch.cuda.is_available():
             print(f"最多同時保留顯存：{torch.cuda.max_memory_reserved() / 2 ** 30:.1f}GB", flush=True)
     except torch.cuda.OutOfMemoryError:
@@ -361,6 +363,19 @@ def main():
         parser.exit(1, f"錯誤：{exc}\n")
     except KeyboardInterrupt:
         parser.exit(1, "\n已中斷。再執行同一行指令就會從沒做完的步驟繼續\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="直接生圖第三輪：一行指令完成訓練與評分")
+    parser.add_argument("--run-dir", type=Path, default=RUN_DIR)
+    parser.add_argument("--codebook-size", type=int, default=2048)
+    parser.add_argument("--tokenizer-epochs", type=int, default=15)
+    parser.add_argument("--painter-epochs", type=int, default=20)
+    add_limits(parser)
+    args = parser.parse_args()
+    run_limited(parser, args, lambda: run(
+        args.run_dir, tokenizer_epochs=args.tokenizer_epochs, painter_epochs=args.painter_epochs,
+        batch_size=args.batch_size, codebook_size=args.codebook_size, pace=args.pace))
 
 
 if __name__ == "__main__":

@@ -40,7 +40,8 @@ from torchvision.transforms.functional import pil_to_tensor, to_pil_image
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "direct_runs" / "default"  # 驗收通過的模型才放這裡
 PAD, UNK = 0, 1
 DEFAULTS = {"image_size": 64, "downsample": 4, "codebook_size": 256, "code_dim": 64, "channels": 64,
-            "max_text": 32, "dim": 256, "layers": 6, "heads": 8, "dropout": 0.1}
+            "max_text": 32, "dim": 256, "layers": 6, "heads": 8, "dropout": 0.1,
+            "grid_pos": False, "token_noise": 0.0}  # 後兩項第四輪加入，舊模型的設定檔沒有
 
 
 # ── 第一階段：圖片 <-> 圖塊編號 ──────────────────────────────────────────────
@@ -171,9 +172,21 @@ class PromptPainter(nn.Module):
         self.image_emb = nn.Embedding(cfg["codebook_size"] + 1, dim)  # 最後一個編號是「開始畫」
         self.start = cfg["codebook_size"]
         self.pos = nn.Parameter(torch.randn(self.max_text + self.n_image, dim) * 0.02)
+        self.token_noise = cfg.get("token_noise", 0.0)
+        if cfg.get("grid_pos"):  # 分開學「第幾列」與「第幾行」，上下對齊與長寬比較容易學
+            side = cfg["image_size"] // cfg["downsample"]
+            self.row = nn.Parameter(torch.randn(side, 1, dim) * 0.02)
+            self.col = nn.Parameter(torch.randn(1, side, dim) * 0.02)
+        else:
+            self.row = self.col = None
         self.blocks = nn.ModuleList(Block(dim, cfg["heads"], cfg["dropout"]) for _ in range(cfg["layers"]))
         self.ln = nn.LayerNorm(dim)
         self.head = nn.Linear(dim, cfg["codebook_size"])
+
+    def _positions(self):
+        if self.row is None:
+            return self.pos
+        return self.pos + F.pad((self.row + self.col).flatten(0, 1), (0, 0, self.max_text, 0))
 
     def _run(self, x, pasts=None):
         new = []
@@ -185,13 +198,17 @@ class PromptPainter(nn.Module):
     def forward(self, text, ids):
         start = torch.full_like(ids[:, :1], self.start)
         x = torch.cat([self.text_emb(text), self.image_emb(torch.cat([start, ids[:, :-1]], 1))], 1)
-        h, _ = self._run(x + self.pos)
+        h, _ = self._run(x + self._positions())
         return self.head(h[:, self.max_text:])
 
     def loss(self, text, ids):
         if self.training:  # 10% 不給提示詞，生圖時才能放大「有提示詞」與「沒提示詞」的差異
             text = text.masked_fill(torch.rand(len(text), 1, device=text.device) < 0.1, PAD)
-        return F.cross_entropy(self(text, ids).flatten(0, 1), ids.flatten())
+        shown = ids
+        if self.training and self.token_noise:  # 看到的前文偶爾是錯的，生圖時前面畫歪才拉得回來
+            wrong = torch.rand(ids.shape, device=ids.device) < self.token_noise
+            shown = torch.where(wrong, torch.randint_like(ids, self.start), ids)
+        return F.cross_entropy(self(text, shown).flatten(0, 1), ids.flatten())
 
     @torch.no_grad()
     def paint(self, text, seeds, temperature=0.85, top_k=8, guidance=1.5):
@@ -200,7 +217,8 @@ class PromptPainter(nn.Module):
         gens = [torch.Generator().manual_seed(s) for s in seeds]
         both = torch.cat([text, torch.full_like(text, PAD)])
         start = torch.full((2 * n, 1), self.start, device=text.device)
-        x = torch.cat([self.text_emb(both), self.image_emb(start)], 1) + self.pos[:self.max_text + 1]
+        pos = self._positions()
+        x = torch.cat([self.text_emb(both), self.image_emb(start)], 1) + pos[:self.max_text + 1]
         pasts, out = None, []
         for step in range(self.n_image):
             h, pasts = self._run(x, pasts)
@@ -215,7 +233,7 @@ class PromptPainter(nn.Module):
             pick = pick.to(text.device)
             out.append(pick)
             if step + 1 < self.n_image:
-                x = self.image_emb(pick.repeat(2, 1)) + self.pos[self.max_text + 1 + step]
+                x = self.image_emb(pick.repeat(2, 1)) + pos[self.max_text + 1 + step]
         return torch.cat(out, 1)
 
 
@@ -248,13 +266,22 @@ def load_manifest(path, image_size):
     return torch.stack(images), captions  # uint8，用到時才轉 float，省記憶體
 
 
+def _rest(started, pace, device):
+    """依 pace 休息，讓顯示卡工作時間約為設定的比例。"""
+    if pace < 1:
+        if device == "cuda":
+            torch.cuda.synchronize()  # 等這一步真的算完，才知道要休息多久
+        time.sleep((time.monotonic() - started) * (1 / pace - 1))
+
+
 def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, patience, deadline, device, half=False,
-         pace=1.0):
+         pace=1.0, refresh=None):
     """共用訓練迴圈：只保留驗證 loss 最低的權重，連續 patience 輪沒進步就停。
 
     half：在 GPU 上用 bfloat16 省時間與記憶體。只給第二階段用；第一階段要把顏色與邊緣還原到
     很準，bfloat16 在接近 1 的地方每格約差 0.004，所以維持 float32。
     pace：顯示卡工作時間的比例；0.6 表示每一步算完後休息，讓使用率約為六成，溫度與風扇聲較低。
+    refresh：refresh(輪數) 回傳那一輪的新教材，張數必須固定；第一輪用 train_set。
     """
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     train_loader = DataLoader(train_set, batch_size, shuffle=True)
@@ -268,6 +295,11 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
             return step(*(t.to(device) for t in batch))
 
     for epoch in range(1, epochs + 1):
+        if refresh and epoch > 1:
+            fresh = refresh(epoch)
+            if len(fresh) != len(train_set):
+                raise ValueError(f"每輪教材張數必須相同：{len(train_set)} → {len(fresh)}")
+            train_loader = DataLoader(fresh, batch_size, shuffle=True)
         model.train()
         total = 0.0
         for batch in train_loader:
@@ -281,10 +313,7 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
             opt.step()
             schedule.step()
             total += loss.item() * len(batch[0])
-            if pace < 1:
-                if device == "cuda":
-                    torch.cuda.synchronize()  # 等這一步真的算完，才知道要休息多久
-                time.sleep((time.monotonic() - started) * (1 / pace - 1))
+            _rest(started, pace, device)
         model.eval()
         with torch.no_grad():
             val = sum(run(b).item() * len(b[0]) for b in val_loader) / len(val_set)
@@ -308,8 +337,11 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
 
 def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, painter_epochs=60, batch_size=16,
           lr=3e-4, patience=10, max_seconds=0, seed=42, device=None,
-          tokenizer_from=None, pace=1.0, **overrides):
-    """painter_epochs=0 只訓練第一階段；tokenizer_from 沿用驗收過的第一階段（設定也一併沿用）。"""
+          tokenizer_from=None, pace=1.0, redraw=None, **overrides):
+    """painter_epochs=0 只訓練第一階段；tokenizer_from 沿用驗收過的第一階段（設定也一併沿用）。
+
+    redraw(輪數) 回傳 (uint8 圖片 tensor, 說明清單)：第二階段每輪改用新畫的圖，manifest 則是第一輪的教材。
+    """
     if not 0 < pace <= 1:
         raise ValueError("pace 必須大於 0、不超過 1")
     cfg = {**DEFAULTS, **overrides}
@@ -354,14 +386,26 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
         return {"seconds": round(time.monotonic() - began, 1), "tokenizer": stage1}
 
     def to_ids(batch):
-        return torch.cat([tokenizer.encode(b.to(device).float() / 255).cpu() for b in batch.split(batch_size)])
+        ids = []
+        for part in batch.split(batch_size):
+            started = time.monotonic()
+            ids.append(tokenizer.encode(part.to(device).float() / 255).cpu())
+            _rest(started, pace, device)
+        return torch.cat(ids)
+
+    def refresh(epoch):
+        new_images, new_captions = redraw(epoch)
+        unknown = set("".join(new_captions)) - set(vocab)
+        if unknown:
+            raise ValueError(f"新教材有第一輪沒出現過的字：{'、'.join(sorted(unknown))}")
+        return TensorDataset(encode_text(new_captions, vocab, cfg["max_text"]), to_ids(new_images))
 
     train_set = TensorDataset(encode_text(captions, vocab, cfg["max_text"]), to_ids(images))
     val_set = TensorDataset(encode_text(val_captions, vocab, cfg["max_text"]), to_ids(val_images))
     painter = PromptPainter(cfg, len(vocab) + 2).to(device)
     stage2 = _fit("逐塊作畫", painter, painter.loss, train_set, val_set, out_dir / "painter.pt",
                   painter_epochs, batch_size, lr, patience, deadline, device, half=True,
-                  pace=pace)
+                  pace=pace, refresh=refresh if redraw else None)
 
     summary = {"device": device, "seconds": round(time.monotonic() - began, 1), "seed": seed,
                "parameters": sum(p.numel() for m in (tokenizer, painter) for p in m.parameters()),
@@ -476,7 +520,7 @@ def main():
     parser.add_argument("--patience", type=int, default=10)
     parser.add_argument("--max-seconds", type=float, default=0, help="兩階段合計的時間上限，0＝不限")
     for name, value in DEFAULTS.items():
-        parser.add_argument(f"--{name.replace('_', '-')}", type=type(value), default=value)
+        parser.add_argument(f"--{name.replace('_', '-')}", **({"action": argparse.BooleanOptionalAction} if isinstance(value, bool) else {"type": type(value)}), default=value)
     args = parser.parse_args()
     if sum(map(bool, (args.train, args.generate, args.reconstruct))) != 1:
         parser.error("請在 --train、--reconstruct 與 --generate 之中選一個")
