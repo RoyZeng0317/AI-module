@@ -36,7 +36,7 @@ from torch.utils.data import DataLoader, Dataset, Sampler
 
 from OCR import BLANK, _edit_distance
 from swin_detect import warmup_cosine
-from train_utils import GpuLimit, Progress, fraction, open_image, positive_int, run_cli
+from train_utils import GpuLimit, Progress, fraction, limit_cpu, open_image, positive_int, run_cli
 from swin_transformer import SwinBackbone, SwinConfig
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "swin_handwriting_runs"
@@ -890,7 +890,9 @@ def main():
     parser.add_argument("--grad-checkpoint", action="store_true")
     parser.add_argument("--gpu-memory", type=fraction, default=1.0, help="最多用整張卡多少比例的顯存，例如 0.5")
     parser.add_argument("--gpu-load", type=fraction, default=1.0, help="運算時間比例，例如 0.6；較安靜但較慢")
+    parser.add_argument("--cpu", type=fraction, default=0.4, help="最多用多少比例的 CPU 核心，1 = 不限制")
     args = parser.parse_args()
+    limit_cpu(args.cpu)
     if args.resume or args.train:
         if args.train and not args.val:
             parser.error("--train 需要搭配 --val")

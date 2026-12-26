@@ -400,3 +400,15 @@ def test_gpu_memory_limit_leaves_room_for_cuda_itself(monkeypatch):
     GpuLimit("cuda", memory=0.5)
     GpuLimit("cuda:1", memory=0.5)
     assert calls == [(0.4375, 0), (0.4375, 1)]
+
+
+def test_cpu_limit_in_a_separate_process():
+    import os
+    import subprocess
+    import sys
+    if not hasattr(os, "sched_getaffinity"):
+        pytest.skip("Windows 另外在實機確認")
+    code = "import os, train_utils as t; n = t.limit_cpu(0.01); print(n, len(os.sched_getaffinity(0)))"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                         cwd=os.path.dirname(os.path.abspath(__file__))).stdout
+    assert out.splitlines()[-1] == "1 1"

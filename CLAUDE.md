@@ -168,7 +168,7 @@ python tranning/swin_handwriting.py --train data/handwriting/iam/train.json data
 python tranning/handwriting_data.py --synth 20000 --font C:/Windows/Fonts/kaiu.ttf C:/Windows/Fonts/msjh.ttc --corpus data/handwriting/iam/train.json data/handwriting/casia/train.json --min-len 1 --max-len 8 --out data/handwriting/short
 # 預設架構是 CNN 前段＋Swin（--stem deep）；原版 Swin（--stem patch）資料少時學不起來，見 ErrorLog 2026-12-26
 python tranning/swin_handwriting.py --resume          # 中斷後接續
-# 顯示卡只用約一半顯存、放慢步調降低噪音（--resume 時也要再加）：--gpu-memory 0.5 --gpu-load 0.6
+# 顯示卡只用約一半顯存、放慢步調降低噪音（--resume 時也要再加）：--gpu-memory 0.5 --gpu-load 0.6；CPU 預設最多用四成核心（--cpu 0.4）
 python tranning/swin_handwriting.py --read page.jpg   # 讀整頁；--json 附每個字的信心與候選字
 
 # 影像分類 data leakage 檢查與分層＋分組 k-fold（見 to_do_list.md #52）

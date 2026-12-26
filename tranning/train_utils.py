@@ -167,6 +167,40 @@ def fraction(text: str) -> float:
     return value
 
 
+def limit_cpu(share: float) -> int:
+    """這個程序（含之後開的子程序）最多用多少比例的 CPU 核心，並降低優先權。回傳可用的核心數。
+
+    只調執行緒數擋不住：PyTorch、OpenCV、資料讀取各開各的。限制可用核心才是真正的上限。
+    """
+    total = os.cpu_count() or 1
+    cores = max(1, int(total * share))
+    if share >= 1:
+        return total
+    if sys.platform == "win32":
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+        kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+        process = kernel.GetCurrentProcess()
+        # 用編號最後的核心，前面的留給系統與前景程式
+        done = kernel.SetProcessAffinityMask(process, ((1 << cores) - 1) << (total - cores))
+        done = kernel.SetPriorityClass(process, 0x4000) and done          # BELOW_NORMAL_PRIORITY_CLASS
+        if not done:
+            print(f"注意：無法限制 CPU 核心（Windows 錯誤碼 {ctypes.get_last_error()}），只降低執行緒數", file=sys.stderr, flush=True)
+    elif hasattr(os, "sched_setaffinity"):
+        os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[-cores:])
+        os.nice(5)
+    torch.set_num_threads(cores)
+    try:
+        import cv2
+        cv2.setNumThreads(cores)
+    except ImportError:
+        pass
+    print(f"CPU 最多用 {cores}/{total} 個核心", file=sys.stderr, flush=True)      # 不混進 --json 的輸出
+    return cores
+
+
 class GpuLimit:
     """讓訓練不要占滿顯示卡：限制顯存比例，並在每一步之後休息，降低溫度與風扇噪音。
 
