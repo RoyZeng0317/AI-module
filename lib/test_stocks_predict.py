@@ -60,6 +60,16 @@ def test_split_is_not_treated_as_a_crash():
     np.testing.assert_allclose(x[-1], plain[-1], atol=1e-5)
 
 
+def test_leveraged_etf_keeps_real_moves_up_to_20_percent():
+    data = fake_prices(140)
+    data.loc[80:, ["close", "value"]] *= 1.18     # 兩倍槓桿 ETF 的真實大漲
+    data.loc[100:, "close"] /= 22                 # 1 拆 22
+    day = lambda i: data["date"][i].to_datetime64()
+    for code, excluded in (("00631L", [day(100)]), ("00632R", [day(80), day(100)])):
+        _, _, dates, usable = sp.make_samples(data, sp.price_limit(code))
+        assert list(dates[~usable]) == excluded
+
+
 def test_read_prices_sorts_and_drops_halted_days(tmp_path):
     data = fake_prices(60)
     data.loc[10, ["volume", "value"]] = 0
