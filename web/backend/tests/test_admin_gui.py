@@ -231,6 +231,35 @@ def test_usage_summary_when_empty_or_broken(admin):
     assert admin.get("/api/admin/usage").json()["total_chars"] == 0
 
 
+def test_admin_has_no_limits_but_visitors_do(admin, monkeypatch):
+    """同一個來源 IP：管理員不受頻率與字數限制，用量也不能算到一般使用者頭上。"""
+    monkeypatch.setattr(backend, "smart_reply_traced", lambda *a, **k: ("t", "好"))
+    monkeypatch.setattr(backend.session_store, "record_turn", lambda *a, **k: None)
+    monkeypatch.setattr(backend, "CHAT_RATE_LIMIT", 2)
+    monkeypatch.setattr(backend.usage_store, "USAGE_CHAR_LIMIT", 10)
+    backend._chat_request_log.clear()
+    ask = lambda: admin.post("/api/chat", json={"message": "你好嗎今天"})
+    assert [ask().status_code for _ in range(6)] == [200] * 6
+    with admin.websocket_connect("/ws/live") as ws:
+        for _ in range(4):
+            ws.send_json({"type": "ask", "text": "你好"})
+            while (event := ws.receive_json())["type"] not in ("answer", "error"):
+                pass
+            assert event["type"] == "answer"
+    assert admin.get("/api/usage").json()["unlimited"] is True
+    (row,) = admin.get("/api/admin/usage").json()["clients"]
+    assert row["id"] == "管理員" and row["unlimited"] and row["chars"] == 6 * 6 + 4 * 3
+
+    admin.post("/api/admin/logout")
+    assert admin.get("/api/usage").json() == {"chars_used": 0, "unlimited": False, "char_limit": 10, "window_hours": 24}
+    assert [ask().status_code for _ in range(3)] == [200, 200, 429]
+    backend._chat_request_log.clear()
+    assert "字數使用上限" in ask().json()["detail"]
+    admin.cookies.set(admin_gui.COOKIE_NAME, "forged")
+    assert ask().status_code == 429
+    backend._chat_request_log.clear()
+
+
 def test_private_files_are_ignored_by_git():
     root = Path(backend.PROJECT_ROOT_DIR)
     assert "memory/admin_*" in (root / ".gitignore").read_text(encoding="utf-8").splitlines()
