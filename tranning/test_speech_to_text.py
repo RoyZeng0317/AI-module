@@ -217,3 +217,12 @@ def test_second_checkpoint_is_used_when_present(tiny_model, monkeypatch):
     monkeypatch.setattr(stt, "lm_decode", lambda *a, second=None, **k: heard.append(second is not None) or original(*a, second=second, **k))
     recognize_waveform(_make_tone("你好"), out_dir)
     assert heard == [True]
+
+
+def test_gpu_load_rests_between_steps(tiny_model, monkeypatch):
+    rests = []
+    monkeypatch.setattr(stt.time, "sleep", rests.append)
+    train(epochs=1, gpu_load=0.5, **tiny_model)
+    assert rests and all(r > 0 for r in rests)
+    with pytest.raises(ValueError):
+        train(epochs=1, gpu_load=0, **tiny_model)

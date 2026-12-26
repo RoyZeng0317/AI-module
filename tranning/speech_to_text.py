@@ -41,6 +41,7 @@ import argparse
 import json
 import random
 import re
+import time
 import wave
 from pathlib import Path
 
@@ -479,16 +480,25 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
           max_seconds: float = 12.0, hidden_size: int = 192, num_layers: int = 6, dropout: float = 0.1,
           weight_decay: float = 1e-4, device: str | None = None, augment: bool = True, schedule: str = "plateau",
           num_workers: int = 0, resume: bool = False, seed: int = 42, amp: bool = False,
-          arch: str = "conformer"):
+          arch: str = "conformer", gpu_memory: float = 1.0, gpu_load: float = 1.0):
     """schedule="plateau" halves the rate when validation stalls; "onecycle"
     warms up and anneals to ~0 over exactly `epochs` (better when the number
     of epochs is fixed in advance). After every epoch the best weights and
     training_state.pt are written, so resume=True continues an interrupted
-    run and an interruption never costs more than one epoch."""
+    run and an interruption never costs more than one epoch.
+
+    gpu_memory: share of the card's memory this run may use. gpu_load: share
+    of the time the card works (0.6 = rests 40%): slower but cooler and quieter."""
+    if not (0 < gpu_memory <= 1 and 0 < gpu_load <= 1):
+        raise ValueError("gpu_memory and gpu_load must be above 0 and at most 1")
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    if device.startswith("cuda") and gpu_memory < 1:
+        # CUDA itself takes about 0.5 GB that PyTorch's own limit does not count
+        total = torch.cuda.get_device_properties(device).total_memory
+        torch.cuda.set_per_process_memory_fraction(max(gpu_memory - 0.5 * 2 ** 30 / total, 0.05), device)
     audio_root = Path(audio_root) if audio_root else Path(train_manifest).resolve().parent
     train_raw = json.loads(Path(train_manifest).read_text(encoding="utf-8"))
     val_raw = json.loads(Path(val_manifest).read_text(encoding="utf-8"))
@@ -543,6 +553,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
                             batch_sampler=_length_batches(train_records, batch_size, shuffle=epoch > 1))
         loss_sum, n_sum = 0.0, 0
         for feats, lengths, targets, target_lengths, _ in loader:
+            started = time.monotonic()
             feats = feats.to(device)
             optimizer.zero_grad()
             with torch.autocast(device.split(":")[0], dtype=torch.bfloat16, enabled=amp):
@@ -557,7 +568,9 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
             optimizer.step()
             if onecycle:
                 scheduler.step()
-            loss_sum += loss.item() * feats.size(0)
+            loss_sum += loss.item() * feats.size(0)          # item() waits until the card is done
+            if gpu_load < 1:
+                time.sleep((time.monotonic() - started) * (1 / gpu_load - 1))
             n_sum += feats.size(0)
             if n_sum // batch_size % 500 == 0 and n_sum % batch_size == 0:
                 print(f"  epoch {epoch}: {n_sum}/{len(train_records)} clips, train_loss={loss_sum / n_sum:.3f}", flush=True)
@@ -797,6 +810,9 @@ def main():
                         help="onecycle: warm up, then anneal over exactly --epochs")
     parser.add_argument("--num-workers", type=int, default=0, help="processes that load audio (0 = in the main one)")
     parser.add_argument("--amp", action="store_true", help="bfloat16 mixed precision: faster, less GPU memory")
+    parser.add_argument("--gpu-memory", type=float, default=1.0, help="most of the card's memory to use, e.g. 0.5")
+    parser.add_argument("--gpu-load", type=float, default=1.0, help="share of the time the card works, e.g. 0.6: "
+                                                                    "slower but quieter")
     parser.add_argument("--resume", action="store_true", help="continue an interrupted run in --out-dir")
     parser.add_argument("--recognize", type=Path, default=None,
                         help="skip training; transcribe this WAV file with --out-dir's checkpoint")
@@ -819,7 +835,7 @@ def main():
     train(args.train_manifest, args.val_manifest, args.audio_root, args.out_dir, args.epochs, args.batch_size,
           args.lr, args.patience, args.max_seconds, args.hidden_size, args.num_layers, args.dropout,
           args.weight_decay, args.device, not args.no_augment, args.schedule, args.num_workers, args.resume,
-          amp=args.amp, arch=args.arch)
+          amp=args.amp, arch=args.arch, gpu_memory=args.gpu_memory, gpu_load=args.gpu_load)
 
 
 if __name__ == "__main__":
