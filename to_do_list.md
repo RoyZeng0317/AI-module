@@ -498,7 +498,7 @@
 56. [ ] 手機即時影像問答（2026-12-25）
     - [x] 後端 `web/backend/live_vision.py`（問句解析、畫面穩定、回答）與 `live_api.py`（`/ws/live`、`/api/live/*`）；答案只由 YOLO 與像素計算組成，不交給聊天模型編造
     - [x] Flutter 畫面 `mobile/packages/live_qa`：即時物件框、點物件發問、語音鈕、打字、朗讀
-    - [ ] 接進手機 App 外殼（`mobile/app`，另一個 PR）
+    - [x] 接進手機 App 外殼（`mobile/app`，見 #61）
     - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
     - [ ] 語音辨識模型訓練好後驗收「用說的發問」
 
@@ -516,3 +516,12 @@
     - [x] 另一個模型獨立測試、真實網路測試；紀錄見 [報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)
     - [ ] 你在自己的電腦實際問幾題，確認 DuckDuckGo／維基百科在家用網路可用
     - [ ] 決定要不要申請 Serper 金鑰（中文搜尋最穩的作法）
+
+61. [ ] 原生 GUI：電腦版（C#／Avalonia，`desktop/`）與手機版（Flutter，`mobile/app/`）（2026-12-25）
+    - [x] 聊天、影像辨識、設定；電腦版另有一鍵啟動後端與電腦操作頁；`GET /api/features` 讓新功能自動解鎖
+    - [x] 另一個模型獨立測試兩輪並修正，紀錄見 [Agent/ErrorLog/2026-12-25-native-gui.md](Agent/ErrorLog/2026-12-25-native-gui.md)
+    - [ ] 你在真的 Windows 與手機上實測（注音輸入、拍照、拖放圖片）
+    - [x] 語音對話畫面（電腦版與手機版），紀錄見 [Agent/ErrorLog/2026-12-26-native-voice.md](Agent/ErrorLog/2026-12-26-native-voice.md)；語音路由合併後自動解鎖
+    - [ ] 有訓練好的語音辨識模型後，用真的麥克風重測
+    - [x] 即時影像問答（#56）接進手機版
+    - [x] 電腦操作（#57）合併後用真模組重測：預演、真的點擊、確認後允許
