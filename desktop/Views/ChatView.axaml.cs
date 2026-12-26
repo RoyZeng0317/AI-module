@@ -160,7 +160,7 @@ public partial class ChatView : UserControl
         bubble.Bind(Border.BackgroundProperty, this.GetResourceObservable(user ? "Accent" : m.Sender == Sender.Error ? "DangerFill" : "Surface"));
         bubble.Bind(Border.BorderBrushProperty, this.GetResourceObservable(m.Sender == Sender.Error ? "Danger" : "Line"));
         if (user) bubble.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("OnAccent"));
-        var copy = Ui.Button("round small", null, "IconCopy", () => Copy(m.Text, "已複製這則訊息"), "複製");
+        var copy = Ui.Button("round small", null, "IconCopy", () => Copy(user ? m.Text : ReplyText.Plain(m.Text), "已複製這則訊息"), "複製");
         copy.VerticalAlignment = VerticalAlignment.Bottom;
         copy.Opacity = 0;
         var row = new Grid
@@ -197,25 +197,26 @@ public partial class ChatView : UserControl
     /// <summary>剛收到的回覆逐字出現；點一下就直接顯示全文。</summary>
     Control Prose(string text, bool type)
     {
-        var block = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 24, FontSize = 15.5 };
-        AutomationProperties.SetName(block, text);
+        var block = new LinkedText { Message = text, TextWrapping = TextWrapping.Wrap, LineHeight = 24, FontSize = 15.5 };
         if (!type || _main.State.Settings.ReduceMotion) return block;
+        text = string.Concat(ReplyText.Links(text).Select(p => p.Text));
         // 用字素切，表情符號才不會被切成亂碼
         var ends = StringInfo.ParseCombiningCharacters(text);
         var step = Math.Max(1, ends.Length / 110);
         var shown = 0;
-        block.Text = "";
+        block.Preview("");
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
         void Finish()
         {
+            if (!timer.IsEnabled) return;
             timer.Stop();
-            block.Text = text;
+            block.ShowAll();
         }
         timer.Tick += (_, _) =>
         {
             shown += step;
             if (shown >= ends.Length) Finish();
-            else block.Text = text[..ends[shown]];
+            else block.Preview(text[..ends[shown]]);
             if (Scroll.Offset.Y > Scroll.Extent.Height - Scroll.Viewport.Height - 90) Scroll.ScrollToEnd();
         };
         block.Tapped += (_, _) => Finish();

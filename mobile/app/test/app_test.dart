@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +17,7 @@ import 'package:sinco_app/core/reply.dart';
 import 'package:sinco_app/core/theme.dart';
 import 'package:sinco_app/core/voice_controller.dart';
 import 'package:sinco_app/main.dart';
+import 'package:sinco_app/pages/chat.dart';
 import 'package:sinco_app/pages/voice.dart';
 
 http.Response reply(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status);
@@ -154,6 +156,82 @@ void main() {
     expect(suggest(app.commands, '/model auto'), isEmpty);
     expect(suggest(app.commands, '你好 /m'), isEmpty);
     expect(suggest(app.commands, '/沒有 '), isEmpty);
+  });
+
+  const wiki = 'https://zh.wikipedia.org/zh-tw/%E7%A5%9E%E7%B6%93';
+  const answer = '【神經】\n內文。\n\n[https://zh.wikipedia.org/zh-tw/神經](<$wiki>)\n\n[甲 \\[乙\\] &lt;b&gt;](https://a.tw/x_(y))，https://b.tw/q?a=1&b=2。';
+
+  test('連結：只留下看得懂的字，網址不變', () {
+    final pieces = findLinks(answer);
+    expect(pieces.map((p) => p.text).join(), '【神經】\n內文。\n\nhttps://zh.wikipedia.org/zh-tw/神經\n\n甲 [乙] <b>，https://b.tw/q?a=1&b=2。');
+    expect(pieces.map((p) => p.url).nonNulls, [wiki, 'https://a.tw/x_(y)', 'https://b.tw/q?a=1&b=2']);
+    expect(plainText(answer), '【神經】\n內文。\n\n$wiki\n\n甲 [乙] <b> https://a.tw/x_(y)，https://b.tw/q?a=1&b=2。');
+    expect(spokenText(answer), '【神經】\n內文。\n\n\n\n甲 [乙] <b>，。');
+    String links(String text) => findLinks(text).map((p) => p.url).nonNulls.join(' ');
+    for (final (text, want) in [
+      ('(https://a.tw/b).', 'https://a.tw/b'),
+      ('**https://a.tw/b**', 'https://a.tw/b'),
+      ("'https://a.tw/b' x", 'https://a.tw/b'),
+      ('"https://a.tw/b"', 'https://a.tw/b'),
+      ('<https://a.tw/b>', 'https://a.tw/b'),
+      ('看https://a.tw喔', 'https://a.tw'),
+      ('網址:https://a.tw/b', 'https://a.tw/b'),
+      ('URL:https://a.tw/b', 'https://a.tw/b'),
+      ('__https://a.tw/b__', 'https://a.tw/b'),
+      ('[https://a.tw/b]', 'https://a.tw/b'),
+      ('https://例子.台灣/a', 'https://例子.台灣/a'),
+      ('https://www.例子.台灣', 'https://www.例子.台灣'),
+      ('https://a.tw/a/../b?x=%3f%41', 'https://a.tw/a/../b?x=%3f%41'),
+      ('`https://a.tw`', ''),
+      ('```\n[a](https://a.tw)\n```', ''),
+      ('[x](javascript:alert(1)) [y](file:///etc)', ''),
+      ('https://', ''),
+      ('', ''),
+    ]) {
+      expect(links(text), want, reason: text);
+      expect(findLinks(text).map((p) => p.text).join(), text);
+    }
+    for (final fake in ['https://bank.tw', 'www.bank.tw', 'https：//bank.tw', ' https://bank.tw']) {
+      expect(findLinks('[$fake](https://evil.tw/a)').single.text, 'https://evil.tw/a'); // 不讓標籤假冒別的網站
+    }
+    expect(findLinks('[https://例子.台灣/神](<https://例子.台灣/%E7%A5%9E>)').single.text, 'https://例子.台灣/神');
+    expect(findLinks('[${'長' * 1500}](<https://a.tw>)').single.url, 'https://a.tw');
+    final clock = Stopwatch()..start();
+    for (final c in ['[', r'\[', '(', 'https://a', '[a](', '\\', '`', ')', 'https://a.tw/)']) {
+      findLinks(c * 20000);
+    }
+    expect(clock.elapsedMilliseconds, lessThan(5000));
+  });
+
+  testWidgets('回覆裡的連結點了會打開，打不開就複製', (tester) async {
+    final opened = <String>[], copied = <String>[];
+    var works = true;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/url_launcher'), (call) async {
+      opened.add((call.arguments as Map)['url'] as String);
+      return works;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final app = await state(server());
+    final chat = ChatController(app)..messages.add(ChatMessage(Sender.sinco, answer));
+    await tester.pumpWidget(AppScope(state: app, child: MaterialApp(home: Scaffold(body: ChatPage(chat: chat)))));
+    await tester.pump(const Duration(seconds: 1));
+    final link = find.textRange.ofSubstring('zh-tw/神經');
+    await tester.tapOnText(link);
+    await tester.pump();
+    expect(opened, [wiki]);
+    works = false;
+    await tester.tapOnText(link);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(copied, [wiki]);
+    expect(find.textContaining('已改成複製網址'), findsOneWidget);
+    await tester.longPress(find.textContaining('內文'));
+    expect(copied.last, plainText(answer));
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('程式碼區塊', () {

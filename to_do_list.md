@@ -524,6 +524,7 @@
     - [x] 語音對話畫面（電腦版與手機版），紀錄見 [Agent/ErrorLog/2026-12-26-native-voice.md](Agent/ErrorLog/2026-12-26-native-voice.md)；語音路由合併後自動解鎖
     - [ ] 有訓練好的語音辨識模型後，用真的麥克風重測
     - [x] 即時影像問答（#56）接進手機版
+    - [x] 回覆裡的連結可以直接點，紀錄見 [Agent/ErrorLog/2026-12-26-native-links.md](Agent/ErrorLog/2026-12-26-native-links.md)
     - [x] 電腦操作（#57）合併後用真模組重測：預演、真的點擊、確認後允許
 
 62. [ ] 網頁安全標頭與來源連結（2026-12-26）

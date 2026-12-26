@@ -10,6 +10,7 @@ import '../core/reply.dart';
 import '../core/theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/linked_text.dart';
 import '../widgets/orb.dart';
 
 class ChatPage extends StatefulWidget {
@@ -283,7 +284,7 @@ class _Bubble extends StatelessWidget {
       alignment: user ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onLongPress: () {
-          Clipboard.setData(ClipboardData(text: message.text));
+          Clipboard.setData(ClipboardData(text: user ? message.text : plainText(message.text)));
           AppScope.read(context).tap();
           toast(context, '已複製這則訊息');
         },
@@ -305,7 +306,8 @@ class _Reveal extends StatefulWidget {
 
 class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
   // 用 characters 切，表情符號才不會被切成亂碼。
-  late final _chars = widget.text.characters.toList();
+  late final _plain = findLinks(widget.text).map((p) => p.text).join();
+  late final _chars = _plain.characters.toList();
   late final _c = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: (_chars.length * 22).clamp(200, 2600)),
@@ -328,19 +330,18 @@ class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: widget.text,
-        excludeSemantics: true,
-        child: GestureDetector(
-          onTap: _c.isCompleted ? null : () => _c.value = 1,
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (_, _) => Text(
-              _c.isCompleted ? widget.text : _chars.take((_chars.length * _c.value).ceil()).join(),
-              style: widget.style,
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) => _c.isCompleted
+            ? LinkedText(widget.text, style: widget.style)
+            : Semantics(
+                label: _plain,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => _c.value = 1,
+                  child: Text(_chars.take((_chars.length * _c.value).ceil()).join(), style: widget.style),
+                ),
+              ),
       );
 }
 

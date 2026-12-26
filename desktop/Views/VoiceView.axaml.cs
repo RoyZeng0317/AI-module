@@ -84,7 +84,7 @@ public partial class VoiceView : UserControl
         Answer.IsVisible = _last is not null && stage is VoiceStage.Idle or VoiceStage.Preparing or VoiceStage.Speaking;
         Question.Text = asked is null ? "" : "你：" + asked.Text;
         Question.IsVisible = asked is not null && _last is { Sender: Sender.Sinco or Sender.Error };
-        Reply.Text = _last?.Text ?? "";
+        Reply.Message = _last?.Text ?? "";
         Again.Content = _last?.Retry is null ? "再唸一次" : "再試一次";
         Again.IsVisible = _last is { Retry: not null } || _last is { Sender: Sender.Sinco } && _main.State.HasRoute(VoiceSession.SpeakRoute);
 

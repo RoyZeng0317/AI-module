@@ -4,6 +4,9 @@ namespace Sinco.Core;
 
 public sealed record ReplyPart(string Text, bool IsCode);
 
+/// <summary>一段文字；<see cref="Url"/> 有值時是可以點的連結。</summary>
+public sealed record TextPiece(string Text, Uri? Url = null);
+
 public static partial class ReplyText
 {
     [GeneratedRegex(@"```[^\n]*\n([\s\S]*?)(?:\n?```|$)")]
@@ -34,6 +37,75 @@ public static partial class ReplyText
         Prose(text[at..]);
         return parts.Count == 0 ? [new(text, false)] : parts;
     }
+
+    // 後端把中文網址寫成 [標籤](<網址>)，標籤裡的 \[]*_` 前面有反斜線（tranning/url_display.py）；
+    // 網頁版的 _inline() 認得同樣的寫法。程式碼原樣保留；標籤限制長度，一長串 [ 才不會卡住。
+    [GeneratedRegex(@"```[\s\S]*?(?:```|$)|`[^`\n]+`"
+        + @"|\[((?:\\.|[^\[\]\\\n]){1,2000})\]\((?:<(https?://[^\s<>]+)>|(https?://(?:\([^\s<>()]*\)|[^\s<>()])+))\)"
+        + @"|(?<![A-Za-z0-9/])(https?://(?:(?:[A-Za-z0-9\-]+\.)*[^\x00-\x7F，。、；：！？（）「」『』【】《》\u3000](?:[A-Za-z0-9\-]|[^\x00-\x7F，。、；：！？（）「」『』【】《》\u3000])*(?:\.(?:[A-Za-z0-9\-]|[^\x00-\x7F，。、；：！？（）「」『』【】《》\u3000])+)+(?::\d+)?|[A-Za-z0-9.\-_~%:@\[\]]+)(?:[/?#][^\s<>""，。、；：！？（）「」『』【】《》]*)?)", RegexOptions.IgnoreCase)]
+    private static partial Regex Link();
+
+    [GeneratedRegex(@"\\([\\\[\]*_`])")]
+    private static partial Regex Escaped();
+
+    /// <summary>把 Markdown 連結和裸網址找出來，其餘文字原樣保留。</summary>
+    public static List<TextPiece> Links(string text)
+    {
+        var pieces = new List<TextPiece>();
+        var at = 0;
+        foreach (Match m in Link().Matches(text))
+        {
+            var label = m.Groups[1].Value;
+            var bare = m.Groups[4].Success;
+            if (!bare && label.Length == 0) continue; // 程式碼
+            var address = bare ? TrimUrl(m.Value, m.Index > 0 ? text[m.Index - 1] : ' ') : m.Groups[2].Value + m.Groups[3].Value;
+            if (!Uri.TryCreate(address, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = address.All(char.IsAscii) }, out var url)) continue;
+            if (m.Index > at) pieces.Add(new(text[at..m.Index]));
+            at = m.Index + (bare ? address.Length : m.Length);
+            if (bare) label = address;
+            else
+            {
+                label = Escaped().Replace(label, "$1").Replace("&lt;", "<").Replace("&gt;", ">");
+                // 標籤寫的是另一個網站時，顯示真正會打開的網址
+                if (IsUrl(label) && Host(label) != Host(address)) label = address;
+            }
+            pieces.Add(new(label, url));
+        }
+        if (at < text.Length) pieces.Add(new(text[at..]));
+        return pieces;
+    }
+
+    /// <summary>標籤看起來是網址；也抓得到全形冒號、開頭空白、只寫 www. 的寫法。</summary>
+    [GeneratedRegex(@"^\s*(?:https?\s*[:：]\s*[/／]{2}|(?=www\.))(?:www\.)?([^/／:：?#\s]*)", RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    static bool IsUrl(string s) => Address().IsMatch(s);
+
+    static string Host(string s) => Address().Match(s).Groups[1].Value.ToLowerInvariant();
+
+    /// <summary>裸網址後面常緊接標點或引號；維基百科的 Foo_(bar) 要保留右括號。</summary>
+    static string TrimUrl(string url, char before)
+    {
+        if (before == '\'' && url.IndexOf('\'') is > 0 and var quote) url = url[..quote];
+        if (before == '_') url = url.TrimEnd('_'); // __粗體__
+        var end = url.Length;
+        int round = url.Count(c => c == ')') - url.Count(c => c == '('), square = url.Count(c => c == ']') - url.Count(c => c == '[');
+        for (; end > 0; end--)
+        {
+            var c = url[end - 1];
+            if (c == ')' && round > 0) round--;
+            else if (c == ']' && square > 0) square--;
+            else if (!".,:;!?*'".Contains(c)) break;
+        }
+        return url[..end];
+    }
+
+    /// <summary>複製用的文字：網址可以直接貼到瀏覽器。</summary>
+    public static string Plain(string text) => string.Concat(Links(text).Select(p =>
+        p.Url is null ? p.Text : IsUrl(p.Text) ? p.Url.OriginalString : $"{p.Text} {p.Url.OriginalString}"));
+
+    /// <summary>唸出來的文字：網址一個字一個字唸沒有意義，跳過。</summary>
+    public static string Spoken(string text) => string.Concat(Links(text).Select(p => p.Url is not null && IsUrl(p.Text) ? "" : p.Text)).Trim();
 
     public static string Ago(DateTimeOffset? time)
     {
