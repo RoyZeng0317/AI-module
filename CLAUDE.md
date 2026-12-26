@@ -85,6 +85,15 @@ LTX-Video 0.9，程式碼 Apache 2.0、權重另有 LTX 社群授權，年營收
 cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，這次只完成
 後端模組跟測試，`/image`、`/video` 指令本身的 UI 層還沒接，是刻意分開的下一步。**
 
+**語音回覆的 Kokoro 也是顯式例外**（2026-12-25 使用者要求回應要有聲音、從零製作成本太高）：
+`lib/KokoroTTS.py` 用 sherpa-onnx 在 CPU 離線執行 Kokoro v1.1-zh（Apache 2.0、103 種聲音），
+使用者自己執行 `--download` 後才會啟用。語音辨識仍是自己從零訓練的。網頁／原生 App 用
+`POST /api/voice/transcribe`、`POST /api/voice/speak`（沒有模型時回 503）。
+
+**照片與即時畫面用不同大小的 YOLO**（`web/backend/detector.py`）：即時串流用 `detect()`
+（yolo26n），單張照片用 `detect_photo()`（yolo26m，下載失敗自動退回 yolo26n）；讀圖一律用
+`load_image()`，`cv2.imread()` 在 Windows 讀不到中文路徑。
+
 **即時畫面電腦操作**（2026-12-25）：`lib/screen_control/`，`/control` 看著螢幕操作滑鼠鍵盤（比照
 ChatGPT 的 Skydive），`/cloud` 是模型自己的 Linux 電腦（Docker）。看畫面與拆指令都是自製的比對規則，
 沒有用任何模型。兩者都在子程序執行；`/control` 刻意不接網頁後端，否則遠端的人就能操作這台電腦。
@@ -158,6 +167,12 @@ python tranning/aishell_import.py --aishell-dir <data_aishell> --to-traditional 
 python tranning/syllable_tts.py --record        # 錄自己的音節（--coverage 查還缺哪些）
 python tranning/syllable_tts.py --say "你好"
 python lib/components/cli.py                   # 進去後輸入 /voice 開始語音對話
+# 訓練資料：Common Voice 25 台灣口音（CC0，8 萬句），說話者與句子都不跨 train/val/test
+python tranning/commonvoice_tw_import.py --parquet cv/validated-*.parquet --out-dir tranning/commonvoice_tw
+python tranning/speech_to_text.py --train-manifest tranning/commonvoice_tw/train.json --val-manifest tranning/commonvoice_tw/val.json --schedule onecycle --epochs 20 --batch-size 32 --amp --resume
+python tranning/speech_to_text.py --evaluate tranning/commonvoice_tw/test.json [--noise-snr 10]
+# 回覆的聲音：自己錄的音節夠唸整句就優先用，否則用現成的離線語音 Kokoro（下載一次約 410MB）
+pip install sherpa-onnx && python lib/KokoroTTS.py --download
 
 # YOLO 偵測訓練（yolo_custom.py 通用骨架、circuit_diagram_train.py/pcb_defect_train.py/
 # road_sign_yolo_train.py/materials_yolo_train.py 各自領域，--detach 背景訓練 + --status 查進度）
@@ -247,7 +262,8 @@ pyinstaller --onefile --console --name install_check app/install/install_check.p
 
 - 私人自建 AI 專案，禁止呼叫其他雲端 LLM API、禁止使用其他人已訓練好的模型（Rule 06），
   另有一個內容檢查用的例外：`web/backend/content_guard.py` 的 NudeNet（本機執行，只在網頁版管理員
-  登入時檢查影像，見 to_do_list.md #55）。其餘四個顯式例外都是手動切換才會生效（見上）：`/model nvidia`（外部雲端 API）、
+  登入時檢查影像，見 to_do_list.md #55）。其餘五個顯式例外都是手動切換或自行下載才會生效（見上）：
+  `/model nvidia`（外部雲端 API）、`lib/KokoroTTS.py`（語音回覆）、
   `/voice indextts2`、`/image sdxl`、`/video ltxvideo`（皆為本機開源權重模型，
   私人非商業使用）
 - 每支訓練腳本都有對應 `test_*.py`，用合成假資料驗證訓練管線本身能跑完、不代表真實

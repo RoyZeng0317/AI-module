@@ -425,6 +425,9 @@
     - [x] 接上介面：桌面 GUI 麥克風按鈕說完話後，sinco 的回覆會自動唸出來；CLI 新增 `/voice` 語音對話模式（Enter 開始／結束錄音，回覆唸完才能再錄，避免錄到自己）。尚未訓練／尚未錄音時顯示提示而不是當掉。
     - [x] 測試：`test_speech_to_text.py`（合成音調、只驗證訓練流程）、`test_syllable_lm.py`、`test_syllable_tts.py`、`test_cli.py` 的 /voice 測試，共通過。**沒有任何辨識準確度或音質的宣稱**——雲端環境沒有你的語音資料與麥克風。
     - [x] 2026-10-31：新增 `tranning/aishell_import.py`，把下載解壓好的 AISHELL-1（openslr.org/33，約 178 小時）轉成專案的 train/val/test.json（沿用官方說話者切分，不複製 wav）；`--to-traditional` 用 OpenCC 轉繁體，只有轉過繁體的 manifest 才能給 `syllable_lm.py --extra-text`。測試 9 項通過。`.gitignore` 加上 `speech_syllable_runs/`、`aishell1/`、`data/voice_syllables/`（你自己的錄音不推上 GitHub）。
+    - [x] 2026-12-26：第一個真的訓練過的辨識模型、語音回覆（Kokoro，離線）、網頁語音 API（`/api/voice/transcribe`、`/api/voice/speak`）、照片改用 yolo26m。前後數據與未解決問題見 [ErrorLog 報告](Agent/ErrorLog/2026-12-26-語音對話與照片辨識.md)。
+    - [ ] 語音辨識在你的 RTX 4060 上訓練更多輪（依 #43 需要你先核准；雲端只有 CPU，輪數不夠）。
+    - [ ] 你用自己的麥克風驗收 `/voice` 與桌面版麥克風按鈕（雲端沒有麥克風與 tkinter）。
     - [ ] **你在自己電腦上要做的事**：① `pip install pypinyin opencc-python-reimplemented sounddevice`；② 用 Common Voice 等資料訓練辨識模型（指令見 CLAUDE.md「常用指令」）；③ `python tranning/syllable_tts.py --record` 錄音節；④ 實際用麥克風對話驗收。
 
 ## 2026-10-28：開放式電學首輪試驗

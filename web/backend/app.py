@@ -7,7 +7,7 @@ Run:
 Then open http://localhost:8080/
 """
 
-import json, os, sys, time
+import io, json, os, sys, time, wave
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -298,6 +298,66 @@ async def json_error_handler(request: Request, exc: Exception):
     # 未處理的例外在 middleware 之外回應，標頭要自己補。
     return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"},
                         headers=security_headers(PYSCRIPT_CSP))
+
+
+# ═══════════════════════════════════════════════════════════════
+# 語音：原生 App／手機端把錄音丟上來轉文字、把回覆轉成聲音。辨識跟桌面版、CLI
+# 用的是同一顆 speech_to_text.py，合成是本機的 lib/KokoroTTS.py，都不連雲端。
+# 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
+# ═══════════════════════════════════════════════════════════════
+MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
+MAX_SPEAK_CHARS = 2000
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_SPEAK_CHARS)
+    voice: Optional[str] = None           # Kokoro 聲音編號 "0"～"102"，不給就用預設
+
+
+def _transcribe(data: bytes) -> str:
+    import speech_to_text as stt
+    try:
+        waveform = stt.load_waveform(io.BytesIO(data))
+    except (wave.Error, EOFError, ValueError, ZeroDivisionError) as exc:
+        raise HTTPException(status_code=400, detail="只支援 16-bit PCM 的 WAV 音檔") from exc
+    if stt._load(stt.DEFAULT_OUT_DIR) is None:
+        raise HTTPException(status_code=503, detail="語音辨識模型尚未訓練")
+    return stt.recognize_waveform(waveform)
+
+
+def _speak_wav(text: str, voice: str | None) -> bytes:
+    from lib import KokoroTTS
+    if voice is not None and not (voice.isascii() and voice.isdigit()):
+        raise HTTPException(status_code=400, detail="voice 必須是聲音編號，例如 3")
+    try:
+        pieces = list(KokoroTTS.stream(text, int(voice) if voice is not None else None))
+    except RuntimeError as exc:           # 沒裝 sherpa-onnx 或沒下載權重
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not pieces:
+        raise HTTPException(status_code=400, detail="這段文字沒有可以唸的內容")
+    samples = np.concatenate([p for p, _ in pieces])
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(pieces[0][1])
+        wf.writeframes((np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes())
+    return out.getvalue()
+
+
+@router.post("/api/voice/transcribe")
+async def voice_transcribe_endpoint(request: Request, audio: UploadFile = File(...)):
+    _check_chat_rate_limit(_resolve_client_id(request))
+    data = await audio.read(MAX_VOICE_BYTES + 1)
+    if len(data) > MAX_VOICE_BYTES:
+        raise HTTPException(status_code=413, detail="錄音太長，請分段說")
+    return {"text": await run_in_threadpool(_transcribe, data)}
+
+
+@router.post("/api/voice/speak")
+async def voice_speak_endpoint(payload: SpeakRequest, request: Request):
+    _check_chat_rate_limit(_resolve_client_id(request))
+    return Response(content=await run_in_threadpool(_speak_wav, payload.text, payload.voice), media_type="audio/wav")
 
 
 @router.get("/api/health")

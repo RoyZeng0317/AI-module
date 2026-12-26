@@ -1,0 +1,6 @@
+{
+  "kind": "syllable_ctc",
+  "hidden_size": 256,
+  "num_layers": 3,
+  "n_mels": 80
+}
