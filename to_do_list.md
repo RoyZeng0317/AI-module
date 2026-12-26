@@ -481,8 +481,26 @@
     - [x] `tranning/typo_corrector.py`：同音／近音／形近字＋英文拼錯；`tranning/segmentation_data.py` 下載 SIGHAN 2005 語料、訓練、評估
     - [x] 接進 transformer：`pretrain --segmenter-dir`、finetune 真實錯字噪聲、`reply()` 推論前糾錯（預設關，舊 checkpoint 不變）
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
+    - [x] 資料洩漏修正（2026-12-25 續）：訓練檔切 2000 句驗證集、只用驗證集挑版本；新增訓練／測試重複句檢查（測試集重複 0~0.9%）。測試集只量一次：AS 0.925／CityU 0.927，跟先前幾乎一樣
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
+
+55. [ ] 網頁版管理員自訂介面（2026-12-25，先做背景與使用量，後續再調整）
+    - [x] 管理員登入：`web/backend/admin_gui.py`，先執行 `python web/backend/admin_gui.py --set-password`；沒設定密碼時管理功能全部關閉
+    - [x] 自訂背景：預設／純色／上傳圖片（可調遮罩深度），只套用在登入的管理員
+    - [x] 使用量：側邊欄小工具（可關閉）、24 小時總量、每小時長條圖、各使用者用量
+    - [x] 三步測試紀錄見 ErrorLog 2026-12-25「管理員自訂介面」
+    - [x] 管理員影像內容規則（使用者 2026-12-25 選用 NudeNet，Rule 06 例外）：女性成人內容一律阻擋，男性腹肌／赤膊不擋；檢查 `/see`、相機偵測、背景上傳；`web/backend/content_guard.py`
+    - [ ] 內容規則的漏判／誤判率還沒用真實圖片量過；`web/image_processing/` 是沒有管理員登入的獨立服務，不在檢查範圍
+    - [ ] 你在本機 `pip install nudenet`、設定密碼後實際操作確認
+    - [ ] 「發送通知」按鈕目前任何人都能用，是否一併改成只限管理員，由你決定
+
+56. [ ] 手機即時影像問答（2026-12-25）
+    - [x] 後端 `web/backend/live_vision.py`（問句解析、畫面穩定、回答）與 `live_api.py`（`/ws/live`、`/api/live/*`）；答案只由 YOLO 與像素計算組成，不交給聊天模型編造
+    - [x] Flutter 畫面 `mobile/packages/live_qa`：即時物件框、點物件發問、語音鈕、打字、朗讀
+    - [ ] 接進手機 App 外殼（`mobile/app`，另一個 PR）
+    - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
+    - [ ] 語音辨識模型訓練好後驗收「用說的發問」
 
 57. [ ] 即時畫面電腦操作 `/control` 與模型自己的 Linux 電腦 `/cloud`（2026-12-25，比照 ChatGPT 的 Skydive）
     - [x] `lib/screen_control/`：持續看畫面、自製文字比對找目標、滑鼠鍵盤控制、狀態列與停止鈕、風險動作先問；接上 CLI、桌面 GUI，並有 JSON 介面給其他前端
@@ -491,3 +509,10 @@
     - [ ] **你在 Windows 上驗收**（還沒在 Windows 執行過）：先開練習視窗，試 `/control preview 點擊 登入`，再試真的點擊、中文打字、Esc 兩下停止
     - [ ] 安裝 Docker Desktop 後試 `/cloud start`；要不要放到付費的雲端主機由你決定
     - [ ] 之後的方向：給一個目標自己決定步驟（要訓練動作模型）、看懂圖示、用語音下指令
+
+60. [ ] 上網能力（2026-12-26）
+    - [x] `tranning/search_intent.py`：從零訓練的「要不要上網查」判斷模型；`search_intent_data.py` 下載資料、訓練、評估
+    - [x] `tranning/web_answer.py`：多來源搜尋、讀網頁、挑句子、附來源；時間日期、明後天天氣、追問
+    - [x] 另一個模型獨立測試、真實網路測試；紀錄見 [報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)
+    - [ ] 你在自己的電腦實際問幾題，確認 DuckDuckGo／維基百科在家用網路可用
+    - [ ] 決定要不要申請 Serper 金鑰（中文搜尋最穩的作法）

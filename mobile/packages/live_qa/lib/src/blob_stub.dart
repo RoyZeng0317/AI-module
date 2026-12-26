@@ -1,0 +1,1 @@
+void releasePicture(String path) {}

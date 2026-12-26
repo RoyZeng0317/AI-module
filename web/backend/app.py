@@ -78,8 +78,11 @@ from starlette.concurrency import run_in_threadpool
 sys.path.insert(0, str(PROJECT_ROOT_DIR))
 import gemma_web
 
+import admin_gui
 import auto_learn
+import content_guard
 import conversation_store as convo_store
+import live_api
 import notify_store
 # session_store.py 沒有 web 專屬的 schema 差異（不像 conversation_store.py
 # 多了 owner 欄位），直接吃 lib/components 那份共用檔案——/resume、/chat
@@ -299,14 +302,22 @@ async def commands_endpoint(request: Request):
     }
 
 
+def _detect_payload(connection, image, conf: float) -> dict:
+    """/api/detect 與 /ws/detect 共用：管理員的畫面先過內容規則，再做物件偵測。"""
+    h, w = image.shape[:2]
+    reason = content_guard.block_reason(image) if admin_gui.is_admin(connection) else None
+    if reason:
+        return {"detections": [], "width": w, "height": h, "error": reason}
+    return {"detections": detect(image, conf=conf), "width": w, "height": h}
+
+
 @router.post("/api/detect")
-async def detect_frame(frame: UploadFile = File(...), conf: float = 0.35):
+async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = 0.35):
     data = await frame.read()
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         return {"detections": [], "width": 0, "height": 0, "error": "could not decode image"}
-    h, w = image.shape[:2]
-    return {"detections": detect(image, conf=conf), "width": w, "height": h}
+    return _detect_payload(request, image, conf)
 
 
 @router.websocket("/ws/detect")
@@ -322,8 +333,7 @@ async def detect_stream(ws: WebSocket, conf: float = 0.35):
             if image is None:
                 await ws.send_json({"detections": [], "width": 0, "height": 0, "error": "could not decode image"})
                 continue
-            h, w = image.shape[:2]
-            await ws.send_json({"detections": detect(image, conf=conf), "width": w, "height": h})
+            await ws.send_json(_detect_payload(ws, image, conf))
     except WebSocketDisconnect:
         pass
 
@@ -476,7 +486,7 @@ def _run_resume_command(arg: str) -> str:
     return "\n".join(lines).rstrip()
 
 
-def _run_local_command(message: str) -> tuple[str, str] | None:
+def _run_local_command(message: str, admin: bool = False) -> tuple[str, str] | None:
     """回傳 ("reply", 文字) 代表這個指令有自己的固定回覆，不經過模型；回傳
     ("ask", 文字) 代表要把「文字」這個替換過的內容送進 smart_reply_traced()
     當成問句（/open、app/command/*.md 提示詞指令）；回傳 None 代表不是本機
@@ -504,6 +514,12 @@ def _run_local_command(message: str) -> tuple[str, str] | None:
 
     if name == "see":
         from lib.components.see_image import see_image
+        if admin:
+            # 路徑解析與讀圖方式跟 see_image() 一致；讀不到時交給它回報原因。
+            image = cv2.imread(str(Path(arg.strip().strip('"')).expanduser())) if arg else None
+            reason = content_guard.block_reason(image) if image is not None else None
+            if reason:
+                return "reply", reason
         return "reply", see_image(arg)
 
     if name == "data":
@@ -612,7 +628,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     out_dir = DEFAULT_OUT_DIR if persona.lower() in ("sinco", "default", "reset") else CHARACTER_CHAT_DIR
 
     trace = "本機指令處理"
-    outcome = _run_local_command(payload.message.strip())
+    outcome = _run_local_command(payload.message.strip(), admin=admin_gui.is_admin(request))
     if outcome is not None and outcome[0] == "reply":
         reply = outcome[1]
     else:
@@ -647,6 +663,27 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     return {"reply": reply, "conversation_id": conversation_id, "trace": trace}
 
 
+def _live_charge(client_id: str, chars: int, check: bool = True) -> None:
+    """即時影像問答跟 /api/chat 共用同一份頻率限制與用量上限。"""
+    if check:
+        _check_chat_rate_limit(client_id)
+        if usage_store.get_usage(client_id) >= usage_store.USAGE_CHAR_LIMIT:
+            raise HTTPException(status_code=429, detail="已達字數使用上限，請稍後再試")
+    if chars:
+        usage_store.add_usage(client_id, chars)
+
+
+# 手機即時影像問答（/ws/live、/api/live/*）；接在通用靜態檔案路由之前。
+# 用 lambda 包起來，測試替換 detect／smart_reply_traced 時才會生效。
+live_api.register(
+    router,
+    detect=lambda image: detect(image),
+    chat=lambda text, history: smart_reply_traced(text, history=history or None),
+    charge=_live_charge,
+    client_id=_client_ip,
+)
+
+
 @router.get("/api/usage")
 async def usage_endpoint(request: Request):
     """查詢呼叫端目前的用量 vs 上限，用來確認 rate limit／用量上限有沒有生效
@@ -657,6 +694,10 @@ async def usage_endpoint(request: Request):
         "char_limit": usage_store.USAGE_CHAR_LIMIT,
         "window_hours": usage_store.USAGE_WINDOW_SEC // 3600,
     }
+
+
+# 管理員登入、自訂背景、使用量總覽（/api/admin/*）
+admin_gui.register(router)
 
 
 # 手機瀏覽器（例如三星瀏覽器）沒有桌面 DevTools 的「Disable cache」選項，

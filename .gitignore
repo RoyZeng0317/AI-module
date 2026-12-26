@@ -26,6 +26,9 @@ output/chats/
 # 桌面 GUI／CLI／網頁側邊欄共用的「對話紀錄」存檔（含實際聊天內容，不進版控）
 memory/conversations.json
 
+# 網頁版管理員密碼雜湊、自訂介面設定與背景圖片（個人資料，不進版控）
+memory/admin_*
+
 # 可重新下載/重新產生的訓練資料與訓練產物（不進版控）
 tranning/commonvoice_zhTW/
 tranning/gpt_chat_runs/
@@ -208,3 +211,6 @@ tranning/segmenter_runs/
 
 # /cloud shot 的截圖
 output/cloud_computer/
+
+# 上網判斷模型的公開資料集（search_intent_data.py --download 可重新下載，不進版控）
+data/web_search/raw/
