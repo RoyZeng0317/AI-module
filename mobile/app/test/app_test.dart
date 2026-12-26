@@ -166,6 +166,23 @@ void main() {
     expect(chat.conversationId, isNull); // 換伺服器後，對話編號不能沿用
   });
 
+  test('重試較早的問題會再列出問題；清除途中不接受新訊息', () async {
+    var fail = true;
+    final app = await state(server(chat: (b) async => fail ? reply({}, 500) : reply({'reply': 'ok'})));
+    final chat = ChatController(app);
+    await chat.send('甲');
+    final failed = chat.messages.last;
+    fail = false;
+    await chat.send('乙');
+    await chat.retry(failed);
+    expect(chat.messages.map((m) => m.text), ['甲', '乙', 'ok', '甲', 'ok']);
+    final clearing = chat.send('/clear');
+    await chat.send('清到一半送出');
+    await clearing;
+    expect(chat.messages, isEmpty);
+    expect(chat.thinking, isFalse);
+  });
+
   testWidgets('連點兩下歷史對話不會關掉主畫面', (tester) async {
     final app = await state(server());
     await tester.pumpWidget(SincoApp(state: app));

@@ -68,7 +68,11 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> retry(ChatMessage failed) async {
-    if (thinking || !messages.remove(failed)) return;
+    final at = messages.indexOf(failed);
+    if (thinking || at < 0) return;
+    messages.removeAt(at);
+    // 後面已經聊了別的：把問題再寫一次，回答才不會接在別的對話下面
+    if (messages.skip(at).any((m) => m.sender == Sender.user)) messages.add(ChatMessage(Sender.user, failed.retry!));
     _activity++;
     await _ask(failed.retry!);
   }
@@ -146,16 +150,23 @@ class ChatController extends ChangeNotifier {
 
   /// 和網頁版的「清除對話」一樣：伺服器上的訊息也刪掉，但仍是同一段對話。
   Future<void> _clear() async {
-    final activity = _activity;
+    final session = _session;
     final id = conversationId;
+    thinking = true; // 清完之前不能送出，否則伺服器可能把新訊息也清掉
+    notifyListeners();
     try {
       if (id != null) await app.api?.clearConversation(id);
     } on ApiException catch (e) {
-      if (activity != _activity) return;
+      if (session != _session) return;
       if (e.status != 404) return _notice('沒有清除成功：${e.message}');
       conversationId = null; // 對話已在別處刪除
+    } finally {
+      if (session == _session) {
+        thinking = false;
+        notifyListeners();
+      }
     }
-    if (activity != _activity) return;
+    if (session != _session) return;
     messages.clear();
     notifyListeners();
   }

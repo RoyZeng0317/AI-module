@@ -157,6 +157,20 @@ public class CoreTests
     }
 
     [Fact]
+    public async Task 重試較早的問題時會再列出問題()
+    {
+        using var temp = new Temp();
+        var server = new FakeServer { Chat = (_, _) => Task.FromResult(FakeServer.Json("{}", 500)) };
+        var chat = new ChatSession(temp.State(server));
+        await chat.Send("甲");
+        var failed = chat.Messages[^1];
+        server.Chat = (_, _) => Task.FromResult(FakeServer.Json("""{"reply":"ok"}"""));
+        await chat.Send("乙");
+        await chat.Retry(failed);
+        Assert.Equal(["甲", "乙", "ok", "甲", "ok"], chat.Messages.Select(m => m.Text));
+    }
+
+    [Fact]
     public async Task 清除對話會連伺服器一起清()
     {
         using var temp = new Temp();
@@ -171,6 +185,13 @@ public class CoreTests
         Assert.Equal(1, server.Cleared);
         Assert.Empty(chat.Messages);
         Assert.Equal("c1", chat.ConversationId); // 仍是同一段對話
+        server.Hold = new();
+        var clearing = chat.Send("/clear");
+        await chat.Send("清到一半送出"); // 清完之前不接受新訊息
+        server.Hold.SetResult();
+        await clearing;
+        Assert.Equal(1, server.ChatCalls);
+        Assert.False(chat.Thinking);
         server.ClearStatus = 404;
         await chat.Send("/clear");
         Assert.Null(chat.ConversationId); // 已在別處刪除，下一句會另開對話

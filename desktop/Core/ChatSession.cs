@@ -41,7 +41,11 @@ public sealed class ChatSession(AppState app)
 
     public async Task Retry(ChatMessage failed)
     {
-        if (Thinking || failed.Retry is null || !Messages.Remove(failed)) return;
+        var at = Messages.IndexOf(failed);
+        if (Thinking || failed.Retry is null || at < 0) return;
+        Messages.RemoveAt(at);
+        // 後面已經聊了別的：把問題再寫一次，回答才不會接在別的對話下面
+        if (Messages.Skip(at).Any(m => m.Sender == Sender.User)) Messages.Add(new(Sender.User, failed.Retry));
         _activity++;
         await Ask(failed.Retry);
     }
@@ -110,21 +114,31 @@ public sealed class ChatSession(AppState app)
     /// <summary>和網頁版的「清除對話」一樣：伺服器上的訊息也刪掉，但仍是同一段對話。</summary>
     async Task Clear()
     {
-        var activity = _activity;
+        var session = _session;
+        Thinking = true; // 清完之前不能送出，否則伺服器可能把新訊息也清掉
+        Changed?.Invoke();
         try
         {
             if (ConversationId is not null) await app.Api.ClearMessages(ConversationId);
         }
         catch (ApiException e) when (e.Status == 404)
         {
-            if (activity == _activity) ConversationId = null; // 對話已在別處刪除
+            if (session == _session) ConversationId = null; // 對話已在別處刪除
         }
         catch (ApiException e)
         {
-            if (activity == _activity) Note($"沒有清除成功：{e.Message}");
+            if (session == _session) Note($"沒有清除成功：{e.Message}");
             return;
         }
-        if (activity != _activity) return;
+        finally
+        {
+            if (session == _session)
+            {
+                Thinking = false;
+                Changed?.Invoke();
+            }
+        }
+        if (session != _session) return;
         Messages.Clear();
         Changed?.Invoke();
     }

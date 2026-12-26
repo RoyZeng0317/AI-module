@@ -50,6 +50,7 @@ sealed class FakeServer : HttpMessageHandler
                 if (Hold is not null) await Hold.Task;
                 return Json("""{"title":"舊對話","messages":[{"role":"user","content":"舊問題"},{"role":"assistant","content":"舊答案"}]}""");
             case "/api/conversations/c1/clear":
+                if (Hold is not null) await Hold.Task;
                 if (ClearStatus == 200) Cleared++;
                 return Json(ClearStatus == 200 ? "{}" : "{\"detail\":\"壞了\"}", ClearStatus);
             case "/api/detect": return Json(Detections);
