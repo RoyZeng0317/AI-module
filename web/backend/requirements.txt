@@ -4,6 +4,8 @@ python-multipart>=0.0.9
 ultralytics>=8.4  # 8.4+ adds YOLO26 support (detector.py's MODEL_NAME="yolo26n.pt")
 opencv-python-headless>=4.8
 numpy>=1.24
+nudenet>=3.4.2  # content_guard.py：管理員影像內容規則
+pillow>=10.0  # admin_gui.py：背景圖片重新編碼
 pytest>=8.0
 httpx>=0.27
 maxminddb>=3.0
