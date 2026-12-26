@@ -384,3 +384,21 @@ def test_same_date_different_sport_is_not_relevant():
     query = "2026年12月25日NBA誰贏了"
     assert web_answer.coverage(query, "大埔聖誕日激戰東方 20261225 體育 12月25日") < web_answer.MIN_COVERAGE
     assert web_answer.coverage(query, "NBA聖誕大戰 馬刺贏雷霆") >= web_answer.MIN_COVERAGE
+
+
+def test_topic_survives_consecutive_followups(monkeypatch):
+    history = [("台北101有多高", ""), ("那它什麼時候蓋好的", "")]
+    assert web_answer.resolve_followup("那它在哪裡", history) == "台北101 在哪裡"
+    assert route(monkeypatch, "那它在哪裡", history)[0]
+    assert web_answer.resolve_followup("那它在哪裡", history + [("我今天好累", "")]) == "我今天好累 在哪裡"  # 換話題就不再沿用
+
+
+def test_validation_split_shares_no_sentence_with_training():
+    pytest.importorskip("opencc")
+    import search_intent_data
+    rows = [(f"臺灣第{chr(0x4e00 + i)}個國家", 1, "x") for i in range(300)]
+    rows = rows * 3 + [(t.replace("臺灣", "台湾").replace("個國", "个国"), y, s) for t, y, s in rows]
+    train_rows, val = search_intent_data.split(rows)
+    key = lambda r: search_intent_data.canonical(search_intent.normalize(r[0]))
+    assert val and len({key(r) for r in val}) == len(val)
+    assert not {key(r) for r in train_rows} & {key(r) for r in val}

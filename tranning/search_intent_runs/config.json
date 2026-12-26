@@ -1,11 +1,11 @@
 {
   "dim": 131072,
   "threshold": 0.5,
-  "train_rows": 212076,
+  "train_rows": 212110,
   "in_domain_val": {
-    "recall": 0.982,
-    "false_rate": 0.026,
-    "counts": "5454/5552, 147/5609"
+    "recall": 0.977,
+    "false_rate": 0.04,
+    "counts": "4571/4681, 127/3153"
   },
   "manual_dev": {
     "recall": 1.0,

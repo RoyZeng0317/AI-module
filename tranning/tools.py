@@ -1101,7 +1101,7 @@ def web_fallback(message: str, history: list[tuple[str, str]] | None = None) -> 
     wanted, score = search_intent.predict(text)
     if not wanted and history and web_answer.is_followup(text) and not re.search(r"[你妳我]|\b(?:you|i|me|my)\b", text, re.I):
         # 「那他幾歲」單獨看不出來，接在上一個有查網路的問題後面才算
-        previous = str(history[-1][0])
+        previous = web_answer.previous_question(history)
         full = web_answer.resolve_followup(text, history)
         if full != text:
             if _WEATHER_KEYWORD.search(previous) or _WEATHER_EN.search(previous.strip(" ?!.")):

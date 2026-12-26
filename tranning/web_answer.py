@@ -94,11 +94,19 @@ def _split_question(text: str) -> tuple[str, str]:
     return (text[:match.start()], match.group()) if match else (text, "")
 
 
+def previous_question(history) -> str:
+    """上一句使用者的話；它自己也是追問時先補完整，連問三題才不會掉了主題。"""
+    question = ""
+    for i, turn in enumerate(history[-6:]):
+        question = resolve_followup(str(turn[0]), [(question, "")] if i else None)
+    return question
+
+
 def resolve_followup(message: str, history) -> str:
     """把追問補成完整問題；只看上一句使用者的話，不從回答裡猜人名。"""
     if not history or not is_followup(message):
         return message
-    previous = _strip(_PRONOUN.sub("", str(history[-1][0])))
+    previous = _strip(_PRONOUN.sub("", previous_question(history)))
     if not 2 <= len(previous) <= 60:
         return message
     rest = _strip(re.sub(r"^(?:and |so )?(?:what|how) about\s+|^and\s+", "", message.strip(), flags=re.I))
@@ -109,13 +117,13 @@ def resolve_followup(message: str, history) -> str:
         return f"{english.group(1)}{rest}" if english else f"{previous} {rest}"
     subject, asked = _split_question(previous)
     if _PRONOUN.search(rest):  # 輝達執行長是誰 → 那他幾歲
-        return f"{subject} {_PRONOUN.sub('', rest).strip()}"
+        return f"{subject.strip()} {_PRONOUN.sub('', rest).strip()}"
     if _TIME_WORD.fullmatch(rest):  # 台北天氣如何 → 那明天呢；今年冠軍是誰 → 那去年呢
         if _TIME_WORD.search(previous):
             return _TIME_WORD.sub(rest, previous, count=1)
         return f"{subject}{rest}{asked}"
     if re.match(r"什麼|誰|哪|多少|幾|怎|為|何時|有多", rest):  # iPhone 17 多少錢 → 那什麼時候上市
-        return f"{subject} {rest}"
+        return f"{subject.strip()} {rest}"
     kept = _TIME_WORD.search(subject)  # 高雄明天天氣 → 那台南呢，要留住「明天」
     return rest + (kept.group() if kept and kept.group() not in rest else "") + asked if asked and len(rest) <= 12 else message
 

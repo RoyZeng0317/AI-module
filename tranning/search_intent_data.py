@@ -20,10 +20,12 @@ import random
 import re
 import sys
 import urllib.request
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import search_intent  # noqa: E402
+from fine_segmenter import canonical  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "web_search" / "raw"
@@ -183,6 +185,18 @@ def build(seed: int = 0) -> list[tuple[str, int, str]]:
     return rows
 
 
+def split(rows, parts: int = 20):
+    """回傳 (訓練, 驗證)。重複句與同一句的繁簡版本一定在同一邊，驗證集也不留重複句。"""
+    train_rows, val = [], {}
+    for row in rows:
+        key = canonical(search_intent.normalize(row[0]))
+        if zlib.crc32(key.encode("utf-8", "replace")) % parts == 0:
+            val.setdefault(key, row)
+        else:
+            train_rows.append(row)
+    return train_rows, list(val.values())
+
+
 def _eval() -> dict:
     return json.loads(EVAL.read_text(encoding="utf-8"))
 
@@ -214,10 +228,10 @@ def main() -> None:
             print(size, "dev", measure(_eval()["dev"], coef, bias, args.threshold),
                   "test", measure(_eval()["test"], coef, bias, args.threshold), flush=True)
     if args.train:
-        cut = len(rows) // 20
-        coef, bias = fit(rows[cut:])
-        held = [{"text": t, "label": "search" if y else "local"} for t, y, _ in rows[:cut]]
-        meta = {"train_rows": len(rows) - cut, "in_domain_val": measure(held, coef, bias, args.threshold),
+        train_rows, val_rows = split(rows)
+        coef, bias = fit(train_rows)
+        held = [{"text": t, "label": "search" if y else "local"} for t, y, _ in val_rows]
+        meta = {"train_rows": len(train_rows), "in_domain_val": measure(held, coef, bias, args.threshold),
                 "manual_dev": measure(_eval()["dev"], coef, bias, args.threshold),
                 "manual_test": measure(_eval()["test"], coef, bias, args.threshold)}
         search_intent.save(coef, bias, args.threshold, meta=meta)
