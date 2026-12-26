@@ -3,6 +3,8 @@ lookups and data/pairs.json. Every test uses its own tmp_path files so runs
 don't touch the project's real candidate/pairs files.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+
 import auto_learn
 
 
@@ -76,3 +78,10 @@ def test_format_candidates_empty_and_nonempty(tmp_path):
     assert entry["id"] in text
     assert "你會微積分嗎" in text
     assert "微積分是..." in text
+
+
+def test_candidates_saved_from_several_threads_are_all_kept(tmp_path):
+    path = tmp_path / "candidates.json"
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: auto_learn.save_candidate("Q", "A", f"topic{i}", path=path), range(40)))
+    assert len(auto_learn.list_candidates(path=path)) == 40
