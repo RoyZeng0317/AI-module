@@ -88,4 +88,4 @@ AI-module/
 | `package.json`、`package-lock.json`、`pyrightconfig.json`、`.gitignore`、`.gitattributes`、`LICENSE` | 根目錄工具設定 | 暫時保留根目錄；Node 與 Python 工具會由根目錄讀設定。 |
 | `check_GUI/`、`materials_recongizion/`、`猜拳/`、`shape-vision/` | 獨立小專案 | 保留各自資料夾及入口，README 索引補上用途；不併入 `lib/` 或 `tranning/`。 |
 
-另有根目錄 `data_split.py` 為多支訓練與 GUI 共用入口，應保留現況；不要跟 `tranning/` 中同名資料切分工具因檔名相同就合併。
+根目錄的葡萄酒決策樹練習原名 `data_split.py`，會蓋掉 `tranning/data_split.py`，已改名為 `wine_decision_tree.py`（2026-12-26）。根目錄的 `.py` 不要跟 `tranning/` 同名。
