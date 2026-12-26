@@ -502,6 +502,14 @@
     - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
     - [ ] 語音辨識模型訓練好後驗收「用說的發問」
 
+57. [ ] 即時畫面電腦操作 `/control` 與模型自己的 Linux 電腦 `/cloud`（2026-12-25，比照 ChatGPT 的 Skydive）
+    - [x] `lib/screen_control/`：持續看畫面、自製文字比對找目標、滑鼠鍵盤控制、狀態列與停止鈕、風險動作先問；接上 CLI、桌面 GUI，並有 JSON 介面給其他前端
+    - [x] `/cloud`：Docker 裡的 Linux＋Chromium，可開網頁讀文字、操作、截圖；其他程式可用 `open_and_read(url)`
+    - [x] 測試：兩輪獨立測試共 27 項問題，見 `Agent/ErrorLog/Success/2026-12-25-即時畫面電腦操作測試報告.md`
+    - [ ] **你在 Windows 上驗收**（還沒在 Windows 執行過）：先開練習視窗，試 `/control preview 點擊 登入`，再試真的點擊、中文打字、Esc 兩下停止
+    - [ ] 安裝 Docker Desktop 後試 `/cloud start`；要不要放到付費的雲端主機由你決定
+    - [ ] 之後的方向：給一個目標自己決定步驟（要訓練動作模型）、看懂圖示、用語音下指令
+
 60. [ ] 上網能力（2026-12-26）
     - [x] `tranning/search_intent.py`：從零訓練的「要不要上網查」判斷模型；`search_intent_data.py` 下載資料、訓練、評估
     - [x] `tranning/web_answer.py`：多來源搜尋、讀網頁、挑句子、附來源；時間日期、明後天天氣、追問

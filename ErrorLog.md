@@ -717,3 +717,7 @@ lib/Image/img_convert_gray.py 原本只做 BGR 轉 RGB，且根目錄缺少 exam
 - 報告檔名只用檔名主幹，`context_dialogues_v2/train.json` 會存成籠統的 `train_analyze_report.md`，不同資料夾的同名檔會互相覆蓋。修正：檔名加上上層資料夾名。
 - 第一版測試把報告寫進真正的 `output/` 資料夾。修正：測試改寫到暫存資料夾。
 - 雲端環境的 Python 沒有 tkinter，`lib/components/test_command.py` 在收集階段就失敗（不是這次改壞的）；GUI 接線改用讀原始碼的測試確認，仍需要在本機實際開 GUI 驗證。
+
+## 2026-12-25：即時畫面電腦操作（/control、/cloud）開發中發現的問題
+- 共 27 項由另一個模型獨立測出，另有數項自己測出，錯誤、修正與建議見 [測試報告](Agent/ErrorLog/Success/2026-12-25-即時畫面電腦操作測試報告.md)。
+- 最值得記住的兩點：文字比對不能只看相似度門檻（方案3 會配到方案8），要跟相似字比；使用者同意的是「那一顆按鈕」，畫面變了就要重新問。
