@@ -2122,6 +2122,10 @@ def _apply_admin_gui(gui):
     logged_in = gui is not None
     _dom["admin_login"].hidden = logged_in
     _dom["admin_panel"].hidden = not logged_in
+    if logged_in and "username" in gui:
+        _dom["admin_account"].textContent = (
+            f"目前帳號：{gui['username']}" if gui["username"]
+            else "還沒有設定帳號，目前只用密碼登入。請在後端電腦執行：python web/backend/admin_gui.py --set-username")
     _dom["usage_widget"].hidden = not (logged_in and gui["show_usage"])
     _dom["main"].style.background = _admin_background_css(gui) if logged_in else ""
     if not logged_in:
@@ -2210,14 +2214,19 @@ def _on_admin_dim_input(event):
     _dom["main"].style.background = _admin_background_css({**gui, "dim": dim})
 
 
+async def _load_admin_gui():
+    session = await _admin_api("GET", "session")
+    return {**await _admin_api("GET", "gui"), "username": session.get("username")}
+
+
 def _on_admin_login(event):
     event.preventDefault()
     field = _dom["admin_password"]
-    password, field.value = field.value, ""
+    username, password, field.value = _dom["admin_username"].value, field.value, ""
 
     async def _action():
-        await _admin_api("POST", "login", {"password": password})
-        return await _admin_api("GET", "gui")
+        await _admin_api("POST", "login", {"username": username, "password": password})
+        return await _load_admin_gui()
 
     asyncio.ensure_future(_admin_run(_action))
 
@@ -2235,10 +2244,10 @@ async def _init_admin():
     try:
         session = await _admin_api("GET", "session")
         if session["authenticated"]:
-            _apply_admin_gui(await _admin_api("GET", "gui"))
+            _apply_admin_gui(await _load_admin_gui())
             await refresh_admin_usage()
         elif not session["configured"]:
-            _admin_status("尚未設定管理員密碼。請在後端電腦執行：python web/backend/admin_gui.py --set-password")
+            _admin_status("尚未設定管理員帳號與密碼。請在後端電腦執行：python web/backend/admin_gui.py --set-password")
     except Exception as exc:
         console.error(f"admin init failed: {exc}")
 
@@ -2338,23 +2347,25 @@ def toggle_admin_modal():
         return
     box.classList.add("is-open")
     if _state.get("admin_gui") is None:
-        _dom["admin_password"].focus()
+        _dom["admin_username"].focus()
     else:
         asyncio.ensure_future(refresh_admin_usage())
 
 
 def _build_admin_login():
     form = el("form", cls="settings-field")
+    form.appendChild(el("label", cls="section-label", text="管理員帳號", **{"for": "adminUsername"}))
+    # 不設 required：還沒設定帳號的舊密碼檔只驗證密碼，帳號可以留空。
+    username = el("input", cls="admin-input", id="adminUsername", type="text", autocomplete="username",
+                  autocapitalize="none", spellcheck="false", maxlength="64")
+    form.appendChild(username)
     form.appendChild(el("label", cls="section-label", text="管理員密碼", **{"for": "adminPassword"}))
-    # 讓密碼管理工具知道這是哪個帳號；畫面上不需要顯示。
-    user = el("input", type="text", autocomplete="username", value="admin")
-    user.hidden = True
-    form.appendChild(user)
     password = el("input", cls="admin-input", id="adminPassword", type="password",
                   autocomplete="current-password", maxlength="256", required="")
     form.appendChild(password)
     form.appendChild(el("button", cls="btn-camera-toggle", type="submit", text="登入"))
     form.addEventListener("submit", create_proxy(_on_admin_login))
+    _dom["admin_username"] = username
     _dom["admin_password"] = password
     return form
 
@@ -2450,6 +2461,8 @@ def _build_admin_modal():
     usage_box = el("div", id="adminUsage")
     usage_section.appendChild(usage_box)
     content.appendChild(usage_section)
+    account = el("p", cls="usage-note", id="adminAccount")
+    content.appendChild(account)
     logout = el("button", cls="btn-camera-toggle admin-logout", type="button", text="登出")
     logout.addEventListener("click", create_proxy(_on_admin_logout))
     content.appendChild(logout)
@@ -2461,7 +2474,7 @@ def _build_admin_modal():
     panel.appendChild(body)
     box.appendChild(panel)
     box.addEventListener("click", create_proxy(_close_on_backdrop(box)))
-    _dom.update(admin_modal=box, admin_login=login, admin_panel=content, admin_status=status,
+    _dom.update(admin_modal=box, admin_login=login, admin_panel=content, admin_status=status, admin_account=account,
                 admin_show_usage=show_usage, admin_usage=usage_box)
     return box
 
