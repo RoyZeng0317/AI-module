@@ -1,0 +1,34 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Sinco.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Sinco/Assets/Icons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <SolidColorBrush x:Key="Bg" Color="#0D1412" />
+      <SolidColorBrush x:Key="Surface" Color="#17211E" />
+      <SolidColorBrush x:Key="Raised" Color="#20302B" />
+      <SolidColorBrush x:Key="RaisedHover" Color="#2A3E38" />
+      <SolidColorBrush x:Key="Line" Color="#32443D" />
+      <SolidColorBrush x:Key="Ink" Color="#EAF3ED" />
+      <SolidColorBrush x:Key="Dim" Color="#9DB2A7" />
+      <SolidColorBrush x:Key="Danger" Color="#FF9C8F" />
+      <SolidColorBrush x:Key="DangerFill" Color="#3A2B28" />
+      <SolidColorBrush x:Key="OnAccent" Color="#0C1713" />
+      <FontFamily x:Key="Mono">Cascadia Mono, Consolas, Noto Sans Mono CJK TC, monospace</FontFamily>
+      <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#20302B" />
+      <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#2A3E38" />
+      <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#2A3E38" />
+      <SolidColorBrush x:Key="ExpanderContentBackground" Color="#0D1412" />
+      <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#17211E" />
+      <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#9DB2A7" />
+      <!-- Accent、AccentPartner、AccentSoft、Gel 由 App.SetAccent 填入 -->
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Sinco/Styles.axaml" />
+  </Application.Styles>
+</Application>

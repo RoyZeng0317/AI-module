@@ -21,8 +21,16 @@ explicitly first, rather than relying on test execution order.
 
 import json
 
+import pytest
+
 import tools
 from tools import _calculus_topic_if_requested, _is_solve_last_request, route_reply
+
+
+@pytest.fixture(autouse=True)
+def no_extra_sources(monkeypatch):
+    """補充相關網頁會連網；那一段由 test_web_answer.py 測。"""
+    monkeypatch.setattr(tools.web_answer, "add_sources", lambda text, *a, **kw: text)
 
 
 def _reset_last_problem():

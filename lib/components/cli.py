@@ -122,7 +122,7 @@ def _character_names() -> list[str]:
 
 
 _BUILTIN_SLASH_COMMANDS = {
-    "help", "clear", "open", "preview", "character", "memory", "model", "resume", "chat", "conversations", "see", "data", "image",
+    "help", "clear", "open", "preview", "character", "memory", "model", "resume", "chat", "conversations", "see", "data", "image", "control", "cloud",
 }
 
 
@@ -149,6 +149,10 @@ def _arg_suggestions(name: str) -> list[str] | None:
         return ["analyze", "split", "kfold"]
     if name == "image":
         return ["code", "model"]
+    if name == "control":
+        return ["preview", "help"]
+    if name == "cloud":
+        return ["start", "open", "do", "read", "shot", "status", "stop", "cancel", "reset"]
     return None
 
 
@@ -212,6 +216,10 @@ def print_help(state: dict):
     lines.append("<動作> <路徑> 資料分析／拆分／k-fold（analyze/split/kfold，數字由程式計算）\n")
     lines.append("  /image ", style="bold")
     lines.append("<描述>    不用躁點的生圖：寫 Python 程式畫圖；/image model <描述> 用直接生圖模型\n")
+    lines.append("  /control ", style="bold")
+    lines.append("<要做的事> 看著螢幕操作滑鼠鍵盤（風險動作會先問；Esc 兩下停止）\n")
+    lines.append("  /cloud ", style="bold")
+    lines.append("<動作>      模型自己的 Linux 電腦與瀏覽器（start/open/do/read/shot/stop，需要 Docker）\n")
     lines.append("  /model ", style="bold")
     lines.append("<模式>    切換 auto/sinco/code/nvidia（不帶模式＝查看目前模式）\n")
     lines.append("  /character ", style="bold")
@@ -650,6 +658,18 @@ def process_input(text: str, state: dict) -> bool:
         from lib.components.image_tools import run_image
         with console.status("畫圖中…"):
             result, _ = run_image(arg)
+        console.print(escape(result))
+        return True
+    if cmd == "control":
+        from lib.components.control_tools import run_control
+        with console.status("電腦操作中…（Esc 兩下停止）"):
+            result = run_control(arg)
+        console.print(escape(result))
+        return True
+    if cmd == "cloud":
+        from lib.screen_control.cloud_computer import run_cloud
+        console.print("[dim]處理中…（第一次開機要建置，會等幾分鐘）[/dim]" if arg == "start" else "[dim]處理中…[/dim]")
+        result = run_cloud(arg, lambda q: console.input(f"[yellow]{escape(q)}[/yellow] [y/N] ").strip().lower() in {"y", "yes", "是", "好"})
         console.print(escape(result))
         return True
     if cmd == "character":

@@ -43,7 +43,7 @@ class Element:
 
 def load_renderer(path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    names = {"el", "icon_button", "_escape", "_inline", "_split_table_row", "_is_table_separator",
+    names = {"el", "icon_button", "_escape", "_trim_bare_url", "_inline", "_split_table_row", "_is_table_separator",
              "_render_table", "render_markdown", "_draw_detections", "_build_message_element",
              "_render_messages", "_render_command_menu", "_render_history_list", "svg_span"}
     constants = {"_ESCAPE_MAP", "_TABLE_ROW_RE", "_TABLE_SEP_CELL_RE", "ICONS"}

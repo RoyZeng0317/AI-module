@@ -431,6 +431,15 @@ def _out_dir(source: Path, out_dir, action: str) -> Path:
     out = out.resolve()
     if not out.is_relative_to(ROOT):
         raise ValueError(f"輸出必須在專案資料夾內（規則 01）：{out}")
+    if not out_dir:
+        # 自動命名只到秒：同一秒的兩個要求（例如 /data 與聊天同時拆分）要各自建立資料夾，不可共用
+        for n in range(1, 1000):
+            unique = out if n == 1 else out.with_name(f"{out.name}_{n}")
+            try:
+                unique.mkdir(parents=True)
+                return unique
+            except FileExistsError:
+                continue
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"輸出資料夾已存在且非空，不覆寫：{out}")
     out.mkdir(parents=True, exist_ok=True)
@@ -445,7 +454,7 @@ def split_path(path, ratios=(0.7, 0.15, 0.15), seed=42, target=None, group=None,
         if len(ratios) != 3:
             raise ValueError("影像資料夾拆分需要 3 個比例（train val test）")
         out = _out_dir(path, out_dir, "split")
-        summary = split_dataset(path, out, *ratios, seed=seed)
+        summary = split_dataset(path, out, *ratios, seed=seed, group_regex=group)   # 圖片資料夾的 --group 是檔名正規式
         leak = check_split_leakage(out)
         counts = {s: sum(c.get(s, 0) for c in summary.values()) for s in SPLIT_NAMES}
         return {"kind": "images", "source": _rel(path), "out_dir": _rel(out), "counts": counts,
@@ -480,7 +489,7 @@ def kfold_path(path, k=5, seed=42, target=None, group=None, out_dir=None) -> dic
     from kfold import stratified_group_kfold
     if path.is_dir():
         from kfold import make_folds, summarize
-        folds = make_folds(path, k, seed)
+        folds = make_folds(path, k, seed, group_regex=group)
         out = _out_dir(path, out_dir, "kfold")
         (out / "folds.json").write_text(json.dumps(folds, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"kind": "images", "source": _rel(path), "out_dir": _rel(out), "k": k,
@@ -700,7 +709,7 @@ def main():
         p.add_argument("path", type=Path)
         p.add_argument("--target", help="目標／標籤欄位（不給會自動猜 label/class/score…）")
         if name != "analyze":
-            p.add_argument("--group", help="分組欄位：同一組不跨 split／fold")
+            p.add_argument("--group", help="分組欄位：同一組不跨 split／fold；圖片資料夾則是檔名的正規式，例如 ^(.+?)__")
             p.add_argument("--seed", type=int, default=42)
             p.add_argument("--out-dir", type=Path)
         if name == "split":

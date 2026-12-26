@@ -73,6 +73,32 @@ def number_to_chinese(token: str) -> str:
     return text
 
 
+def _digits(token: str) -> str:
+    return "".join(_DIGITS[int(d)] for d in token)
+
+
+_MEASURE = "個位本次天年週周小分元塊人件張隻條杯種樣點句間台部歲倍"
+
+
+def read_numbers(text: str) -> str:
+    """Numbers written the way they are SAID, for speech synthesis:
+    0912345678 -> 零九一二…, 1,250 -> 一千二百五十, 14:30 -> 十四點三十分,
+    20% -> 百分之二十, -5°C -> 零下五度, 2026年 -> 二零二六年, 2個 -> 兩個."""
+    num = r"\d+(?:\.\d+)?"
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
+    text = re.sub(r"(?<![\d:])([01]?\d|2[0-4]):([0-5]\d)(?![\d:])", lambda m: number_to_chinese(m[1]) + "點" + (
+        "" if m[2] == "00" else ("零" if m[2][0] == "0" else "") + number_to_chinese(m[2]) + "分"), text)
+    text = re.sub(rf"(?<![A-Za-z0-9.])[-−]({num})\s*(?:°\s*C|℃|度)", lambda m: "零下" + number_to_chinese(m[1]) + "度", text)
+    text = re.sub(r"(?<=\d)\s*(?:°\s*C|℃|°)", "度", text)
+    text = re.sub(rf"({num})\s*[%％]", lambda m: "百分之" + number_to_chinese(m[1]), text)
+    text = re.sub(rf"(?<![A-Za-z0-9.)）])[-−](?={num})", "負", text)
+    text = re.sub(r"(?<!\d)(\d{4})(?=年)", lambda m: _digits(m[1]), text)
+    # phone numbers, codes: a leading zero or more digits than anyone reads as an amount
+    text = re.sub(r"(?<![\d.])(?:0\d+|\d{9,})(?![\d.])", lambda m: _digits(m[0]), text)
+    text = re.sub(rf"(?<![\d.])2(?=[{_MEASURE}])", "兩", text)
+    return re.sub(num, lambda m: number_to_chinese(m[0]), text)
+
+
 def _pinyin(run: str, style) -> list[str]:
     """pypinyin's phrase table (which decides how a polyphone is read, e.g.
     行 in 銀行 vs 行走) is written in Simplified Chinese, so a Traditional run

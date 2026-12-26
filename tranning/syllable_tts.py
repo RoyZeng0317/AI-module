@@ -26,8 +26,10 @@ Usage:
 
 import argparse
 import json
+import queue
 import re
 import shutil
+import sys
 import threading
 import wave
 from collections import Counter
@@ -35,13 +37,13 @@ from pathlib import Path
 
 import numpy as np
 
-from pinyin_units import PAUSE, strip_tone, to_syllables
+from pinyin_units import PAUSE, read_numbers, strip_tone, to_syllables
 from speech_to_text import SAMPLE_RATE, load_waveform
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / "data"
 DEFAULT_VOICE_DIR = DATA / "voice_syllables"
-REPLY_SOURCE = DATA / "pairs.json"
+REPLY_SOURCE = DATA / "dialogue" / "pairs.json"
 
 SYLLABLE_RE = re.compile(r"^[a-z]+[1-5]$")
 CROSSFADE = int(0.015 * SAMPLE_RATE)      # 15 ms overlap between neighbouring syllables
@@ -51,6 +53,8 @@ TARGET_RMS = 0.08
 RECORD_SECONDS = 1.2
 
 NOT_RECORDED = "語音合成尚未錄製音節，請先執行 `python tranning/syllable_tts.py --record`。"
+NO_VOICE = ("還沒有可以唸回覆的聲音。最快的方法：`pip install sherpa-onnx` 後執行 "
+            "`python lib/KokoroTTS.py --download`；或用 `python tranning/syllable_tts.py --record` 錄自己的聲音。")
 
 
 # --- what to record ------------------------------------------------------------------
@@ -154,7 +158,7 @@ class SyllableVoice:
         syllables become a short silence so the rhythm stays intact."""
         pieces: list[np.ndarray] = []
         missing: list[str] = []
-        for syl in to_syllables(text, keep_pauses=True):
+        for syl in to_syllables(read_numbers(text), keep_pauses=True):
             if syl == PAUSE:
                 pieces.append(np.zeros(PAUSE_SAMPLES, dtype=np.float32))
                 continue
@@ -225,26 +229,123 @@ def save_wav(waveform: np.ndarray, path: Path, sample_rate: int = SAMPLE_RATE) -
 # --- playback ------------------------------------------------------------------------------
 
 _speak_lock = threading.Lock()
+_current_stop: threading.Event | None = None      # set() silences whatever is playing now
 
 
-def speak(text: str, voice_dir: Path = DEFAULT_VOICE_DIR, block: bool = False) -> str | None:
-    """Synthesize and play through the default speaker. Returns None when
-    playing, or the reason it could not (not recorded / no sounddevice).
-    A new call interrupts whatever is still playing."""
-    result = synthesize(text, voice_dir)
-    if isinstance(result, str):
-        return result
-    if result.size == 0:
-        return None
+def play_stream(pieces, stop: threading.Event | None = None) -> None:
+    """Play (waveform, sample_rate) pieces back to back. The next piece is
+    synthesized while the current one is playing, so a long reply starts
+    after its first sentence. Returns once everything was played or `stop`
+    is set."""
+    import sounddevice as sd
+
+    stop = stop or threading.Event()
+    todo: queue.Queue = queue.Queue(maxsize=2)
+
+    def put(item) -> None:
+        while not stop.is_set():
+            try:
+                return todo.put(item, timeout=0.1)
+            except queue.Full:
+                pass
+
+    def produce():
+        try:
+            for piece in pieces:
+                if stop.is_set():
+                    return
+                put(piece)
+            put(None)
+        except Exception as exc:                  # report it in the caller's thread
+            put(exc)
+
+    threading.Thread(target=produce, daemon=True).start()
+    out = None
     try:
-        import sounddevice as sd
-    except ImportError:
-        return "語音播放需要 sounddevice 套件（pip install sounddevice）。"
+        while not stop.is_set():
+            try:
+                item = todo.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if item is None:
+                return
+            if isinstance(item, Exception):
+                raise item
+            samples, rate = item
+            if out is None:
+                out = sd.OutputStream(samplerate=rate, channels=1, dtype="float32")
+                out.start()
+            for i in range(0, len(samples), rate // 10):       # 0.1 s blocks: stop reacts quickly
+                if stop.is_set():
+                    return
+                out.write(samples[i:i + rate // 10].reshape(-1, 1))
+    finally:
+        if out is not None:
+            out.abort() if stop.is_set() else out.stop()       # stop() lets the last block finish
+            out.close()
+
+
+def stop_speaking() -> None:
+    """Silence the reply being read (e.g. the user starts talking)."""
     with _speak_lock:
-        sd.stop()
-        sd.play(result, SAMPLE_RATE)
+        if _current_stop is not None:
+            _current_stop.set()
+
+
+def _kokoro():
+    """lib/KokoroTTS.py if its weights were downloaded, else None."""
+    root = str(HERE.parent)
+    if root not in sys.path:
+        sys.path.append(root)
+    from lib import KokoroTTS
+    return KokoroTTS if KokoroTTS.is_ready() else None
+
+
+def _reply_pieces(text: str, voice_dir: Path, backend: str):
+    """Which voice reads the reply. "auto": your own recordings when they can
+    say every syllable, otherwise the downloaded Kokoro voice, otherwise your
+    recordings with gaps. A str is the reason nothing can be spoken."""
+    own = _voice(voice_dir) if backend in ("auto", "concat") else None
+    if own is not None and own.units:
+        waveform, missing = own.synthesize(text)
+        latin = re.search(r"[A-Za-z]{2,}", text)               # own recordings skip English
+        if backend == "concat" or not (missing or latin):
+            return [(waveform, SAMPLE_RATE)]
+    kokoro = _kokoro() if backend in ("auto", "kokoro") else None
+    if kokoro is not None:
+        return kokoro.stream(text)
+    if own is not None and own.units:
+        return [(waveform, SAMPLE_RATE)]
+    return NO_VOICE
+
+
+def speak(text: str, voice_dir: Path = DEFAULT_VOICE_DIR, block: bool = False, backend: str = "auto") -> str | None:
+    """Synthesize and play through the default speaker. Returns None when
+    playing, or the reason it could not (no voice yet / no sounddevice).
+    A new call interrupts whatever is still playing."""
+    global _current_stop
+    pieces = _reply_pieces(text, voice_dir, backend)
+    if isinstance(pieces, str):
+        return pieces
+    try:
+        import sounddevice  # noqa: F401
+    except (ImportError, OSError):                 # OSError: PortAudio itself is missing
+        return "語音播放需要 sounddevice 套件（pip install sounddevice）。"
+    stop = threading.Event()
+    with _speak_lock:
+        if _current_stop is not None:
+            _current_stop.set()
+        _current_stop = stop
     if block:
-        sd.wait()
+        play_stream(pieces, stop)
+        return None
+
+    def run():
+        try:
+            play_stream(pieces, stop)
+        except Exception as exc:
+            print(f"語音播放失敗：{exc}", file=sys.stderr)
+    threading.Thread(target=run, daemon=True).start()
     return None
 
 
@@ -255,7 +356,7 @@ def speak_async(text: str, voice_dir: Path = DEFAULT_VOICE_DIR,
     if nothing could be played."""
     def run():
         try:
-            msg = speak(text, voice_dir)
+            msg = speak(text, voice_dir, block=True)      # so playback errors reach on_error too
         except Exception as exc:          # audio device errors must never kill the chat
             msg = f"語音播放失敗：{exc}"
         if msg and on_error:

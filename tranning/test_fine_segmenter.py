@@ -201,3 +201,43 @@ def test_save_load_corrector(tmp_path):
     assert TypoCorrector.available(tmp_path)
     again = TypoCorrector.load(tmp_path)
     assert again.correct("我們因該好好學習").text == "我們應該好好學習"
+
+
+# --- 資料洩漏檢查與驗證集 ------------------------------------------------------------
+
+def test_split_dev_is_disjoint_and_deterministic(tmp_path):
+    from segmentation_data import split_dev
+    lines = [f"句子 {i}" for i in range(100)]
+    train = split_dev(lines, 10, 0, tmp_path / "as_dev.utf8")
+    dev = (tmp_path / "as_dev.utf8").read_text(encoding="utf-8").split("\n")[:-1]
+    assert len(dev) == 10 and len(train) == 90 and not set(dev) & set(train)
+    assert split_dev(lines, 10, 0, tmp_path / "as_dev.utf8") == train
+
+
+def test_check_leakage_finds_exact_and_normalized(tmp_path):
+    from segmentation_data import check_leakage, sentence_key
+    assert sentence_key("今天 天氣 很 好 ， 2026") == sentence_key("今天天氣很好!")
+    assert sentence_key("今天天氣很好") == sentence_key("今天天气很好")  # 繁簡一樣
+    (tmp_path / "as_training.utf8").write_text("今天 天氣 很 好 。\n我 喜歡 學習 人工 智慧\n", encoding="utf-8")
+    (tmp_path / "as_test.utf8").write_text(
+        "今天 天氣 很 好 。\n我 喜歡 學習 人工 智慧 ！\n完全 不 一樣 的 句子 喔\n是的\n", encoding="utf-8")
+    r = check_leakage(tmp_path, split="test")["as"]
+    assert r["exact_dup"] == 1 and r["normalized_dup"] == 1  # 「是的」太短不算
+
+
+def test_check_leakage_dev_ignores_its_own_copy(tmp_path):
+    from segmentation_data import check_leakage
+    (tmp_path / "as_training.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n今天 天氣 很 好 喔\n",
+                                               encoding="utf-8")
+    (tmp_path / "as_dev.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n", encoding="utf-8")
+    r = check_leakage(tmp_path, split="dev")["as"]
+    assert r["exact_dup"] == 1  # 只有出現兩次的那句算重複
+
+
+def test_check_leakage_test_ignores_sentences_only_in_dev(tmp_path):
+    from segmentation_data import check_leakage
+    (tmp_path / "as_training.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n", encoding="utf-8")
+    (tmp_path / "as_dev.utf8").write_text("我 喜歡 學習 人工 智慧\n", encoding="utf-8")
+    (tmp_path / "as_test.utf8").write_text("我 喜歡 學習 人工 智慧\n今天 天氣 很 好 喔\n", encoding="utf-8")
+    r = check_leakage(tmp_path, split="test")["as"]
+    assert r["exact_dup"] == 1  # 只出現在 dev（沒拿去訓練）的那句不算洩漏

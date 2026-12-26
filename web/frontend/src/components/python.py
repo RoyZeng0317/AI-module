@@ -242,7 +242,7 @@ def svg_span(html_str, cls=None):
 
 def icon_button(icon_key, label, on_click=None, btn_id=None, cls="nav-item", **extra_attrs):
     """建立帶圖示的側邊欄按鈕（導覽項目／頁尾動作共用同一個結構）。"""
-    btn = el("button", cls=cls, html=f'{ICONS.get(icon_key, "")}<span>{label}</span>')
+    btn = el("button", cls=cls, html=f'{ICONS.get(icon_key, "")}<span>{_escape(label)}</span>')
     if btn_id:
         btn.id = btn_id
     for k, v in extra_attrs.items():
@@ -334,12 +334,55 @@ def _escape(s):
     return s
 
 
+def _trim_bare_url(url, before):
+    """裸網址後面常緊接標點或包在引號、括號裡；回傳真正屬於網址的部分。"""
+    for quote, closing in (("&quot;", "&quot;"), ("&#39;", "&#39;"), ("&lt;", "&gt;")):
+        if before.endswith(quote):
+            url = url.partition(closing)[0]
+    # 維基百科常見 Foo_(bar)：右括號只有多出來的才不算網址。只數一次括號，超長內容也不會卡住。
+    end, extra = len(url), url.count(")") - url.count("(")
+    while end and (url[end - 1] in ".,:!?*" or (url[end - 1] == ")" and extra > 0)):
+        extra -= url[end - 1] == ")"
+        end -= 1
+    return url[:end]
+
+
 def _inline(line):
-    h = _escape(line)
-    h = _re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"<strong>{m[1] or m[2]}</strong>", h)
-    h = _re.sub(r"`([^`]+)`", lambda m: f'<code class="md-code-inline">{m[1]}</code>', h)
-    h = _re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", lambda m: f"<em>{m[1]}</em>", h)
-    return h
+    # 一次辨識程式碼、Markdown 連結與裸網址，先換成佔位字元再套粗體／斜體，最後放回：
+    # 產生的 HTML 屬性不會被 Markdown 改寫，**[連結](網址)** 這種外層格式也能正常顯示。
+    def _format(text):
+        text = _re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"<strong>{m[1] or m[2]}</strong>", text)
+        return _re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", lambda m: f"<em>{m[1]}</em>", text)
+
+    def _link(url, text):
+        return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text}</a>'
+
+    h = _escape(_re.sub("[\ue000\ue001]", "", line))
+    pieces = []
+
+    def _hold(html):
+        pieces.append(html)
+        return f"\ue000{len(pieces) - 1}\ue001"
+
+    def _replace(match):
+        code, label, bracketed, plain, bare = match.groups()
+        if code is not None:
+            return _hold(f'<code class="md-code-inline">{code}</code>')
+        if bare:
+            url = _trim_bare_url(bare, h[max(0, match.start() - 6):match.start()])
+            return _hold(_link(url, url)) + bare[len(url):]
+        # 還原 markdown_label() 的跳脫；轉成 HTML 數字實體，才不會又被當成粗體或斜體。
+        label = _re.sub(r"\\([\\\[\]*_`])", lambda m: f"&#{ord(m[1])};", label)
+        label = label.replace("&amp;lt;", "&lt;").replace("&amp;gt;", "&gt;")
+        return _hold(_link(bracketed or plain, _format(label)))
+
+    # tranning/url_display.py 的中文網址寫成 [標籤](<網址>)，標籤裡的 []*_` 前面有反斜線；
+    # 這裡的 h 已經跳脫過，所以角括號長成 &lt; &gt;。標籤限制長度，一長串 [ 才不會拖慢畫面。
+    pattern = (r"`([^`]+)`"
+               r"|\[((?:\\.|[^\[\]\\\n]){1,500})\]\((?:&lt;(https?://\S+?)&gt;|(https?://(?:\([^\s<>()]*\)|[^\s<>()])+))\)"
+               r"|(?<![\w:/])(https?://[^\s<>，。、；：！？（）「」『』【】《》]+)")
+    text = _format(_re.sub(pattern, _replace, h))
+    return _re.sub("\ue000(\\d+)\ue001", lambda m: pieces[int(m[1])], text)
 
 
 _TABLE_ROW_RE = _re.compile(r"^\s*\|(.*)\|\s*$")
@@ -802,7 +845,7 @@ def _draw_detections(data, ctx, overlay, results_el):
 
     results_el.innerHTML = ""
     for lbl, n in counts.items():
-        chip = el("span", cls="chip", html=f'<span class="dot"></span>{lbl} × {n}')
+        chip = el("span", cls="chip", html=f'<span class="dot"></span>{_escape(str(lbl))} × {n}')
         results_el.appendChild(chip)
     if not counts:
         results_el.textContent = "沒有偵測到物件"

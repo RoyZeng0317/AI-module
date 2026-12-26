@@ -392,7 +392,7 @@ OCR 的 `tranning/OCR.py` 已內建單通道灰階載入，不需要新增選項
 
 RAG／交叉熵的精確定義題有中英文已審核本機詞條，附來源與查核日期，明確標示非即時搜尋、非模型生成。詞條參考 RAG 原始論文（https://arxiv.org/abs/2005.11401）與 PyTorch CrossEntropyLoss 文件（https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html）。其他領域的 RAG 縮寫仍需補充語境。
 
-實際網頁在 `web/admin/frontend/src/components`：深色響應式介面、提問卡、手機功能選單、回答處理紀錄、安全來源連結、組字 Enter 保護與防重複送出。`/api/chat` 新增 `trace` 欄位；現有 `reply` 與 `conversation_id` 保留。重新啟動後端再整理網頁才會載入新的後端流程。
+實際網頁在 `web/admin/frontend/src/components`：首頁、對話、影像辨識三頁，風格與電腦版一致（動畫在 `script.js`，其餘在 `action.py`）；手機功能選單、回答處理紀錄、安全來源連結、組字 Enter 保護與防重複送出。`/api/chat` 新增 `trace` 欄位；現有 `reply` 與 `conversation_id` 保留。重新啟動後端再整理網頁才會載入新的後端流程。
 
 #### 中英文品質驗收
 

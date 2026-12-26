@@ -311,6 +311,8 @@ SPLIT_FIELDS = [
     Field("val", "驗證集比例", "float", "--val", default=0.15),
     Field("test", "測試集比例", "float", "--test", default=0.15),
     Field("seed", "隨機種子", "int", "--seed", default=42),
+    Field("group_regex", "分組規則（選填，正規式）", "str", "--group-regex",
+          hint="同一張原圖有多個版本或裁圖時必填，否則驗證分數會虛高。PCB 裁圖請填 ^(.+?)__"),
     Field("move", "搬移檔案（取消勾選=複製）", "bool", "--move", default=False),
 ]
 
@@ -484,6 +486,9 @@ PCB_PREP_YOLO_FIELDS = [
     Field("yolo_out", "輸出資料夾（YOLO 格式）", "dir", "--yolo-out", required=True,
           hint="完成後把 <這個資料夾>/data.yaml 貼到下方「開始訓練」的 data.yaml 欄位。"),
     Field("val_ratio", "驗證集比例 (val ratio)", "float", "--val-ratio", default=0.2),
+    Field("test_ratio", "測試集比例 (test ratio)", "float", "--test-ratio", default=0.0),
+    Field("group_regex", "分組規則（選填，正規式）", "str", "--group-regex",
+          hint="同一塊板子的照片會放在同一份。PKU 檔名會自動認板號；其他命名才要填。"),
     Field("seed", "隨機種子", "int", "--seed", default=0),
 ]
 
@@ -565,6 +570,8 @@ IMAGE_SPLIT_FIELDS = [
     Field("val", "驗證集比例", "float", "--val", default=0.15),
     Field("test", "測試集比例", "float", "--test", default=0.15),
     Field("seed", "隨機種子", "int", "--seed", default=42),
+    Field("group_regex", "分組規則（選填，正規式）", "str", "--group-regex",
+          hint="同一張原圖有多個版本或裁圖時必填，否則驗證分數會虛高。PCB 裁圖請填 ^(.+?)__"),
     Field("move", "搬移檔案（取消勾選=複製）", "bool", "--move", default=False),
 ]
 

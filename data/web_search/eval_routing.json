@@ -1,0 +1,946 @@
+{
+ "note": "人工撰寫（Claude 代寫）的獨立問法，不進訓練集。dev 供調整門檻，test 只供回報。",
+ "dev": [
+  {
+   "text": "台積電最近股價怎麼樣",
+   "label": "search",
+   "keywords": [
+    "台積電",
+    "股價"
+   ]
+  },
+  {
+   "text": "今年金馬獎最佳影片是哪一部",
+   "label": "search",
+   "keywords": [
+    "金馬獎",
+    "最佳影片"
+   ]
+  },
+  {
+   "text": "現在美金兌台幣多少",
+   "label": "search",
+   "keywords": [
+    "美金",
+    "台幣"
+   ]
+  },
+  {
+   "text": "誰發明了電話",
+   "label": "search",
+   "keywords": [
+    "發明",
+    "電話"
+   ]
+  },
+  {
+   "text": "高雄捷運幾點收班",
+   "label": "search",
+   "keywords": [
+    "高雄捷運"
+   ]
+  },
+  {
+   "text": "玉山有多高",
+   "label": "search",
+   "keywords": [
+    "玉山"
+   ]
+  },
+  {
+   "text": "為什麼天空是藍色的",
+   "label": "search",
+   "keywords": [
+    "天空",
+    "藍"
+   ]
+  },
+  {
+   "text": "蛋炒飯怎麼做",
+   "label": "search",
+   "keywords": [
+    "蛋炒飯"
+   ]
+  },
+  {
+   "text": "最近有什麼好看的韓劇",
+   "label": "search",
+   "keywords": [
+    "韓劇"
+   ]
+  },
+  {
+   "text": "幫我看一下日本東京下個月有什麼展覽",
+   "label": "search",
+   "keywords": [
+    "東京",
+    "展覽"
+   ]
+  },
+  {
+   "text": "iPhone 最新款賣多少錢",
+   "label": "search",
+   "keywords": [
+    "iphone"
+   ]
+  },
+  {
+   "text": "想知道柯南劇場版今年什麼時候上映",
+   "label": "search",
+   "keywords": [
+    "柯南",
+    "上映"
+   ]
+  },
+  {
+   "text": "蘋果的執行長現在是哪位",
+   "label": "search",
+   "keywords": [
+    "蘋果",
+    "執行長"
+   ]
+  },
+  {
+   "text": "日本首都在哪",
+   "label": "search",
+   "keywords": [
+    "日本",
+    "首都"
+   ]
+  },
+  {
+   "text": "which country won the last world cup",
+   "label": "search",
+   "keywords": [
+    "world",
+    "cup"
+   ]
+  },
+  {
+   "text": "how tall is mount everest",
+   "label": "search",
+   "keywords": [
+    "everest"
+   ]
+  },
+  {
+   "text": "when does the new playstation come out",
+   "label": "search",
+   "keywords": [
+    "playstation"
+   ]
+  },
+  {
+   "text": "current bitcoin price",
+   "label": "search",
+   "keywords": [
+    "bitcoin"
+   ]
+  },
+  {
+   "text": "who wrote pride and prejudice",
+   "label": "search",
+   "keywords": [
+    "pride",
+    "prejudice"
+   ]
+  },
+  {
+   "text": "why do cats purr",
+   "label": "search",
+   "keywords": [
+    "cats",
+    "purr"
+   ]
+  },
+  {
+   "text": "你昨天睡得好嗎",
+   "label": "local"
+  },
+  {
+   "text": "我今天好累喔",
+   "label": "local"
+  },
+  {
+   "text": "你覺得我該不該跟他告白",
+   "label": "local"
+  },
+  {
+   "text": "幫我想一個生日祝福",
+   "label": "local"
+  },
+  {
+   "text": "謝啦,你真可愛",
+   "label": "local"
+  },
+  {
+   "text": "我剛剛跟同事吵架了",
+   "label": "local"
+  },
+  {
+   "text": "為什麼你都不理我",
+   "label": "local"
+  },
+  {
+   "text": "你最喜歡什麼顏色",
+   "label": "local"
+  },
+  {
+   "text": "你什麼時候要陪我聊天",
+   "label": "local"
+  },
+  {
+   "text": "把這句話改得更有禮貌",
+   "label": "local"
+  },
+  {
+   "text": "我不知道晚餐要吃什麼耶",
+   "label": "local"
+  },
+  {
+   "text": "哈哈哈笑死",
+   "label": "local"
+  },
+  {
+   "text": "誰叫你這樣說的啦",
+   "label": "local"
+  },
+  {
+   "text": "我終於考上了!",
+   "label": "local"
+  },
+  {
+   "text": "講個笑話來聽聽",
+   "label": "local"
+  },
+  {
+   "text": "i had a rough day at work",
+   "label": "local"
+  },
+  {
+   "text": "do you like me",
+   "label": "local"
+  },
+  {
+   "text": "tell me a joke",
+   "label": "local"
+  },
+  {
+   "text": "can you rewrite this sentence for me",
+   "label": "local"
+  },
+  {
+   "text": "what should i wear tonight",
+   "label": "local"
+  }
+ ],
+ "test": [
+  {
+   "text": "輝達執行長是誰啊",
+   "label": "search",
+   "keywords": [
+    "輝達",
+    "執行長"
+   ]
+  },
+  {
+   "text": "現在台灣總統是哪位",
+   "label": "search",
+   "keywords": [
+    "台灣",
+    "總統"
+   ]
+  },
+  {
+   "text": "昨天中華職棒誰贏了",
+   "label": "search",
+   "keywords": [
+    "中華職棒"
+   ]
+  },
+  {
+   "text": "黃金價格今天多少",
+   "label": "search",
+   "keywords": [
+    "黃金",
+    "價格"
+   ]
+  },
+  {
+   "text": "聖母峰海拔幾公尺",
+   "label": "search",
+   "keywords": [
+    "聖母峰"
+   ]
+  },
+  {
+   "text": "光合作用的過程是怎樣",
+   "label": "search",
+   "keywords": [
+    "光合作用"
+   ]
+  },
+  {
+   "text": "下一次日全食是什麼時候",
+   "label": "search",
+   "keywords": [
+    "日全食"
+   ]
+  },
+  {
+   "text": "台北到台中高鐵要多久",
+   "label": "search",
+   "keywords": [
+    "台北",
+    "台中",
+    "高鐵"
+   ]
+  },
+  {
+   "text": "富士山在哪個縣",
+   "label": "search",
+   "keywords": [
+    "富士山"
+   ]
+  },
+  {
+   "text": "最近地震的消息",
+   "label": "search",
+   "keywords": [
+    "地震"
+   ]
+  },
+  {
+   "text": "有沒有颱風要來",
+   "label": "search",
+   "keywords": [
+    "颱風"
+   ]
+  },
+  {
+   "text": "ChatGPT 是哪家公司做的",
+   "label": "search",
+   "keywords": [
+    "chatgpt"
+   ]
+  },
+  {
+   "text": "Python 最新版本是多少",
+   "label": "search",
+   "keywords": [
+    "python",
+    "版本"
+   ]
+  },
+  {
+   "text": "第二次世界大戰哪一年結束",
+   "label": "search",
+   "keywords": [
+    "第二次世界大戰",
+    "結束"
+   ]
+  },
+  {
+   "text": "愛因斯坦在哪裡出生",
+   "label": "search",
+   "keywords": [
+    "愛因斯坦",
+    "出生"
+   ]
+  },
+  {
+   "text": "糖尿病有哪些症狀",
+   "label": "search",
+   "keywords": [
+    "糖尿病",
+    "症狀"
+   ]
+  },
+  {
+   "text": "珍珠奶茶一杯熱量多少",
+   "label": "search",
+   "keywords": [
+    "珍珠奶茶",
+    "熱量"
+   ]
+  },
+  {
+   "text": "RTX 4060 有多少 VRAM",
+   "label": "search",
+   "keywords": [
+    "rtx",
+    "4060",
+    "vram"
+   ]
+  },
+  {
+   "text": "周杰倫新專輯叫什麼名字",
+   "label": "search",
+   "keywords": [
+    "周杰倫",
+    "專輯"
+   ]
+  },
+  {
+   "text": "台灣最高的建築物",
+   "label": "search",
+   "keywords": [
+    "台灣",
+    "最高",
+    "建築"
+   ]
+  },
+  {
+   "text": "五月天演唱會門票什麼時候開賣",
+   "label": "search",
+   "keywords": [
+    "五月天",
+    "演唱會",
+    "門票"
+   ]
+  },
+  {
+   "text": "怎麼申請護照",
+   "label": "search",
+   "keywords": [
+    "申請",
+    "護照"
+   ]
+  },
+  {
+   "text": "基本工資調到多少了",
+   "label": "search",
+   "keywords": [
+    "基本工資"
+   ]
+  },
+  {
+   "text": "長頸鹿一天睡幾個小時",
+   "label": "search",
+   "keywords": [
+    "長頸鹿",
+    "睡"
+   ]
+  },
+  {
+   "text": "咖哩飯要怎麼煮",
+   "label": "search",
+   "keywords": [
+    "咖哩飯"
+   ]
+  },
+  {
+   "text": "紅樓夢的作者",
+   "label": "search",
+   "keywords": [
+    "紅樓夢",
+    "作者"
+   ]
+  },
+  {
+   "text": "統一發票這期中獎號碼",
+   "label": "search",
+   "keywords": [
+    "統一發票",
+    "號碼"
+   ]
+  },
+  {
+   "text": "地球到月球的距離",
+   "label": "search",
+   "keywords": [
+    "地球",
+    "月球",
+    "距離"
+   ]
+  },
+  {
+   "text": "為什麼海水是鹹的",
+   "label": "search",
+   "keywords": [
+    "海水",
+    "鹹"
+   ]
+  },
+  {
+   "text": "聽說特斯拉又降價了,是真的嗎",
+   "label": "search",
+   "keywords": [
+    "特斯拉",
+    "降價"
+   ]
+  },
+  {
+   "text": "請問故宮的開放時間",
+   "label": "search",
+   "keywords": [
+    "故宮",
+    "開放時間"
+   ]
+  },
+  {
+   "text": "有誰知道世界上人口最多的國家",
+   "label": "search",
+   "keywords": [
+    "人口",
+    "國家"
+   ]
+  },
+  {
+   "text": "貓咪可以吃巧克力嗎",
+   "label": "search",
+   "keywords": [
+    "貓",
+    "巧克力"
+   ]
+  },
+  {
+   "text": "SpaceX 上次發射成功了嗎",
+   "label": "search",
+   "keywords": [
+    "spacex",
+    "發射"
+   ]
+  },
+  {
+   "text": "奧運下一屆辦在哪",
+   "label": "search",
+   "keywords": [
+    "奧運"
+   ]
+  },
+  {
+   "text": "幫我找找台南好吃的牛肉湯",
+   "label": "search",
+   "keywords": [
+    "台南",
+    "牛肉湯"
+   ]
+  },
+  {
+   "text": "介紹一下居里夫人",
+   "label": "search",
+   "keywords": [
+    "居里夫人"
+   ]
+  },
+  {
+   "text": "Switch 2 的規格",
+   "label": "search",
+   "keywords": [
+    "switch",
+    "2",
+    "規格"
+   ]
+  },
+  {
+   "text": "想了解一下什麼叫通貨膨脹",
+   "label": "search",
+   "keywords": [
+    "通貨膨脹"
+   ]
+  },
+  {
+   "text": "諾貝爾文學獎今年頒給誰",
+   "label": "search",
+   "keywords": [
+    "諾貝爾文學獎"
+   ]
+  },
+  {
+   "text": "日幣現在可以換嗎 匯率多少",
+   "label": "search",
+   "keywords": [
+    "日幣",
+    "匯率"
+   ]
+  },
+  {
+   "text": "長榮航空股票代號",
+   "label": "search",
+   "keywords": [
+    "長榮航空",
+    "股票代號"
+   ]
+  },
+  {
+   "text": "who is the ceo of nvidia",
+   "label": "search",
+   "keywords": [
+    "ceo",
+    "nvidia"
+   ]
+  },
+  {
+   "text": "what's the population of taiwan",
+   "label": "search",
+   "keywords": [
+    "population",
+    "taiwan"
+   ]
+  },
+  {
+   "text": "latest news about openai",
+   "label": "search",
+   "keywords": [
+    "openai"
+   ]
+  },
+  {
+   "text": "how far is the moon from earth",
+   "label": "search",
+   "keywords": [
+    "moon",
+    "earth"
+   ]
+  },
+  {
+   "text": "when was the eiffel tower built",
+   "label": "search",
+   "keywords": [
+    "eiffel",
+    "tower"
+   ]
+  },
+  {
+   "text": "what time does the super bowl start",
+   "label": "search",
+   "keywords": [
+    "super",
+    "bowl"
+   ]
+  },
+  {
+   "text": "is it safe for dogs to eat grapes",
+   "label": "search",
+   "keywords": [
+    "dogs",
+    "grapes"
+   ]
+  },
+  {
+   "text": "who won the nba finals this year",
+   "label": "search",
+   "keywords": [
+    "nba",
+    "finals"
+   ]
+  },
+  {
+   "text": "how do i renew my passport",
+   "label": "search",
+   "keywords": [
+    "passport"
+   ]
+  },
+  {
+   "text": "symptoms of vitamin d deficiency",
+   "label": "search",
+   "keywords": [
+    "vitamin",
+    "d"
+   ]
+  },
+  {
+   "text": "what causes earthquakes",
+   "label": "search",
+   "keywords": [
+    "earthquakes"
+   ]
+  },
+  {
+   "text": "price of the iphone 17",
+   "label": "search",
+   "keywords": [
+    "iphone",
+    "17"
+   ]
+  },
+  {
+   "text": "which planet has the most moons",
+   "label": "search",
+   "keywords": [
+    "planet",
+    "moons"
+   ]
+  },
+  {
+   "text": "where was albert einstein born",
+   "label": "search",
+   "keywords": [
+    "einstein",
+    "born"
+   ]
+  },
+  {
+   "text": "how many people speak spanish",
+   "label": "search",
+   "keywords": [
+    "spanish"
+   ]
+  },
+  {
+   "text": "tell me about the great wall of china",
+   "label": "search",
+   "keywords": [
+    "great",
+    "wall"
+   ]
+  },
+  {
+   "text": "did spacex launch anything this week",
+   "label": "search",
+   "keywords": [
+    "spacex"
+   ]
+  },
+  {
+   "text": "best selling video game of all time",
+   "label": "search",
+   "keywords": [
+    "video",
+    "game"
+   ]
+  },
+  {
+   "text": "早安,今天過得如何",
+   "label": "local"
+  },
+  {
+   "text": "你可以陪我說說話嗎",
+   "label": "local"
+  },
+  {
+   "text": "我覺得我不夠好怎麼辦",
+   "label": "local"
+  },
+  {
+   "text": "你在幹嘛",
+   "label": "local"
+  },
+  {
+   "text": "為什麼我總是這麼倒楣",
+   "label": "local"
+  },
+  {
+   "text": "你幾歲啊",
+   "label": "local"
+  },
+  {
+   "text": "你喜歡看電影嗎",
+   "label": "local"
+  },
+  {
+   "text": "剛剛那句話是什麼意思",
+   "label": "local"
+  },
+  {
+   "text": "我女朋友生氣了怎麼哄她",
+   "label": "local"
+  },
+  {
+   "text": "幫我寫一封請假信",
+   "label": "local"
+  },
+  {
+   "text": "可以把上面那段翻成英文嗎",
+   "label": "local"
+  },
+  {
+   "text": "我想睡了晚安",
+   "label": "local"
+  },
+  {
+   "text": "你有沒有兄弟姊妹",
+   "label": "local"
+  },
+  {
+   "text": "什麼時候才能放假啊好煩",
+   "label": "local"
+  },
+  {
+   "text": "誰會喜歡我這種人",
+   "label": "local"
+  },
+  {
+   "text": "你可以講慢一點嗎",
+   "label": "local"
+  },
+  {
+   "text": "今天的報告終於交出去了",
+   "label": "local"
+  },
+  {
+   "text": "我要減肥你要監督我喔",
+   "label": "local"
+  },
+  {
+   "text": "欸我跟你說我撿到一百塊",
+   "label": "local"
+  },
+  {
+   "text": "唉,考試又考砸了",
+   "label": "local"
+  },
+  {
+   "text": "幫我取一個貓咪的名字",
+   "label": "local"
+  },
+  {
+   "text": "你怎麼這麼聰明",
+   "label": "local"
+  },
+  {
+   "text": "這樣說會不會太兇",
+   "label": "local"
+  },
+  {
+   "text": "你剛剛說錯了吧",
+   "label": "local"
+  },
+  {
+   "text": "他到底在想什麼",
+   "label": "local"
+  },
+  {
+   "text": "給我一點鼓勵",
+   "label": "local"
+  },
+  {
+   "text": "我想聽故事",
+   "label": "local"
+  },
+  {
+   "text": "好無聊喔",
+   "label": "local"
+  },
+  {
+   "text": "不要再上網查了,我只是想聊天",
+   "label": "local"
+  },
+  {
+   "text": "你記得我叫什麼名字嗎",
+   "label": "local"
+  },
+  {
+   "text": "我們來玩文字接龍",
+   "label": "local"
+  },
+  {
+   "text": "我買了新手機好開心",
+   "label": "local"
+  },
+  {
+   "text": "明天要面試好緊張",
+   "label": "local"
+  },
+  {
+   "text": "你猜我今天遇到誰",
+   "label": "local"
+  },
+  {
+   "text": "我媽叫我早點回家",
+   "label": "local"
+  },
+  {
+   "text": "寫一首關於雨的短詩",
+   "label": "local"
+  },
+  {
+   "text": "你會不會累",
+   "label": "local"
+  },
+  {
+   "text": "沒事,隨便問問",
+   "label": "local"
+  },
+  {
+   "text": "那就這樣吧,謝謝",
+   "label": "local"
+  },
+  {
+   "text": "真的假的!",
+   "label": "local"
+  },
+  {
+   "text": "good morning, how are you",
+   "label": "local"
+  },
+  {
+   "text": "i feel so lonely tonight",
+   "label": "local"
+  },
+  {
+   "text": "write a short poem about rain",
+   "label": "local"
+  },
+  {
+   "text": "what do you think of me",
+   "label": "local"
+  },
+  {
+   "text": "why are you always so nice",
+   "label": "local"
+  },
+  {
+   "text": "thanks, that helped a lot",
+   "label": "local"
+  },
+  {
+   "text": "can you help me practice english",
+   "label": "local"
+  },
+  {
+   "text": "i just got promoted",
+   "label": "local"
+  },
+  {
+   "text": "how was your day",
+   "label": "local"
+  },
+  {
+   "text": "what's your favorite food",
+   "label": "local"
+  },
+  {
+   "text": "make this email sound friendlier",
+   "label": "local"
+  },
+  {
+   "text": "who do you love the most",
+   "label": "local"
+  },
+  {
+   "text": "let's play a game",
+   "label": "local"
+  },
+  {
+   "text": "i don't know what to do with my life",
+   "label": "local"
+  },
+  {
+   "text": "sorry, i was joking",
+   "label": "local"
+  },
+  {
+   "text": "where are you going",
+   "label": "local"
+  },
+  {
+   "text": "give me some encouragement",
+   "label": "local"
+  },
+  {
+   "text": "my boss is so annoying",
+   "label": "local"
+  },
+  {
+   "text": "what did i just say",
+   "label": "local"
+  },
+  {
+   "text": "never mind, forget it",
+   "label": "local"
+  }
+ ]
+}

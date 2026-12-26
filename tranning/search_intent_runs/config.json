@@ -1,0 +1,20 @@
+{
+  "dim": 131072,
+  "threshold": 0.5,
+  "train_rows": 212110,
+  "in_domain_val": {
+    "recall": 0.977,
+    "false_rate": 0.04,
+    "counts": "4571/4681, 127/3153"
+  },
+  "manual_dev": {
+    "recall": 1.0,
+    "false_rate": 0.0,
+    "counts": "20/20, 0/20"
+  },
+  "manual_test": {
+    "recall": 0.967,
+    "false_rate": 0.0,
+    "counts": "58/60, 0/60"
+  }
+}

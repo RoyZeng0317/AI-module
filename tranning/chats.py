@@ -76,7 +76,7 @@ import persona_chat
 import transformer_chat
 import chat_quality
 from bayesian_utils import low_confidence_warning, majority_vote, mc_dropout_mode
-from tools import route_reply
+from tools import route_reply, web_fallback
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe, built to live at the project root):
@@ -726,6 +726,12 @@ def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
     # 呼叫。沒有 MC Dropout 信心度這個機制可以沿用（Transformer 走取樣式
     # 生成，不是 GRU 的多次 dropout forward 投票），trace 改成誠實地只說明
     # 是哪個模型在回覆，不硬套一個不適用的信心度數字。
+    # 自然問法的事實問題（to_do_list #55）：先上網查，不讓聊天模型憑印象亂答。
+    # 角色模式維持角色口吻，不走這條；明確說「搜尋 X」仍由上面的 route_reply() 處理。
+    if not (character and character != "sinco") and chat_quality.dialogue_reply(message) is None:
+        looked_up = web_fallback(message, history)
+        if looked_up is not None:
+            return looked_up
     if character and character != "sinco":
         card = persona_chat.load_card(character)
         if card is not None:

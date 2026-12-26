@@ -67,15 +67,21 @@ FREQ_BINS = N_FFT // 2 + 1
 MEL_N_FFT = 400
 MEL_HOP = 160
 N_MELS = 80
+LM_WEIGHT = 0.3
+LENGTH_BONUS = 1.0
+SILENCE_DB = -55.0          # quieter than this (dBFS) is an empty room, not speech
+MIN_CONFIDENCE = 0.3        # 99% of real clips score above 0.38, silence/noise/hum below 0.3 (music can pass)
+SECOND_MODEL = "second"     # optional second checkpoint, in this subfolder of the first one's
 BLANK = 0
 
 
 # --- audio i/o ----------------------------------------------------------------
 
-def load_waveform(path: Path, sample_rate: int = SAMPLE_RATE) -> np.ndarray:
-    """Read a 16-bit PCM WAV with the stdlib `wave` module, mono float32 in
-    [-1, 1], linearly resampled to `sample_rate` if needed."""
-    with wave.open(str(path), "rb") as wf:
+def load_waveform(path, sample_rate: int = SAMPLE_RATE) -> np.ndarray:
+    """Read a 16-bit PCM WAV (a path, or an open binary file such as an HTTP
+    upload) with the stdlib `wave` module, mono float32 in [-1, 1],
+    linearly resampled to `sample_rate` if needed."""
+    with wave.open(path if hasattr(path, "read") else str(path), "rb") as wf:
         n_channels = wf.getnchannels()
         sampwidth = wf.getsampwidth()
         frame_rate = wf.getframerate()
@@ -173,6 +179,33 @@ def _spec_augment(feats: torch.Tensor) -> torch.Tensor:
     return feats
 
 
+def augment_waveform(wave_: np.ndarray) -> np.ndarray:
+    """What a real room does to a clean recording, a different draw every
+    epoch: speaking 10% slower/faster, background noise (white to rumbling,
+    5-30 dB below the voice) and silence before/after the sentence."""
+    if random.random() < 0.5:
+        n = int(len(wave_) / random.uniform(0.9, 1.1))
+        wave_ = np.interp(np.linspace(0, len(wave_) - 1, n), np.arange(len(wave_)), wave_).astype(np.float32)
+    if random.random() < 0.3:
+        wave_ = np.pad(wave_, (random.randint(0, SAMPLE_RATE // 2), random.randint(0, SAMPLE_RATE // 2)))
+    if random.random() < 0.5 and len(wave_) > 1:
+        wave_ = add_noise(wave_, snr_db=random.uniform(5, 30), color=random.uniform(0, 1.5),
+                          seed=random.randrange(2 ** 31))
+    return wave_
+
+
+def add_noise(wave_: np.ndarray, snr_db: float, color: float = 0.0, seed: int | None = None) -> np.ndarray:
+    """Noise with a 1/f^color amplitude spectrum (0 = hiss, 1+ = fan/traffic
+    rumble), scaled to snr_db below the clip's own level."""
+    noise = np.random.default_rng(seed).standard_normal(len(wave_)).astype(np.float32)
+    if color > 0:
+        spec = np.fft.rfft(noise)
+        spec /= np.maximum(np.arange(len(spec)), len(spec) / 200) ** color
+        noise = np.fft.irfft(spec, n=len(wave_)).astype(np.float32)
+    level = np.sqrt(np.mean(wave_ ** 2)) * 10 ** (-snr_db / 20)
+    return (wave_ + noise * (level / (np.sqrt(np.mean(noise ** 2)) + 1e-9))).astype(np.float32)
+
+
 def subsampled_length(frames: int) -> int:
     """Frames left after the model's two stride-2 convolutions (k=3, p=1)."""
     for _ in range(2):
@@ -204,11 +237,97 @@ class SyllableCTC(nn.Module):
         n, c, t, f = x.shape
         x = self.proj(x.permute(0, 2, 1, 3).reshape(n, t, c * f))
         out_lengths = torch.tensor([subsampled_length(int(L)) for L in lengths], dtype=torch.long)
-        packed = nn.utils.rnn.pack_padded_sequence(x, out_lengths.clamp(max=t), batch_first=True, enforce_sorted=False)
-        x, _ = self.rnn(packed)
-        x, _ = nn.utils.rnn.pad_packed_sequence(x, batch_first=True, total_length=t)
-        logits = self.fc(self.drop(x))
+        if x.is_cuda:
+            packed = nn.utils.rnn.pack_padded_sequence(x, out_lengths.clamp(max=t), batch_first=True,
+                                                       enforce_sorted=False)
+            x, _ = self.rnn(packed)
+            x, _ = nn.utils.rnn.pad_packed_sequence(x, batch_first=True, total_length=t)
+        else:
+            # packing halves CPU speed; batches hold clips of similar length, so the
+            # little padding left is just trailing silence (none at all for one clip)
+            x, _ = self.rnn(x)
+        logits = self.fc(self.drop(x)).float()
         return torch.log_softmax(logits, dim=2).permute(1, 0, 2), out_lengths
+
+
+class _ConformerBlock(nn.Module):
+    """Half feed-forward, self-attention (which sounds anywhere in the
+    sentence matter here), depthwise convolution (the shape of the sound
+    right here), half feed-forward; each added to its input."""
+
+    def __init__(self, dim: int, heads: int = 4, kernel: int = 15, dropout: float = 0.1):
+        super().__init__()
+
+        def feed_forward():
+            return nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, 4 * dim), nn.SiLU(), nn.Dropout(dropout),
+                                 nn.Linear(4 * dim, dim), nn.Dropout(dropout))
+        self.ff1, self.ff2 = feed_forward(), feed_forward()
+        self.heads, self.dropout = heads, dropout
+        self.attn_norm, self.qkv, self.attn_out = nn.LayerNorm(dim), nn.Linear(dim, 3 * dim), nn.Linear(dim, dim)
+        self.conv_norm, self.conv_in = nn.LayerNorm(dim), nn.Linear(dim, 2 * dim)
+        self.depthwise = nn.Conv1d(dim, dim, kernel, padding=kernel // 2, groups=dim)
+        self.conv_mid, self.conv_out = nn.LayerNorm(dim), nn.Linear(dim, dim)
+        self.drop, self.out_norm = nn.Dropout(dropout), nn.LayerNorm(dim)
+
+    def forward(self, x, keep, rotary):
+        """keep (N, T): True where there is real audio, not padding."""
+        n, t, d = x.shape
+        x = x + 0.5 * self.ff1(x)
+        q, k, v = self.qkv(self.attn_norm(x)).view(n, t, 3, self.heads, d // self.heads).permute(2, 0, 3, 1, 4)
+        y = nn.functional.scaled_dot_product_attention(
+            _rotate(q, rotary), _rotate(k, rotary), v, attn_mask=keep[:, None, None, :],
+            dropout_p=self.dropout if self.training else 0.0)
+        x = x + self.drop(self.attn_out(y.transpose(1, 2).reshape(n, t, d)))
+        y = nn.functional.glu(self.conv_in(self.conv_norm(x)), dim=-1) * keep[:, :, None]
+        y = self.depthwise(y.transpose(1, 2)).transpose(1, 2)
+        x = x + self.drop(self.conv_out(nn.functional.silu(self.conv_mid(y))))
+        return self.out_norm(x + 0.5 * self.ff2(x))
+
+
+def _rotary(t: int, dim: int, device) -> tuple[torch.Tensor, torch.Tensor]:
+    """Rotary position embedding: attention sees how far apart two frames
+    are, so a sentence length never met in training is no problem."""
+    freq = 10000.0 ** (-torch.arange(0, dim, 2, device=device).float() / dim)
+    angle = torch.arange(t, device=device).float()[:, None] * freq
+    return angle.cos(), angle.sin()
+
+
+def _rotate(x: torch.Tensor, rotary) -> torch.Tensor:
+    cos, sin = (r.to(x.dtype) for r in rotary)
+    a, b = x.chunk(2, dim=-1)
+    return torch.cat([a * cos - b * sin, a * sin + b * cos], dim=-1)
+
+
+class ConformerCTC(nn.Module):
+    """Same input/output as SyllableCTC with Conformer blocks instead of the
+    GRU: learns much faster per epoch and runs faster on CPU and GPU."""
+
+    def __init__(self, num_units: int, hidden_size: int = 192, num_layers: int = 6, dropout: float = 0.1,
+                 n_mels: int = N_MELS):
+        super().__init__()
+        self.conv = nn.Sequential(nn.Conv2d(1, 32, 3, stride=2, padding=1), nn.SiLU(),
+                                  nn.Conv2d(32, 32, 3, stride=2, padding=1), nn.SiLU())
+        self.proj = nn.Linear(32 * subsampled_length(n_mels), hidden_size)
+        self.drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList(_ConformerBlock(hidden_size, dropout=dropout) for _ in range(num_layers))
+        self.fc = nn.Linear(hidden_size, num_units + 1)
+        self.middle_log_probs = None          # training only: the middle block's own guess, see train()
+
+    def forward(self, feats: torch.Tensor, lengths: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        x = self.conv(feats.unsqueeze(1))
+        n, c, t, f = x.shape
+        x = self.drop(self.proj(x.permute(0, 2, 1, 3).reshape(n, t, c * f)))
+        out_lengths = torch.tensor([subsampled_length(int(L)) for L in lengths], dtype=torch.long)
+        keep = torch.arange(t, device=x.device)[None] < out_lengths.to(x.device)[:, None]
+        rotary = _rotary(t, x.shape[2] // self.blocks[0].heads, x.device)
+        for i, block in enumerate(self.blocks, 1):
+            x = block(x, keep, rotary)
+            if self.training and i == len(self.blocks) // 2:
+                self.middle_log_probs = torch.log_softmax(self.fc(x).float(), dim=2).permute(1, 0, 2)
+        return torch.log_softmax(self.fc(x).float(), dim=2).permute(1, 0, 2), out_lengths
+
+
+ARCHITECTURES = {"gru": SyllableCTC, "conformer": ConformerCTC}
 
 
 def greedy_decode(log_probs: torch.Tensor, lengths: torch.Tensor, idx_to_unit: dict) -> list[list[str]]:
@@ -223,6 +342,73 @@ def greedy_decode(log_probs: torch.Tensor, lengths: torch.Tensor, idx_to_unit: d
             prev = idx
         results.append(units)
     return results
+
+
+def beam_search(log_probs: np.ndarray, beam: int = 24, top_k: int = 8, min_logp: float = -7.0) -> list[tuple]:
+    """CTC prefix beam search over one clip, log_probs (T', units+1).
+
+    Greedy decoding commits to the loudest unit of every frame; this keeps
+    the `beam` best syllable sequences instead, summing over all the ways
+    CTC can spell each one. Returns [(unit indices, log-probability)], best
+    first, for the language model to choose from."""
+    beams = {(): (0.0, -np.inf)}                       # prefix -> (log p ending in blank, ... in its last unit)
+    for frame in log_probs:
+        units = [int(u) for u in np.argsort(-frame)[:top_k] if frame[u] > min_logp and u != BLANK]
+        new: dict = {}
+
+        def add(prefix, blank_p, unit_p):
+            b, u = new.get(prefix, (-np.inf, -np.inf))
+            new[prefix] = (np.logaddexp(b, blank_p), np.logaddexp(u, unit_p))
+
+        for prefix, (p_b, p_u) in beams.items():
+            total = np.logaddexp(p_b, p_u)
+            last = prefix[-1] if prefix else None
+            add(prefix, total + frame[BLANK], p_u + frame[last] if prefix else -np.inf)
+            for unit in units:
+                # the same syllable twice needs a blank in between
+                add(prefix + (unit,), -np.inf, (p_b if unit == last else total) + frame[unit])
+        beams = dict(sorted(new.items(), key=lambda kv: -np.logaddexp(*kv[1]))[:beam])
+    return [(prefix, float(np.logaddexp(*p))) for prefix, p in beams.items()]
+
+
+def score_sequences(log_probs: np.ndarray, sequences: list[tuple]) -> list[float]:
+    """CTC log-probability of each unit sequence for one clip (T', units+1)."""
+    frames, scores = len(log_probs), [-1e9] * len(sequences)
+    keep = [i for i, seq in enumerate(sequences) if 0 < len(seq) <= frames]
+    if keep:
+        targets = [torch.tensor(sequences[i]) for i in keep]
+        loss = nn.functional.ctc_loss(
+            torch.from_numpy(np.asarray(log_probs))[:, None].expand(-1, len(keep), -1), torch.cat(targets),
+            torch.full((len(keep),), frames), torch.tensor([len(t) for t in targets]), blank=BLANK, reduction="none")
+        for i, value in zip(keep, loss.tolist()):
+            scores[i] = -value if np.isfinite(value) else -1e9
+    return scores
+
+
+def pooled_beams(first: np.ndarray, second: np.ndarray) -> list[tuple]:
+    """beam_search() of two models on the same clip, every candidate scored by
+    both. They mishear different words, so what both find likely is right more
+    often. (Averaging them frame by frame fails: CTC models put the same
+    syllable on different frames.)"""
+    sequences = list({seq for lp in (first, second) for seq, _ in beam_search(lp)})
+    return [(seq, (a + b) / 2) for seq, a, b in
+            zip(sequences, score_sequences(first, sequences), score_sequences(second, sequences))]
+
+
+def lm_decode(log_probs: np.ndarray, idx_to_unit: dict, lm, lm_weight: float = LM_WEIGHT,
+              length_bonus: float = LENGTH_BONUS, second: np.ndarray | None = None) -> tuple[str, list[str]]:
+    """(characters, syllables): of everything beam_search() may have heard,
+    the one with the best sound score + lm_weight x sentence plausibility.
+    length_bonus offsets the language model's preference for short text.
+    `second`: the same clip heard by another model, see pooled_beams()."""
+    best = ("", [], -np.inf)
+    for prefix, acoustic in (beam_search(log_probs) if second is None else pooled_beams(log_probs, second)):
+        sylls = [idx_to_unit[i] for i in prefix]
+        text, plausibility = lm.decode_scored(sylls) if sylls else ("", 0.0)
+        score = acoustic + lm_weight * plausibility + length_bonus * len(sylls)
+        if score > best[2]:
+            best = (text, sylls, score)
+    return best[0], best[1]
 
 
 # --- data -------------------------------------------------------------------------------
@@ -246,15 +432,20 @@ def _usable_records(records: list[dict], audio_root: Path, max_seconds: float) -
 
 
 class SpeechDataset(Dataset):
-    def __init__(self, records: list[dict], audio_root: Path, units: dict[str, int], train: bool):
+    def __init__(self, records: list[dict], audio_root: Path, units: dict[str, int], train: bool,
+                 augment: bool = True):
         self.records, self.audio_root, self.units, self.train = records, Path(audio_root), units, train
+        self.augment = augment
 
     def __len__(self):
         return len(self.records)
 
     def __getitem__(self, idx):
         r = self.records[idx]
-        feats = waveform_to_logmel(load_waveform(self.audio_root / r["audio"]))
+        wave_ = load_waveform(self.audio_root / r["audio"])
+        if self.train and self.augment:
+            wave_ = augment_waveform(wave_)
+        feats = waveform_to_logmel(wave_)
         if self.train:
             feats = _spec_augment(feats)
         label = torch.tensor([self.units[s] for s in r["syllables"] if s in self.units], dtype=torch.long)
@@ -285,8 +476,18 @@ def syllable_error_rate(pred: list[str], target: list[str]) -> float:
 
 def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out_dir: Path,
           epochs: int = 60, batch_size: int = 16, lr: float = 1e-3, patience: int = 8,
-          max_seconds: float = 12.0, hidden_size: int = 256, num_layers: int = 3, dropout: float = 0.2,
-          weight_decay: float = 1e-4, device: str | None = None):
+          max_seconds: float = 12.0, hidden_size: int = 192, num_layers: int = 6, dropout: float = 0.1,
+          weight_decay: float = 1e-4, device: str | None = None, augment: bool = True, schedule: str = "plateau",
+          num_workers: int = 0, resume: bool = False, seed: int = 42, amp: bool = False,
+          arch: str = "conformer"):
+    """schedule="plateau" halves the rate when validation stalls; "onecycle"
+    warms up and anneals to ~0 over exactly `epochs` (better when the number
+    of epochs is fixed in advance). After every epoch the best weights and
+    training_state.pt are written, so resume=True continues an interrupted
+    run and an interruption never costs more than one epoch."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     audio_root = Path(audio_root) if audio_root else Path(train_manifest).resolve().parent
     train_raw = json.loads(Path(train_manifest).read_text(encoding="utf-8"))
@@ -302,37 +503,64 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
     units = {s: i + 1 for i, s in enumerate(inventory)}               # 0 = blank
     idx_to_unit = {i: s for s, i in units.items()}
 
-    train_set = SpeechDataset(train_records, audio_root, units, train=True)
+    train_set = SpeechDataset(train_records, audio_root, units, train=True, augment=augment)
     val_set = SpeechDataset(val_records, audio_root, units, train=False)
-    val_loader = DataLoader(val_set, batch_sampler=_length_batches(val_records, batch_size, False), collate_fn=collate)
+    val_loader = DataLoader(val_set, batch_sampler=_length_batches(val_records, batch_size, False), collate_fn=collate,
+                            num_workers=num_workers)
 
-    model = SyllableCTC(len(units), hidden_size, num_layers, dropout).to(device)
+    model = ARCHITECTURES[arch](len(units), hidden_size, num_layers, dropout).to(device)
     criterion = nn.CTCLoss(blank=BLANK, zero_infinity=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
-    scheduler = plateau_scheduler(optimizer)
+    steps_per_epoch = -(-len(train_records) // batch_size)
+    onecycle = schedule == "onecycle"
+    scheduler = (torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=lr, total_steps=epochs * steps_per_epoch,
+                                                     pct_start=0.15) if onecycle else plateau_scheduler(optimizer))
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    state_path = out_dir / "training_state.pt"
+    state = torch.load(state_path, map_location="cpu") if resume and state_path.exists() else None
+    if state is not None and state["units"] != units:
+        raise ValueError("cannot resume: the training data has different syllables than the interrupted run")
     (out_dir / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1), encoding="utf-8")
     (out_dir / "config.json").write_text(json.dumps(
-        {"kind": "syllable_ctc", "hidden_size": hidden_size, "num_layers": num_layers, "n_mels": N_MELS}, indent=2))
+        {"kind": "syllable_ctc", "arch": arch, "hidden_size": hidden_size, "num_layers": num_layers, "n_mels": N_MELS}, indent=2))
 
     stopper = EarlyStopper(patience)
     history = []
-    for epoch in range(1, epochs + 1):
+    if state is not None:
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        history, stopper.best_loss, stopper.best_state = state["history"], state["best_loss"], state["best_state"]
+        stopper.epochs_without_improvement = state["bad_epochs"]
+        print(f"resuming after epoch {len(history)}", flush=True)
+    for epoch in range(len(history) + 1, epochs + 1):
+        random.seed(seed + epoch)                 # a resumed run draws the same batches/augmentation
         model.train()
-        loader = DataLoader(train_set, batch_sampler=_length_batches(train_records, batch_size, True), collate_fn=collate)
+        loader = DataLoader(train_set, collate_fn=collate, num_workers=num_workers,
+                            # first epoch from short to long clips: CTC finds out sooner which sound is which syllable
+                            batch_sampler=_length_batches(train_records, batch_size, shuffle=epoch > 1))
         loss_sum, n_sum = 0.0, 0
         for feats, lengths, targets, target_lengths, _ in loader:
             feats = feats.to(device)
             optimizer.zero_grad()
-            log_probs, out_lengths = model(feats, lengths)
+            with torch.autocast(device.split(":")[0], dtype=torch.bfloat16, enabled=amp):
+                log_probs, out_lengths = model(feats, lengths)
             loss = criterion(log_probs, targets.to(device), out_lengths.to(device), target_lengths.to(device))
+            middle = getattr(model, "middle_log_probs", None)
+            if middle is not None:            # also grade the middle layer: gradients reach the early layers sooner
+                loss = 0.7 * loss + 0.3 * criterion(middle, targets.to(device), out_lengths.to(device),
+                                                    target_lengths.to(device))
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             optimizer.step()
+            if onecycle:
+                scheduler.step()
             loss_sum += loss.item() * feats.size(0)
             n_sum += feats.size(0)
+            if n_sum // batch_size % 500 == 0 and n_sum % batch_size == 0:
+                print(f"  epoch {epoch}: {n_sum}/{len(train_records)} clips, train_loss={loss_sum / n_sum:.3f}", flush=True)
         train_loss = loss_sum / n_sum
 
         model.eval()
@@ -346,12 +574,18 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
                 preds = greedy_decode(log_probs.cpu(), out_lengths, idx_to_unit)
                 ser_sum += sum(syllable_error_rate(p, t) for p, t in zip(preds, sylls))
         val_loss, val_ser = val_sum / val_n, ser_sum / val_n
-        scheduler.step(val_loss)
+        if not onecycle:
+            scheduler.step(val_loss)
         warning = loss_gap_warning(train_loss, val_loss, epoch, epochs)
         print(f"epoch {epoch:3d}  train_loss={train_loss:.4f}  val_loss={val_loss:.4f}  val_ser={val_ser:.3f}{warning}",
               flush=True)
         history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss, "val_ser": val_ser})
-        if stopper.step(val_loss, model, epoch):
+        stop = stopper.step(val_loss, model, epoch)
+        torch.save(stopper.best_state, out_dir / "best_model.pt")
+        torch.save({"units": units, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                    "scheduler": scheduler.state_dict(), "history": history, "best_loss": stopper.best_loss,
+                    "best_state": stopper.best_state, "bad_epochs": stopper.epochs_without_improvement}, state_path)
+        if stop:
             break
 
     stopper.restore_best(model)
@@ -374,7 +608,7 @@ def _load(out_dir: Path):
         return None
     units = json.loads(units_path.read_text(encoding="utf-8"))
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    model = SyllableCTC(len(units), config["hidden_size"], config["num_layers"], 0.0, config.get("n_mels", N_MELS))
+    model = ARCHITECTURES[config.get("arch", "gru")](len(units), config["hidden_size"], config["num_layers"], 0.0, config.get("n_mels", N_MELS))
     model.load_state_dict(torch.load(model_path, map_location="cpu"))
     model.eval()
     loaded = (model, {i: s for s, i in units.items()})
@@ -411,42 +645,133 @@ def remove_fillers(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def trim_silence(wave_: np.ndarray, threshold_db: float = -35.0, margin: float = 0.2) -> np.ndarray:
+    """Cut the quiet parts before and after the sentence. Pressing the button
+    early or releasing it late otherwise fills the features' mean/variance
+    with silence, which makes the speech itself look different to the model.
+    Empty when nothing in the clip rises above the background."""
+    frame = SAMPLE_RATE // 50
+    n = len(wave_) // frame
+    if n < 5:
+        return wave_[:0]
+    level = 10 * np.log10(np.mean(wave_[: n * frame].reshape(n, frame) ** 2, axis=1) + 1e-10)
+    floor, peak = np.percentile(level, 10), np.percentile(level, 98)
+    if peak < SILENCE_DB:
+        return wave_[:0]
+    # above both the loudest speech - 35 dB and the room's own noise floor
+    loud = np.nonzero(level > max(peak + threshold_db, min(floor + 6, peak - 10)))[0]
+    pad = int(margin * SAMPLE_RATE)
+    return wave_[max(0, loud[0] * frame - pad):(loud[-1] + 1) * frame + pad]
+
+
+def _acoustic(waveform: np.ndarray, loaded) -> np.ndarray | None:
+    """(T', units+1) log-probabilities, or None if the clip holds no speech."""
+    waveform = np.nan_to_num(np.asarray(waveform, dtype=np.float32).reshape(-1))
+    speech = trim_silence(waveform - waveform.mean() if waveform.size else waveform)
+    if speech.size < SAMPLE_RATE * 0.15:
+        return None
+    feats = waveform_to_logmel(speech).unsqueeze(0)
+    with torch.no_grad():
+        log_probs, _ = loaded[0](feats, torch.tensor([feats.shape[1]]))
+    return log_probs[:, 0].numpy()
+
+
+def confidence(log_probs: np.ndarray) -> float:
+    """How sure the model is of the units it heard: the mean probability of
+    the winning unit over the frames that are not blank (0 if all are)."""
+    best = log_probs.argmax(axis=1)
+    heard = best != BLANK
+    return float(np.exp(log_probs[heard].max(axis=1)).mean()) if heard.any() else 0.0
+
+
 def recognize_syllables(waveform: np.ndarray, out_dir: Path = DEFAULT_OUT_DIR) -> list[str] | None:
     """Toneless syllables heard in `waveform`, or None without a checkpoint."""
     loaded = _load(Path(out_dir))
     if loaded is None:
         return None
-    model, idx_to_unit = loaded
-    feats = waveform_to_logmel(waveform).unsqueeze(0)
-    with torch.no_grad():
-        log_probs, out_lengths = model(feats, torch.tensor([feats.shape[1]]))
-    return greedy_decode(log_probs, out_lengths, idx_to_unit)[0]
+    log_probs = _acoustic(waveform, loaded)
+    if log_probs is None:
+        return []
+    return greedy_decode(torch.from_numpy(log_probs)[:, None], torch.tensor([len(log_probs)]), loaded[1])[0]
+
+
+_loaded_lms: dict = {}
+
+
+def _load_lm(lm_dir: Path | None):
+    from syllable_lm import DEFAULT_LM_DIR, SyllableLM
+
+    path = Path(lm_dir or DEFAULT_LM_DIR) / "lm.json.gz"
+    key = (str(path), path.stat().st_mtime if path.exists() else None)
+    if key not in _loaded_lms:                    # reading it takes about a second
+        _loaded_lms.clear()
+        _loaded_lms[key] = SyllableLM.load(path.parent)
+    return _loaded_lms[key]
 
 
 def recognize_waveform(waveform: np.ndarray, out_dir: Path = DEFAULT_OUT_DIR, lm_dir: Path | None = None) -> str:
     """Audio already in memory (e.g. a microphone capture) -> Chinese text:
-    acoustic model -> syllables -> syllable_lm -> characters -> remove_fillers().
+    acoustic model -> beam search + syllable_lm -> characters -> remove_fillers().
 
-    Returns a message containing 「尚未訓練」 (rather than crashing) when no
-    checkpoint exists yet -- the GUI/CLI show it instead of sending it to sinco.
+    "" means "nothing understandable was said": silence, or noise the model is
+    not confident about (callers ask the user to repeat instead of sending a
+    made-up sentence to sinco). Returns a message containing 「尚未訓練」 (rather
+    than crashing) when no checkpoint exists yet -- the GUI/CLI show it
+    instead of sending it to sinco.
     """
-    from syllable_lm import DEFAULT_LM_DIR, SyllableLM
-
-    sylls = recognize_syllables(waveform, out_dir)
-    if sylls is None:
+    loaded = _load(Path(out_dir))
+    if loaded is None:
         if (Path(out_dir) / "charset.json").exists():
             return "語音辨識模型尚未訓練（這是舊版字元模型，已停用），請用新版重新執行 `python speech_to_text.py --train-manifest ... --val-manifest ...`。"
         return "語音辨識模型尚未訓練，請先執行 `python speech_to_text.py --train-manifest ... --val-manifest ...` 進行訓練。"
-    if not sylls:
+    log_probs = _acoustic(waveform, loaded)
+    if log_probs is None or confidence(log_probs) < MIN_CONFIDENCE:
         return ""
-    lm = SyllableLM.load(lm_dir or DEFAULT_LM_DIR)
-    text = lm.decode(sylls) if lm is not None else " ".join(sylls)
-    return remove_fillers(text)
+    lm = _load_lm(lm_dir)
+    if lm is None:
+        return " ".join(greedy_decode(torch.from_numpy(log_probs)[:, None], torch.tensor([len(log_probs)]),
+                                      loaded[1])[0])
+    other = _load(Path(out_dir) / SECOND_MODEL)
+    second = _acoustic(waveform, other) if other and other[1] == loaded[1] else None
+    return remove_fillers(lm_decode(log_probs, loaded[1], lm, second=second)[0])
 
 
 def recognize(audio_path: Path, out_dir: Path = DEFAULT_OUT_DIR) -> str:
     """Same as recognize_waveform(), reading a WAV file first."""
     return recognize_waveform(load_waveform(Path(audio_path)), out_dir)
+
+
+def evaluate(manifest: Path, audio_root: Path | None = None, out_dir: Path = DEFAULT_OUT_DIR,
+             lm_dir: Path | None = None, limit: int | None = None, snr_db: float | None = None) -> dict:
+    """Error rates of the whole recognize_waveform() path on labelled clips
+    (use speakers and sentences the model was not trained on). Pooled over
+    all clips, so long sentences count for more. snr_db adds background noise."""
+    from pinyin_units import CJK_RE
+
+    records = json.loads(Path(manifest).read_text(encoding="utf-8"))
+    if limit and limit < len(records):
+        records = random.Random(0).sample(records, limit)
+    root = Path(audio_root) if audio_root else Path(manifest).resolve().parent
+    totals = {"clips": 0, "chars": 0, "char_errors": 0.0, "syllable_errors": 0.0, "exact": 0, "empty": 0}
+    for i, r in enumerate(records):
+        target = "".join(CJK_RE.findall(remove_fillers(r["text"])))
+        if not target:
+            continue
+        wave_ = load_waveform(root / r["audio"])
+        if snr_db is not None:
+            wave_ = add_noise(wave_, snr_db, color=1.0, seed=i)
+        text = "".join(CJK_RE.findall(recognize_waveform(wave_, out_dir, lm_dir)))
+        want, got = to_syllables(target, tones=False), to_syllables(text, tones=False)
+        totals["clips"] += 1
+        totals["chars"] += len(target)
+        totals["char_errors"] += char_error_rate(text, target) * len(target)
+        totals["syllable_errors"] += syllable_error_rate(got, want) * len(want)
+        totals["exact"] += text == target
+        totals["empty"] += not text
+    n, chars = max(totals["clips"], 1), max(totals["chars"], 1)
+    return {"clips": totals["clips"], "syllable_error_rate": totals["syllable_errors"] / chars,
+            "char_error_rate": totals["char_errors"] / chars, "exact_sentences": totals["exact"] / n,
+            "no_answer": totals["empty"] / n}
 
 
 def main():
@@ -461,15 +786,31 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--patience", type=int, default=8)
     parser.add_argument("--max-seconds", type=float, default=12.0, help="skip (never cut) clips longer than this")
-    parser.add_argument("--hidden-size", type=int, default=256)
-    parser.add_argument("--num-layers", type=int, default=3)
-    parser.add_argument("--dropout", type=float, default=0.2)
+    parser.add_argument("--hidden-size", type=int, default=192)
+    parser.add_argument("--num-layers", type=int, default=6)
+    parser.add_argument("--dropout", type=float, default=0.1)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--device", default=None)
+    parser.add_argument("--arch", choices=sorted(ARCHITECTURES), default="conformer")
+    parser.add_argument("--no-augment", action="store_true", help="train on the clean recordings only")
+    parser.add_argument("--schedule", choices=["plateau", "onecycle"], default="plateau",
+                        help="onecycle: warm up, then anneal over exactly --epochs")
+    parser.add_argument("--num-workers", type=int, default=0, help="processes that load audio (0 = in the main one)")
+    parser.add_argument("--amp", action="store_true", help="bfloat16 mixed precision: faster, less GPU memory")
+    parser.add_argument("--resume", action="store_true", help="continue an interrupted run in --out-dir")
     parser.add_argument("--recognize", type=Path, default=None,
                         help="skip training; transcribe this WAV file with --out-dir's checkpoint")
+    parser.add_argument("--evaluate", type=Path, default=None,
+                        help="skip training; print the error rates on this manifest")
+    parser.add_argument("--limit", type=int, default=None, help="with --evaluate: only this many clips")
+    parser.add_argument("--noise-snr", type=float, default=None, help="with --evaluate: add noise this many dB below")
     args = parser.parse_args()
 
+    if args.evaluate:
+        for name, value in evaluate(args.evaluate, args.audio_root, args.out_dir, limit=args.limit,
+                                    snr_db=args.noise_snr).items():
+            print(f"{name}: {value:.3f}" if isinstance(value, float) else f"{name}: {value}")
+        return
     if args.recognize:
         print(recognize(args.recognize, out_dir=args.out_dir))
         return
@@ -477,7 +818,8 @@ def main():
         parser.error("--train-manifest and --val-manifest are required unless --recognize is given")
     train(args.train_manifest, args.val_manifest, args.audio_root, args.out_dir, args.epochs, args.batch_size,
           args.lr, args.patience, args.max_seconds, args.hidden_size, args.num_layers, args.dropout,
-          args.weight_decay, args.device)
+          args.weight_decay, args.device, not args.no_augment, args.schedule, args.num_workers, args.resume,
+          amp=args.amp, arch=args.arch)
 
 
 if __name__ == "__main__":

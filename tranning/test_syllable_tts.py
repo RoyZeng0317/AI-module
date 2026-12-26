@@ -1,9 +1,14 @@
 """Tests for syllable_tts.py with synthetic "recordings" (sine tones with
 silence around them) -- checks the cutting/gluing logic, not voice quality."""
 
+import sys
+import threading
+
 import numpy as np
+import pytest
 
 import syllable_tts as tts
+from pinyin_units import read_numbers
 from speech_to_text import SAMPLE_RATE
 
 
@@ -60,3 +65,72 @@ def test_import_dir_only_takes_syllable_named_wavs(tmp_path):
     assert tts.import_dir(src, tmp_path / "voice") == ["ni3"]
     # the cached voice reloads when new recordings appear
     assert not isinstance(tts.synthesize("你", tmp_path / "voice"), str)
+
+
+# --- which voice speaks, and playback (no audio device: sounddevice is faked) ---
+
+class _FakeKokoro:
+    @staticmethod
+    def stream(text):
+        return iter([(np.zeros(2400, dtype=np.float32), 24000)])
+
+
+class _FakeSpeaker:
+    """Stands in for sounddevice; records what was written to the speaker."""
+
+    def __init__(self):
+        self.written, self.rates = [], []
+
+    def OutputStream(self, samplerate, channels, dtype):
+        self.rates.append(samplerate)
+        return self
+
+    def write(self, block):
+        self.written.append(len(block))
+
+    def start(self): ...
+    def stop(self): ...
+    def abort(self): ...
+    def close(self): ...
+
+
+def test_own_voice_first_then_kokoro_then_hint(tmp_path, monkeypatch):
+    d = _voice_dir(tmp_path, ["ni3", "hao3"])
+    monkeypatch.setattr(tts, "_kokoro", lambda: _FakeKokoro)
+    assert tts._reply_pieces("你好", d, "auto")[0][1] == SAMPLE_RATE         # own recordings can say it all
+    assert next(iter(tts._reply_pieces("你好嗎", d, "auto")))[1] == 24000     # one syllable missing
+    assert next(iter(tts._reply_pieces("你好 GUI", d, "auto")))[1] == 24000   # recordings skip English
+    monkeypatch.setattr(tts, "_kokoro", lambda: None)
+    assert tts._reply_pieces("你好嗎", d, "auto")[0][1] == SAMPLE_RATE       # better with gaps than mute
+    assert "KokoroTTS.py --download" in tts._reply_pieces("你好", tmp_path / "none", "auto")
+
+
+def test_play_stream_plays_every_piece_in_order(monkeypatch):
+    speaker = _FakeSpeaker()
+    monkeypatch.setitem(sys.modules, "sounddevice", speaker)
+    tts.play_stream((np.zeros(n, dtype=np.float32), 16000) for n in (1600, 2000, 800))
+    assert sum(speaker.written) == 4400 and speaker.rates == [16000]
+
+
+def test_play_stream_stops_quickly_and_reports_synthesis_errors(monkeypatch):
+    speaker = _FakeSpeaker()
+    monkeypatch.setitem(sys.modules, "sounddevice", speaker)
+    stop = threading.Event()
+    speaker.write = lambda block: stop.set()
+    endless = ((np.zeros(16000, dtype=np.float32), 16000) for _ in iter(int, 1))
+    tts.play_stream(endless, stop)                                     # returns although there is always more
+
+    def broken():
+        yield np.zeros(160, dtype=np.float32), 16000
+        raise RuntimeError("no model")
+    with pytest.raises(RuntimeError, match="no model"):
+        tts.play_stream(broken())
+
+
+@pytest.mark.parametrize("written,said", [
+    ("電話0912345678", "電話零九一二三四五六七八"), ("1,250元", "一千二百五十元"), ("1,2,3", "一,二,三"),
+    ("14:30開會", "十四點三十分開會"), ("9:05", "九點零五分"), ("8:00", "八點"), ("20%的人", "百分之二十的人"),
+    ("-5°C", "零下五度"), ("攝氏-5°C", "攝氏零下五度"), ("氣溫18.5°C", "氣溫十八點五度"), ("2026年12月25日", "二零二六年十二月二十五日"),
+    ("2個人", "兩個人"), ("12個", "十二個"), ("3-5天", "三-五天"), ("A-2", "A-二"), ("沒有數字", "沒有數字")])
+def test_numbers_are_read_the_way_people_say_them(written, said):
+    assert read_numbers(written) == said

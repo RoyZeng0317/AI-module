@@ -425,6 +425,9 @@
     - [x] 接上介面：桌面 GUI 麥克風按鈕說完話後，sinco 的回覆會自動唸出來；CLI 新增 `/voice` 語音對話模式（Enter 開始／結束錄音，回覆唸完才能再錄，避免錄到自己）。尚未訓練／尚未錄音時顯示提示而不是當掉。
     - [x] 測試：`test_speech_to_text.py`（合成音調、只驗證訓練流程）、`test_syllable_lm.py`、`test_syllable_tts.py`、`test_cli.py` 的 /voice 測試，共通過。**沒有任何辨識準確度或音質的宣稱**——雲端環境沒有你的語音資料與麥克風。
     - [x] 2026-10-31：新增 `tranning/aishell_import.py`，把下載解壓好的 AISHELL-1（openslr.org/33，約 178 小時）轉成專案的 train/val/test.json（沿用官方說話者切分，不複製 wav）；`--to-traditional` 用 OpenCC 轉繁體，只有轉過繁體的 manifest 才能給 `syllable_lm.py --extra-text`。測試 9 項通過。`.gitignore` 加上 `speech_syllable_runs/`、`aishell1/`、`data/voice_syllables/`（你自己的錄音不推上 GitHub）。
+    - [x] 2026-12-26：第一個真的訓練過的辨識模型、語音回覆（Kokoro，離線）、網頁語音 API（`/api/voice/transcribe`、`/api/voice/speak`）、照片改用 yolo26m。前後數據與未解決問題見 [ErrorLog 報告](Agent/ErrorLog/2026-12-26-語音對話與照片辨識.md)。
+    - [ ] 語音辨識在你的 RTX 4060 上訓練更多輪（依 #43 需要你先核准；雲端只有 CPU，輪數不夠）。
+    - [ ] 你用自己的麥克風驗收 `/voice` 與桌面版麥克風按鈕（雲端沒有麥克風與 tkinter）。
     - [ ] **你在自己電腦上要做的事**：① `pip install pypinyin opencc-python-reimplemented sounddevice`；② 用 Common Voice 等資料訓練辨識模型（指令見 CLAUDE.md「常用指令」）；③ `python tranning/syllable_tts.py --record` 錄音節；④ 實際用麥克風對話驗收。
 
 ## 2026-10-28：開放式電學首輪試驗
@@ -476,15 +479,106 @@
     - [ ] 你在本機開 GUI 實際打一次 `/data`（雲端沒有 tkinter，只做了原始碼檢查）。
     - [ ] 細修候選（見紀錄的「已知限制」）：日期型別、口語比例、類別與數值的關聯、文字高頻詞、大檔效能。
 
+
+55. [ ] Swin Transformer：影像偵測＋中英文手寫段落辨識（2026-12-25，小量試跑完成，完整訓練待核准）
+    - [x] 起點：`lib/swin-transformer.py` 原本是 0 位元組的空檔，所以是從零建立。骨幹在 `tranning/swin_transformer.py`，不載入預訓練權重（Rule 06）；`lib/swin-transformer.py` 改成轉交指令的入口。
+    - [x] 偵測 `tranning/swin_detect.py`：Swin＋FPN＋anchor-free 偵測頭，直接吃專案既有的 YOLO data.yaml。
+    - [x] 手寫 `tranning/swin_handwriting.py`：整頁照片 → 去陰影／轉正／去格線 → 切行 → 逐行辨識 → 接回段落。支援中斷接續、換字表續訓、中英分開統計錯誤率。
+    - [x] 給語意理解／錯字修正用的介面：`read_page()` 的 `lines[].chars[]` 有每個字的 `confidence` 與 `alternatives`（候選字）。
+    - [x] 資料 `tranning/handwriting_data.py`：IAM（英文）與 CASIA-HWDB2（簡體中文）自動下載；繁體單字圖、HWDB1 .gnt、字型檔可合成文字行。IAM 全部 10,373 行、CASIA 每個 split 400 行已用真實檔案驗證匯入。
+    - [x] 三步驗證（跑起來／破壞／怎麼修）見 [ErrorLog 2026-12-25](ErrorLog.md)。
+    - [x] 2026-12-26：新增 CNN＋Swin 版本（`--stem conv`，3x3 卷積前端取代 4x4 切塊），與原版 `patch` 並存，偵測與手寫都可用。參數多 0.2%，CPU 每步慢約 5～8%。哪個比較準還沒比較，要等真實資料訓練。
+    - [x] 2026-12-26 文字洩漏：訓練前自動移除與驗證集（及同資料夾 test.json）整行相同的句子；錯誤率分「看過／沒看過」回報。CASIA 是多人抄同一批文章，換行不同就抓不到整行相同，連續 10 字也去重的話 33,401 行只剩 953 行，所以不刪、只分開統計。CASIA 真正沒看過的只有驗證 112 行、測試 134 行，IAM 幾乎全部沒看過；**看 CASIA 成績請以「沒看過」為準，且樣本少、誤差大**。沒有寫字者編號，無法確認同一人的字跡是否跨 split。未用 k-fold（等於訓練 k 次，成本過高）。
+    - [x] 2026-12-26 小量試跑（RTX 4060，約 2,000 行真實手寫，先用合成短字詞預訓練再跑 28 輪）：測試集錯誤率英文 18.0%、中文 14.2%。中文測試集 1,000 行有 965 行內容在訓練時出現過，不能代表新內容；驗證集沒看過的中文是 39.5%。整頁 10 行切行與順序全對，錯誤率 22.2%。
+    - [ ] **目標尚未達成**：模型學得起來，但還不到實用程度，也還沒用你自己的手寫測過、沒有接進 GUI 或網頁。最後幾輪已幾乎不進步，同一批資料多跑幫助不大；驗證集有 667 個字從沒在訓練出現。完整訓練待你決定。
+    - [x] 顯存實測：加 `--gpu-memory 0.5 --gpu-load 0.6`，整張卡（含其他程式）最高 3.9GB、62°C、風扇 43%。
+    - [ ] 繁體手寫：CASIA 是簡體，繁體要另外下載 AI-FREE-Team 的繁體單字資料集再合成；雲端無法存取該 repo，只用同格式的假資料測過。
+    - [x] 2026-12-26 使用者角度檢查：由另一個模型測試 5 輪、修正 5 次（達上限）。照片會自動找紙、拉正、分欄、轉正，舊模型不會被直接蓋掉，`--save` 可存成 UTF-8。見 [報告](<Agent/ErrorLog/2026-12-26-Swin手寫辨識與影像偵測.md>)。
+    - [ ] 報告的建議：正式訓練後，用 Swin 偵測模型學「哪裡是文字行」，取代手寫的亮度規則（淺色木紋、桌布、光斑、圖文混排目前仍會切錯）。
+    - [ ] 已知限制：直書、行與行真的重疊時會切錯；偵測模型在全白圖上可能有低信心誤報。
 54. [ ] 細粒度斷詞＋錯字容錯（2026-12-25，取代 jieba 的方向）
     - [x] `tranning/fine_segmenter.py`：詞典＋BMES 平均感知器，word／fine／char 三層；繁簡共用統計；英文 camelCase、全形數字、假名／韓文分塊
     - [x] `tranning/typo_corrector.py`：同音／近音／形近字＋英文拼錯；`tranning/segmentation_data.py` 下載 SIGHAN 2005 語料、訓練、評估
     - [x] 接進 transformer：`pretrain --segmenter-dir`、finetune 真實錯字噪聲、`reply()` 推論前糾錯（預設關，舊 checkpoint 不變）
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
+    - [x] 資料洩漏修正（2026-12-25 續）：訓練檔切 2000 句驗證集、只用驗證集挑版本；新增訓練／測試重複句檢查（測試集重複 0~0.9%）。測試集只量一次：AS 0.925／CityU 0.927，跟先前幾乎一樣
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
 
-55. [ ] 直接生圖，不用躁點（2026-12-25）
+55. [ ] 網頁版管理員自訂介面（2026-12-25，先做背景與使用量，後續再調整）
+    - [x] 管理員登入：`web/backend/admin_gui.py`，先執行 `python web/backend/admin_gui.py --set-password`；沒設定密碼時管理功能全部關閉
+    - [x] 自訂背景：預設／純色／上傳圖片（可調遮罩深度），只套用在登入的管理員
+    - [x] 使用量：側邊欄小工具（可關閉）、24 小時總量、每小時長條圖、各使用者用量
+    - [x] 三步測試紀錄見 ErrorLog 2026-12-25「管理員自訂介面」
+    - [x] 改用帳號＋密碼登入（2026-12-26）：`--set-username` 只加帳號、密碼不變；沒設定帳號前舊密碼仍可登入
+    - [x] 登入的管理員沒有使用上限（2026-12-26）：不受每分鐘 20 次與 24 小時 20,000 字限制，用量仍記錄在「管理員」名下；一般使用者上限不變
+    - [x] 管理員影像內容規則（使用者 2026-12-25 選用 NudeNet，Rule 06 例外）：女性成人內容一律阻擋，男性腹肌／赤膊不擋；檢查 `/see`、相機偵測、背景上傳；`web/backend/content_guard.py`
+    - [ ] 內容規則的漏判／誤判率還沒用真實圖片量過；`web/image_processing/` 是沒有管理員登入的獨立服務，不在檢查範圍
+    - [ ] 你在本機 `pip install nudenet`、設定密碼後實際操作確認
+    - [ ] 「發送通知」按鈕目前任何人都能用，是否一併改成只限管理員，由你決定
+
+56. [ ] 手機即時影像問答（2026-12-25）
+    - [x] 後端 `web/backend/live_vision.py`（問句解析、畫面穩定、回答）與 `live_api.py`（`/ws/live`、`/api/live/*`）；答案只由 YOLO 與像素計算組成，不交給聊天模型編造
+    - [x] Flutter 畫面 `mobile/packages/live_qa`：即時物件框、點物件發問、語音鈕、打字、朗讀
+    - [x] 接進手機 App 外殼（`mobile/app`，見 #61）
+    - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
+    - [ ] 語音辨識模型訓練好後驗收「用說的發問」
+
+57. [ ] 即時畫面電腦操作 `/control` 與模型自己的 Linux 電腦 `/cloud`（2026-12-25，比照 ChatGPT 的 Skydive）
+    - [x] `lib/screen_control/`：持續看畫面、自製文字比對找目標、滑鼠鍵盤控制、狀態列與停止鈕、風險動作先問；接上 CLI、桌面 GUI，並有 JSON 介面給其他前端
+    - [x] `/cloud`：Docker 裡的 Linux＋Chromium，可開網頁讀文字、操作、截圖；其他程式可用 `open_and_read(url)`
+    - [x] 測試：兩輪獨立測試共 27 項問題，見 `Agent/ErrorLog/Success/2026-12-25-即時畫面電腦操作測試報告.md`
+    - [ ] **你在 Windows 上驗收**（還沒在 Windows 執行過）：先開練習視窗，試 `/control preview 點擊 登入`，再試真的點擊、中文打字、Esc 兩下停止
+    - [ ] 安裝 Docker Desktop 後試 `/cloud start`；要不要放到付費的雲端主機由你決定
+    - [ ] 之後的方向：給一個目標自己決定步驟（要訓練動作模型）、看懂圖示、用語音下指令
+
+60. [ ] 上網能力（2026-12-26）
+    - [x] `tranning/search_intent.py`：從零訓練的「要不要上網查」判斷模型；`search_intent_data.py` 下載資料、訓練、評估
+    - [x] `tranning/web_answer.py`：多來源搜尋、讀網頁、挑句子、附來源；時間日期、明後天天氣、追問
+    - [x] 另一個模型獨立測試、真實網路測試；紀錄見 [報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)
+    - [x] 摘句要真的回答問題（玉山有多高 → 3,952 公尺）；每則回答附最多 5 個不同的相關網頁，不足時說明原因
+    - [ ] 在 Roy 的電腦確認一般問題能列出 5 個來源
+    - [ ] 你在自己的電腦實際問幾題，確認 DuckDuckGo／維基百科在家用網路可用
+    - [ ] 決定要不要申請 Serper 金鑰（中文搜尋最穩的作法）
+
+61. [ ] 原生 GUI：電腦版（C#／Avalonia，`desktop/`）與手機版（Flutter，`mobile/app/`）（2026-12-25）
+    - [x] 聊天、影像辨識、設定；電腦版另有一鍵啟動後端與電腦操作頁；`GET /api/features` 讓新功能自動解鎖
+    - [x] 另一個模型獨立測試兩輪並修正，紀錄見 [Agent/ErrorLog/2026-12-25-native-gui.md](Agent/ErrorLog/2026-12-25-native-gui.md)
+    - [ ] 你在真的 Windows 與手機上實測（注音輸入、拍照、拖放圖片）
+    - [x] 語音對話畫面（電腦版與手機版），紀錄見 [Agent/ErrorLog/2026-12-26-native-voice.md](Agent/ErrorLog/2026-12-26-native-voice.md)；語音路由合併後自動解鎖
+    - [ ] 有訓練好的語音辨識模型後，用真的麥克風重測
+    - [x] 即時影像問答（#56）接進手機版
+    - [x] 回覆裡的連結可以直接點，紀錄見 [Agent/ErrorLog/2026-12-26-native-links.md](Agent/ErrorLog/2026-12-26-native-links.md)
+    - [x] 電腦操作（#57）合併後用真模組重測：預演、真的點擊、確認後允許
+
+62. [ ] 網頁安全標頭與來源連結（2026-12-26）
+    - [x] 安全標頭接上 `app.py` 與 `firebase.json`；中文來源連結可以點；物件標籤的 XSS 漏洞；紀錄見 [報告](Agent/ErrorLog/2026-12-26-網頁安全標頭與連結.md)
+    - [x] 上網回答：同一篇維基百科只列一次、不重複引用同一句、排除參考文獻列
+    - [ ] 原生電腦版與手機版 App 的來源連結還不能點
+    - [ ] 你重新部署 Firebase 後，確認 Google 登入與 PayPal 按鈕仍正常
+
+63. [ ] 網頁換成新版介面，風格與電腦版一致（2026-12-26）
+    - [x] Sinco 角色、首頁功能方塊、側邊欄導覽、動態效果；影像辨識頁可選檔、拖放、貼上或開相機
+    - [x] 另一個模型獨立測試並修正，紀錄見 [報告](Agent/ErrorLog/2026-12-26-網頁新版介面.md)
+    - [ ] 你在自己的電腦上看過並試用
+    - [x] Sinco 回答時後端不再停住，切換對話、看首頁不用等（見 [報告](Agent/ErrorLog/2026-12-26-回答時後端停住.md)）
+
+64. [ ] 股票漲跌預測 `lib/stocks_predict.py`（2026-12-26）
+    - [x] 補上 predict：過去 30 天 × 5 個特徵的 LSTM，預測下一個交易日會不會上漲；依日期切分、與固定猜法比較、存檔後可 `--predict`
+    - [x] 另一個模型獨立測試並修正，紀錄見 [報告](Agent/ErrorLog/2026-12-26-股票漲跌預測.md)
+    - [x] 支援 00631L、00632R：兩倍槓桿 ETF 的漲跌幅上限用 20%
+    - [x] 加入前一晚美股、模型改用 ExtraTrees：0050、2330、00631L、00632R 每天預測約 68%，有把握的日子 73%～79%（測試期間 2025–2026）
+    - [ ] 每天都預測達到 75%：目前沒有任何一檔做到；2344、2409、2515、6116 只有 57%～58%
+    - [x] 平日開盤前就能用：美股改用 Yahoo Finance，連不上時用備用來源
+    - [ ] 台股資料仍要手動更新 Excel；可以改成一樣從 Yahoo Finance 自動下載
+    - [ ] 三大法人買賣超：需要能連到證交所或 FinMind
+
+65. [ ] 影像辨識沒有結果（2026-12-26）
+    - [x] 網頁與 App 的照片改用較準的模型，並從 80 種擴充到約 600 種物件＋1,000 種「整張照片像什麼」，顯示中文名稱
+    - [x] 相機開著時可以按「拍下來仔細辨識」；另一個模型獨立測試並修正，紀錄見 [報告](Agent/ErrorLog/2026-12-26-影像辨識沒有結果.md)
+    - [ ] 你用自己的照片試過；常認錯的東西可以收集照片，在 RTX 4060 上另外訓練
+
+66. [ ] 直接生圖，不用躁點（2026-12-25）
     - [x] 寫程式生圖 `tranning/imagegen/code_draw.py`：中英文描述 → Pillow 程式 → 圖片；16 種圖形、17 種顏色、大小、數量、九宮格位置與「A 在 B 上面」。看不懂會說明，不亂畫
     - [x] 直接生圖模型 `tranning/imagegen/direct_draw.py`：VQ 圖塊編碼＋GPT 逐塊產生，預設約 572 萬參數、64×64
     - [x] `/image` 接上桌面 GUI 與 CLI（`lib/components/image_tools.py`）

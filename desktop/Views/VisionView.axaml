@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Sinco.Controls"
+             x:Class="Sinco.Views.VisionView"
+             DragDrop.AllowDrop="True" Background="Transparent">
+  <Grid ColumnDefinitions="*,300" ColumnSpacing="22" RowDefinitions="Auto,*" RowSpacing="18" Margin="34,24">
+    <StackPanel Grid.ColumnSpan="2">
+      <TextBlock Classes="h2" Text="影像辨識" />
+      <TextBlock Classes="dim" Text="拖一張圖進來、按 Ctrl+V 貼上，或選一個檔案" />
+    </StackPanel>
+    <Border Name="Drop" Grid.Row="1" Classes="panel" Padding="14">
+      <Border.Transitions><Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.2" /></Transitions></Border.Transitions>
+      <Panel>
+        <c:DetectionView Name="Picture" />
+        <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16">
+          <PathIcon Data="{StaticResource IconImage}" Width="84" Height="84" Foreground="{DynamicResource Line}" />
+          <TextBlock Classes="h3" Text="把圖片放到這裡" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Panel>
+    </Border>
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+      <Button Name="Pick" Classes="gel" HorizontalAlignment="Stretch" Click="OnPick" Content="選擇圖片" />
+      <StackPanel Grid.Row="1" Spacing="8">
+        <TextBlock Name="Summary" Classes="h3" TextWrapping="Wrap" />
+        <TextBlock Name="Error" Classes="error" />
+        <Button Name="Retry" Classes="soft" Content="再試一次" IsVisible="False" Click="OnRetry" />
+      </StackPanel>
+      <ScrollViewer Grid.Row="2"><StackPanel Name="Results" Spacing="8" Margin="0,0,8,0" /></ScrollViewer>
+      <StackPanel Name="Filter" Grid.Row="3" IsVisible="False">
+        <TextBlock Name="ThresholdText" Classes="dim" />
+        <Slider Name="Threshold" Minimum="15" Maximum="90" Value="35" SmallChange="5" LargeChange="5" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="信心門檻" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

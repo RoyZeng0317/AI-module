@@ -1,0 +1,200 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Sinco.Controls">
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource Bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft JhengHei UI, Noto Sans CJK TC, sans-serif" />
+    <Setter Property="FontSize" Value="14.5" />
+  </Style>
+
+  <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="38" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="Bold" /></Style>
+  <Style Selector="TextBlock.h3"><Setter Property="FontSize" Value="16.5" /><Setter Property="FontWeight" Value="Bold" /></Style>
+  <Style Selector="TextBlock.dim"><Setter Property="Foreground" Value="{DynamicResource Dim}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource Danger}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="Padding" Value="22" />
+  </Style>
+
+  <!-- 所有按鈕共同的手感：滑過微微浮起，按下縮小，放開帶一點彈性 -->
+  <Style Selector="Button.soft, Button.gel, Button.round, Button.nav, c|GlowTile">
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="RenderTransform" Value="scale(1)" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="Template">
+      <ControlTemplate TargetType="Button">
+        <Border Name="Frame"
+                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <Border.Transitions>
+            <Transitions>
+              <BrushTransition Property="Background" Duration="0:0:0.18" />
+              <BrushTransition Property="BorderBrush" Duration="0:0:0.18" />
+              <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.22" />
+            </Transitions>
+          </Border.Transitions>
+          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Window:not(.calm) :is(Button)">
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.34" Easing="BackEaseOut" />
+        <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+
+  <Style Selector="Button.gel">
+    <Setter Property="Background" Value="{DynamicResource Gel}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="15.5" />
+    <Setter Property="CornerRadius" Value="18" />
+    <Setter Property="Padding" Value="22,13" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.gel /template/ Border#Frame"><Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" /></Style>
+  <Style Selector="Button.gel:pointerover">
+    <Setter Property="Background" Value="{DynamicResource GelHover}" />
+    <Setter Property="RenderTransform" Value="translateY(-2px) scale(1.025)" />
+  </Style>
+  <Style Selector="Button.gel:pressed"><Setter Property="RenderTransform" Value="scale(0.95)" /></Style>
+
+  <Style Selector="Button.soft">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="CornerRadius" Value="15" />
+    <Setter Property="Padding" Value="15,9" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.soft:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RaisedHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="RenderTransform" Value="translateY(-1px) scale(1.02)" />
+  </Style>
+  <Style Selector="Button.soft:pressed"><Setter Property="RenderTransform" Value="scale(0.95)" /></Style>
+  <Style Selector="Button.soft.on">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <Style Selector="Button.round">
+    <Setter Property="Width" Value="42" />
+    <Setter Property="Height" Value="42" />
+    <Setter Property="CornerRadius" Value="21" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Dim}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.round:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RaisedHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="RenderTransform" Value="scale(1.08)" />
+  </Style>
+  <Style Selector="Button.round:pressed"><Setter Property="RenderTransform" Value="scale(0.86)" /></Style>
+  <Style Selector="Button.round.small"><Setter Property="Width" Value="32" /><Setter Property="Height" Value="32" /></Style>
+  <Style Selector="Button.round.primary">
+    <Setter Property="Background" Value="{DynamicResource Gel}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.round.primary:pointerover"><Setter Property="Background" Value="{DynamicResource GelHover}" /></Style>
+
+  <Style Selector="Button.nav">
+    <Setter Property="Height" Value="48" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Dim}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="15,0" />
+  </Style>
+  <Style Selector="Button.nav:pointerover"><Setter Property="Foreground" Value="{DynamicResource Ink}" /><Setter Property="RenderTransform" Value="translateX(3px)" /></Style>
+  <Style Selector="Button.nav:pressed"><Setter Property="RenderTransform" Value="scale(0.96)" /></Style>
+  <Style Selector="Button.nav.on"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+
+  <Style Selector="c|GlowTile">
+    <Setter Property="CornerRadius" Value="24" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="c|GlowTile:pointerover"><Setter Property="RenderTransform" Value="translateY(-6px) scale(1.015)" /></Style>
+  <Style Selector="c|GlowTile:pressed"><Setter Property="RenderTransform" Value="scale(0.97)" /></Style>
+
+  <Style Selector="PathIcon"><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" /></Style>
+
+  <Style Selector="TextBox">
+    <Setter Property="CornerRadius" Value="15" />
+    <Setter Property="Padding" Value="15,11" />
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource Dim}" />
+  </Style>
+  <Style Selector="TextBox.bare">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement, TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="ListBoxItem">
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Padding" Value="13,8" />
+  </Style>
+  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Dim}" />
+    <Setter Property="Padding" Value="0,4" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+
+  <!-- 進場 -->
+  <Style Selector="Window:not(.calm) :is(Control).rise">
+    <Style.Animations>
+      <Animation Duration="0:0:0.42" Easing="CubicEaseOut" FillMode="Both">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="TranslateTransform.Y" Value="24" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+</Styles>
