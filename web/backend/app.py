@@ -306,6 +306,7 @@ async def json_error_handler(request: Request, exc: Exception):
 # 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
 # ═══════════════════════════════════════════════════════════════
 MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
+MAX_VOICE_SECONDS = 60                    # 檔案小不代表錄音短：取樣率寫很低的檔案，重新取樣後會吃光記憶體
 MAX_SPEAK_CHARS = 2000
 
 
@@ -317,6 +318,12 @@ class SpeakRequest(BaseModel):
 def _transcribe(data: bytes) -> str:
     import speech_to_text as stt
     try:
+        with wave.open(io.BytesIO(data)) as wf:
+            rate, seconds = wf.getframerate(), wf.getnframes() / wf.getframerate()
+        if not 8000 <= rate <= 192000:
+            raise HTTPException(status_code=400, detail="錄音的取樣率要在 8000 到 192000 之間")
+        if seconds > MAX_VOICE_SECONDS:
+            raise HTTPException(status_code=413, detail=f"錄音太長，一次最多 {MAX_VOICE_SECONDS} 秒")
         waveform = stt.load_waveform(io.BytesIO(data))
     except (wave.Error, EOFError, ValueError, ZeroDivisionError) as exc:
         raise HTTPException(status_code=400, detail="只支援 16-bit PCM 的 WAV 音檔") from exc

@@ -1,6 +1,7 @@
 """Tests for pinyin_units.py and syllable_lm.py (tiny hand-made corpora, no
 dependence on the 12MB corpus)."""
 
+import math
 from pinyin_units import PAUSE, char_syllables, number_to_chinese, strip_tone, to_syllables
 from syllable_lm import SyllableLM
 
@@ -41,3 +42,10 @@ def test_lm_picks_characters_from_context(tmp_path):
 
 def test_load_returns_none_when_not_built(tmp_path):
     assert SyllableLM.load(tmp_path) is None
+
+
+def test_transition_probabilities_sum_to_one():
+    # one very common and one rare follower: the rare one has little to give up
+    lm = SyllableLM.train([("我是" * 100 + "我有", 1)], min_bigram=1, min_trigram=1)
+    seen = sum(math.exp(lm._log_transition("是", "我", c)) for c in lm.unigram)
+    assert 0.9 < seen <= 1.0

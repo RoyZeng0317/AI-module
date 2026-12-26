@@ -86,3 +86,9 @@ def test_voice_routes_share_the_rate_limit(monkeypatch):
     monkeypatch.setattr(app_module, "CHAT_RATE_LIMIT", 1)
     monkeypatch.setattr(stt, "_load", lambda d: None)
     assert [_post(_wav()).status_code for _ in range(2)] == [503, 429]
+
+
+def test_transcribe_rejects_long_or_odd_recordings_before_resampling(monkeypatch):
+    monkeypatch.setattr(stt, "load_waveform", lambda f: pytest.fail("must be rejected first"))
+    assert _post(_wav(rate=8000, seconds=61)).status_code == 413
+    assert _post(_wav(rate=1, seconds=20000)).status_code == 400      # 40KB，重新取樣後是 3 億個樣本
