@@ -197,8 +197,12 @@ def test_thin_strokes_stay_visible_and_blank_images_are_skipped(tmp_path):
     ImageDraw.Draw(thin).line((60, 60, 240, 240), fill=0)
     thin.save(tmp_path / "我_0.png")
     Image.new("L", (300, 300), 255).save(tmp_path / "空_0.png")
+    Image.new("L", (300, 300), 255).save(tmp_path / "馬_0.png")
+    for i in range(1, 12):
+        thin.rotate(i).point(lambda v: 255 * (v > 0)).save(tmp_path / f"馬_{i}.png")
     bank = hd.CharBank(tmp_path)
     assert np.asarray(bank("我", 60, "train", random.Random(0))).min() < 100
+    assert all(bank("馬", 60, "train", random.Random(i)) is not None for i in range(30))
     assert bank("空", 60, "train", random.Random(0)) is None
     assert hd.render_line("空我", bank, "train", random.Random(0))[1] == "我"
 

@@ -347,8 +347,9 @@ class CharBank:
         if len(item) < 4:
             image = open_image(io.BytesIO(item[0].read(item[1])) if len(item) == 2 else item[0]).convert("L")
             ink = image.point(lambda v: 255 * (v < 128))
-            if not (box := ink.getbbox()):
-                return None         # 空白圖
+            if not (box := ink.getbbox()):      # 空白圖：丟掉，換同一個字的另一張
+                items.remove(item)
+                return self(char, size, split, rng)
             image = image.crop(box)     # 有人寫很小，四周大片留白
             dark = ImageStat.Stat(ink.crop(box)).mean[0] / 255
             if max(image.size) > size * 1.5 and dark < 0.25:
