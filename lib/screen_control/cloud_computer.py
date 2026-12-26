@@ -190,7 +190,7 @@ def cancel() -> str:
 def _format(page: dict, limit: int = 3000) -> str:
     text = page["text"]
     more = f"\n…（共 {len(text)} 字，只顯示前 {limit} 字）" if len(text) > limit else ""
-    dialogs = "".join(f"網頁跳出的對話框（已關閉）：{d}\n" for d in page.get("dialogs", []))
+    dialogs = "".join(f"網頁跳出的訊息：{d}\n" for d in page.get("dialogs", []))
     return f"{page['title'] or '（沒有標題）'}\n{page['url']}\n{dialogs}\n{text[:limit]}{more}"
 
 

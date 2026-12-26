@@ -21,28 +21,42 @@ def _devtools(path: str, method: str = "GET") -> bytes:
     return opener.open(urllib.request.Request(f"http://127.0.0.1:9222/json/{path}", method=method), timeout=5).read()
 
 
-def _page_for_open() -> "Page":
+def _new_tab() -> "Page":
+    return Page(json.loads(_devtools("new?about:blank", "PUT")))
+
+
+def _open(url: str) -> "Page":
     try:
-        return Page()
-    except TimeoutError:  # 分頁被對話框卡住：開新分頁，再關掉卡住的那個
-        stuck = json.loads(_devtools("list"))[0]["id"]
-        _devtools("new?about:blank", "PUT")
-        _devtools(f"close/{stuck}")
-        time.sleep(0.5)
-        return Page()
+        page = Page()
+    except TimeoutError:  # 分頁被對話框卡住：改用新分頁，原本的留著，裡面可能有還沒存的內容
+        page = _new_tab()
+    try:
+        page.open(url)
+    except _Unsaved:
+        dialogs = page.dialogs
+        page = _new_tab()
+        page.open(url)
+        page.dialogs = [*dialogs, *page.dialogs]
+    return page
+
+
+class _Unsaved(Exception):
+    """目前的網頁有還沒存的內容，不肯離開。"""
 
 
 class Page:
-    def __init__(self):
+    def __init__(self, target: dict | None = None):
         import websocket
-        targets = json.loads(_devtools("list"))
-        pages = [t for t in targets if t["type"] == "page"]  # 最近使用的分頁排最前面
-        if not pages:
-            raise RuntimeError("瀏覽器沒有開著的分頁")
-        self._ws = websocket.create_connection(pages[0]["webSocketDebuggerUrl"], timeout=10,
+        if target is None:
+            pages = [t for t in json.loads(_devtools("list")) if t["type"] == "page"]  # 最近使用的分頁排最前面
+            if not pages:
+                raise RuntimeError("瀏覽器沒有開著的分頁")
+            target = pages[0]
+        self._ws = websocket.create_connection(target["webSocketDebuggerUrl"], timeout=10,
                                                suppress_origin=True, http_no_proxy=["127.0.0.1"])
         self._ids = itertools.count(1)
         self.dialogs: list[str] = []
+        self._unsaved = False
         self.call("Page.enable", _timeout=5)
 
     def call(self, method: str, _timeout: float = 10, **params):
@@ -56,11 +70,15 @@ class Page:
             except Exception as exc:  # websocket-client 的逾時不是內建 TimeoutError
                 raise TimeoutError(str(exc)) if "timed out" in str(exc).lower() else exc
             if message.get("method") == "Page.javascriptDialogOpening":
-                # 對話框會卡住整個網頁。alert 只有確定可按；confirm／prompt 一律按取消，不替使用者答應任何事
+                # 對話框會卡住整個網頁。alert 只有確定可按；其他一律按取消，不替使用者答應任何事
                 dialog = message["params"]
-                self.dialogs.append(dialog["message"][:300])
+                if dialog["type"] == "beforeunload":
+                    self._unsaved = True
+                    self.dialogs.append("原本的網頁有還沒存的內容，已留在原分頁，改用新分頁開啟")
+                else:
+                    self.dialogs.append(dialog["message"][:300])
                 self._ws.send(json.dumps({"id": next(self._ids), "method": "Page.handleJavaScriptDialog",
-                                          "params": {"accept": dialog["type"] in ("alert", "beforeunload")}}))
+                                          "params": {"accept": dialog["type"] == "alert"}}))
             if message.get("id") == number:
                 if "error" in message:
                     raise RuntimeError(message["error"].get("message", "瀏覽器錯誤"))
@@ -75,6 +93,8 @@ class Page:
             result = self.call("Page.navigate", _timeout=LOAD_TIMEOUT, url=url)
         except TimeoutError:
             raise RuntimeError(f"{url} 超過 {LOAD_TIMEOUT:.0f} 秒還沒有回應，可以晚一點用 /cloud read 再看")
+        if self._unsaved:
+            raise _Unsaved
         if result.get("errorText"):
             raise RuntimeError(f"打不開 {url}：{result['errorText']}")
         self.call("Page.bringToFront")
@@ -96,9 +116,7 @@ class Page:
 
 def main(argv) -> int:
     try:
-        page = _page_for_open() if argv[0] == "open" else Page()
-        if argv[0] == "open":
-            page.open(argv[1])
+        page = _open(argv[1]) if argv[0] == "open" else Page()
         result = {"ok": True, **page.read()}
     except Exception as exc:
         slow = isinstance(exc, TimeoutError)

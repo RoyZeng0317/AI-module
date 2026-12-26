@@ -148,6 +148,7 @@ class ControlAgent:
             raise _Resume
 
     def ask(self, text: str, target: tuple | None = None) -> bool:
+        home = self._expected
         self._asking = True
         try:
             answer = self._ask(text, target)
@@ -156,6 +157,9 @@ class ControlAgent:
         if self.stop_event.is_set():
             raise Stopped
         self._settle_pointer()
+        if answer and home:  # 你按「允許」時滑鼠停在狀態列上；放回原位，否則接下來會點在、捲在狀態列上
+            self._expected = home
+            self.desktop.move(*home)
         return answer
 
     def _settle_pointer(self):

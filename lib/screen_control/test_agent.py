@@ -324,3 +324,19 @@ def test_open_never_restarts_after_takeover():
     d = FakeDesktop({"登入": (60, 60)})
     d.window = Window(4, "LINE.exe")  # 開始功能表沒打開
     assert not run(d, "開啟 記事本", [True])[0] and d.typed == ""
+
+
+@pytest.mark.parametrize("command, expected", [("點擊 登入", ("click", "登入")), ("往下捲 1 格", ("scroll", -1))])
+def test_pointer_returns_after_the_user_answers_on_the_status_bar(command, expected):
+    d = FakeDesktop({"登入": (60, 60)})
+    d.under, d.pos, where = None, (300, 200), []
+    d.on_click = lambda: where.append(d.pos)
+    scroll = d.scroll
+    d.scroll = lambda amount: (where.append(d.pos), scroll(amount))
+
+    def ask(text, target=None):
+        d.home, d.pos = d.pos, (600, 380)  # 使用者把滑鼠移到狀態列按「允許」
+        return True
+    agent = ControlAgent(d, ask, finder=FINDER)
+    ok, report = agent.run(parse(command))
+    assert ok and d.events == [expected] and where == [d.home], report
