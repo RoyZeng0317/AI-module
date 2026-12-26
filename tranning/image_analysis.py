@@ -55,7 +55,7 @@ def analyze_image(image_path: Path, classifier_dir: Path = DEFAULT_OUT_DIR, conf
 def format_report(result: dict) -> str:
     detections = result["detections"]
     if detections:
-        items = "、".join(f'{d["label"]}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
+        items = "、".join(f'{d.get("name", d["label"])}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
         lines = [f"偵測到 {len(detections)} 個物件：{items}"]
     else:
         lines = ["沒有偵測到任何已知物件。"]

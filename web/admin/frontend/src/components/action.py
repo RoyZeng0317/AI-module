@@ -697,6 +697,7 @@ def start_camera():
         _dom["stage"].classList.add("is-live")
         toggle_btn.innerHTML = f'{ICONS["cameraOff"]}<span>關閉相機</span>'
         toggle_btn.classList.add("is-active")
+        _dom["snap_btn"].hidden = False
         results_el.textContent = "連線中…"
 
         _open_detect_socket(_dom["conf_slider"].value)
@@ -806,6 +807,7 @@ def stop_camera():
     _dom["stage"].classList.remove("is-live")
     _dom["toggle_btn"].innerHTML = f'{ICONS["camera"]}<span>開啟相機</span>'
     _dom["toggle_btn"].classList.remove("is-active")
+    _dom["snap_btn"].hidden = True
     _dom["results"].textContent = ""
     _dom["latency"].textContent = ""
 
@@ -828,6 +830,17 @@ async def _canvas_jpeg(canvas, quality):
 
     return await Promise.new(
         lambda resolve, _reject: canvas.toBlob(create_once_callable(resolve), "image/jpeg", quality))
+
+
+async def snap_photo():
+    """把相機目前這一格當成照片辨識：即時偵測求快，只認得 80 種東西，照片認得比較多。"""
+    video = _dom["video"]
+    if not _state["stream"] or not video.videoWidth:
+        return
+    canvas = document.createElement("canvas")
+    canvas.width, canvas.height = video.videoWidth, video.videoHeight
+    canvas.getContext("2d").drawImage(video, 0, 0)
+    await open_photo(await _canvas_jpeg(canvas, 0.92))
 
 
 async def capture_and_send():
@@ -875,7 +888,7 @@ def _draw_detections(data, ctx, overlay, results_el):
 
     counts = {}
     for det in data.get("detections", []):
-        label = det["label"]
+        label = det.get("name") or det["label"]
         counts[label] = counts.get(label, 0) + 1
         x1, y1, x2, y2 = det["box"]
         x, y = x1 * sx, y1 * sy
@@ -896,7 +909,8 @@ def _draw_detections(data, ctx, overlay, results_el):
         chip = el("span", cls="chip", html=f'<span class="dot"></span>{_escape(str(lbl))} × {_escape(str(n))}')
         results_el.appendChild(chip)
     if not counts:
-        results_el.textContent = "沒有偵測到物件"
+        results_el.textContent = ("沒有認出畫面裡的東西。換一張清楚、主體大一點的照片，或把信心門檻調低再試。"
+                                  if _state["photo"] is not None else "沒有偵測到物件")
 
 
 def _clear_photo():
@@ -946,7 +960,7 @@ async def detect_photo():
     job, blob, stage = _state["photo_job"], _state["photo"], _dom["stage"]
     form = window.FormData.new()
     form.append("frame", blob, "photo.jpg")
-    _dom["results"].textContent = "辨識中…"
+    _dom["results"].textContent = "辨識中…（第一次使用要下載模型，會比較久）"
     stage.classList.add("is-busy")
     try:
         resp = await window.fetch(f"{DETECT_URL}?conf={_dom['conf_slider'].value}", _js_opts({"method": "POST", "body": form}))
@@ -2152,9 +2166,13 @@ def _build_vision_page():
     side.appendChild(icon_button("image", "選擇圖片", on_click=lambda _: picker.click(), cls="btn-gel"))
     toggle_btn = icon_button("camera", "開啟相機", on_click=lambda _: toggle_camera(), cls="btn-soft", btn_id="toggleBtn")
     side.appendChild(toggle_btn)
+    snap_btn = icon_button("image", "拍下來仔細辨識", on_click=lambda _: asyncio.ensure_future(snap_photo()), cls="btn-soft",
+                           btn_id="snapBtn")
+    snap_btn.hidden = True
+    side.appendChild(snap_btn)
 
-    slider = el("input", id="confSlider", type="range", min="0.1", max="0.9", step="0.05", value="0.35")
-    conf_val = el("span", cls="val", text="0.35")
+    slider = el("input", id="confSlider", type="range", min="0.1", max="0.9", step="0.05", value="0.25")
+    conf_val = el("span", cls="val", text="0.25")
     slider.addEventListener("input", create_proxy(lambda e: setattr(conf_val, "textContent", e.target.value)))
     slider.addEventListener("change", create_proxy(_on_conf_change))
     conf_row = el("label", cls="slider-field")
@@ -2194,7 +2212,7 @@ def _build_vision_page():
             asyncio.ensure_future(open_photo(files.item(0)))
 
     document.addEventListener("paste", create_proxy(_on_paste))
-    _dom.update(stage=stage, video=video, overlay=overlay, stage_empty=stage_empty, toggle_btn=toggle_btn,
+    _dom.update(stage=stage, video=video, overlay=overlay, stage_empty=stage_empty, toggle_btn=toggle_btn, snap_btn=snap_btn,
                 photo=stage.querySelector("#photo"), results=results, latency=latency, conf_slider=slider)
     return page
 

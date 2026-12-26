@@ -147,3 +147,12 @@ def test_route_only_triggers_on_intent_and_real_path(project):
     assert reply.startswith("# 資料拆分") and "分層：score" in reply
     _, reply = da.route_data_request("m.csv 做 3-fold 交叉驗證")
     assert "k = 3" in reply
+
+
+def test_automatic_output_folders_are_never_shared(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(da, "ROOT", tmp_path)
+    monkeypatch.setattr(da, "DEFAULT_OUT", tmp_path / "out")
+    with ThreadPoolExecutor(8) as pool:
+        folders = list(pool.map(lambda _: da._out_dir(tmp_path / "d.csv", None, "split"), range(40)))
+    assert len(set(folders)) == 40 and all(folder.is_dir() for folder in folders)

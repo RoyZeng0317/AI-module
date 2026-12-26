@@ -33,7 +33,7 @@ def see_image(arg: str) -> str:
         if image is None:
             return f"無法讀取圖片：{path}"
         label, conf, ent = classify_image(path, out_dir=PCB_DIR) if (PCB_DIR / "best_model.pt").exists() else (NO_CLS, 0.0, 0.0)
-        return f"[{path.name}]\n" + format_report({"detections": detect_photo(image, conf=0.35),
+        return f"[{path.name}]\n" + format_report({"detections": detect_photo(image, conf=0.25),
                                                  "classification": {"label": label, "confidence": conf, "entropy": ent}})
     except Exception as exc:  # 缺套件/權重下載失敗等，回報而不是讓 UI 崩潰
         return f"圖片分析失敗：{type(exc).__name__}: {exc}"

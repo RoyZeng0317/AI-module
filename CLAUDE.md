@@ -97,7 +97,8 @@ cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，
 不會同時搶顯示卡。讀寫 JSON 紀錄檔則留在事件迴圈，才不會互相覆寫。
 
 **照片與即時畫面用不同大小的 YOLO**（`web/backend/detector.py`）：即時串流用 `detect()`
-（yolo26n），單張照片用 `detect_photo()`（yolo26m，下載失敗自動退回 yolo26n）；讀圖一律用
+（yolo26n），單張照片用 `detect_photo()`（yolo26m＋約 600 種的 yolov8m-oiv7＋看整張照片的
+yolo26m-cls，中文名稱在 `photo_labels.py`、`scene_labels.py`；下載失敗就用剩下的模型）；讀圖一律用
 `load_image()`，`cv2.imread()` 在 Windows 讀不到中文路徑。
 
 **即時畫面電腦操作**（2026-12-25）：`lib/screen_control/`，`/control` 看著螢幕操作滑鼠鍵盤（比照
