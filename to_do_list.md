@@ -481,6 +481,7 @@
     - [x] `tranning/typo_corrector.py`：同音／近音／形近字＋英文拼錯；`tranning/segmentation_data.py` 下載 SIGHAN 2005 語料、訓練、評估
     - [x] 接進 transformer：`pretrain --segmenter-dir`、finetune 真實錯字噪聲、`reply()` 推論前糾錯（預設關，舊 checkpoint 不變）
     - [x] 三步測試紀錄見 ErrorLog 2026-12-25：斷詞 F1 AS 0.924／CityU 0.929（目標 0.93 未達）；錯字改回 62~75%、誤改 3.4~7.4%（CityU 未達）
+    - [x] 資料洩漏修正（2026-12-25 續）：訓練檔切 2000 句驗證集、只用驗證集挑版本；新增訓練／測試重複句檢查（測試集重複 0~0.9%）。測試集只量一次：AS 0.925／CityU 0.927，跟先前幾乎一樣
     - [ ] 你在 4060 上用 `--segmenter-dir tranning/segmenter_runs` 重跑 pretrain/finetune，跟現有 gpt_chat_runs 比回答
     - [ ] 「因該→應該」這類近音錯字還改不動（近音成本偏高）；粵語用字誤改；多字連錯、漏字
 
@@ -500,3 +501,10 @@
     - [ ] 接進手機 App 外殼（`mobile/app`，另一個 PR）
     - [ ] 你在真的 Android／iPhone 上測試：畫面方向、前鏡頭左右、朗讀聲音
     - [ ] 語音辨識模型訓練好後驗收「用說的發問」
+
+60. [ ] 上網能力（2026-12-26）
+    - [x] `tranning/search_intent.py`：從零訓練的「要不要上網查」判斷模型；`search_intent_data.py` 下載資料、訓練、評估
+    - [x] `tranning/web_answer.py`：多來源搜尋、讀網頁、挑句子、附來源；時間日期、明後天天氣、追問
+    - [x] 另一個模型獨立測試、真實網路測試；紀錄見 [報告](Agent/ErrorLog/2026-12-26-網路搜尋能力.md)
+    - [ ] 你在自己的電腦實際問幾題，確認 DuckDuckGo／維基百科在家用網路可用
+    - [ ] 決定要不要申請 Serper 金鑰（中文搜尋最穩的作法）

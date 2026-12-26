@@ -42,6 +42,7 @@ def test_explicit_fresh_search_never_uses_encyclopedia(monkeypatch):
     monkeypatch.setattr(tools, "web_search", lambda q: pytest.fail("stale abstract"))
     monkeypatch.setattr(tools, "wikipedia_search", lambda *a, **kw: pytest.fail("encyclopedia"))
     monkeypatch.setattr(tools, "general_web_search", lambda q, **kw: None)
+    monkeypatch.setattr(tools.web_answer, "answer", lambda *a, **kw: (None, ""))
     assert tools._lookup("latest news", fresh=True) == (None, "general_search")
 
 
@@ -74,6 +75,7 @@ def test_malformed_serper_json_is_not_answer(monkeypatch, data):
 
 
 def test_malformed_knowledge_providers_do_not_escape_or_fall_through(monkeypatch):
+    monkeypatch.setattr(tools.web_answer, "answer", lambda *a, **kw: (_ for _ in ()).throw(ValueError("bad page")))
     monkeypatch.setattr(tools, "_is_known_trained_prompt", lambda m: False)
     monkeypatch.setattr(tools, "web_search", lambda q: (_ for _ in ()).throw(ValueError("bad JSON")))
     monkeypatch.setattr(tools, "wikipedia_search", lambda *a, **kw: None)
@@ -140,6 +142,7 @@ def test_unrelated_public_search_snippets_are_rejected(monkeypatch, query):
 
 
 def test_rag_lookup_rejects_unrelated_abstracts(monkeypatch):
+    monkeypatch.setattr(tools.web_answer, "answer", lambda *a, **kw: (None, ""))
     monkeypatch.setattr(tools, "web_search", lambda q: "沈伯洋 biography https://example.org/person")
     monkeypatch.setattr(tools, "wikipedia_search", lambda *a, **kw: "Political profile")
     monkeypatch.setattr(tools, "general_web_search", lambda *a, **kw: None)

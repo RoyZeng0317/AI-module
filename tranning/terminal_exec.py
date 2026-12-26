@@ -59,6 +59,13 @@ _COMMAND_ALIASES: dict[str, str] = {
 _EXEC_REQUEST_HINTS = ("執行", "跑一下", "下指令", "指令", "run", "execute")
 
 
+# 要「開頭就叫我執行」才算指令請求。原本只看有沒有出現「執行」或 "run"，
+# 「輝達執行長是誰」「死刑什麼時候執行的」「who is running for mayor」全被當成指令拒絕。
+_EXEC_IMPERATIVE = re.compile(
+    r"^(?:請|麻煩|幫我|可以|能不能|能|你|直接|再|給我|\s)*(?:執行(?![長力面官率])|跑一下|下(?:這個)?指令|指令\s*[:：])"
+    r"|^(?:(?:please|can you|could you)\s+)*(?:run|execute)\s", re.I)
+
+
 def detect_command(message: str) -> str | None:
     """判斷 message 是否在要求執行某個白名單指令，回傳
     WHITELISTED_COMMANDS 的 key；不是就回傳 None。
@@ -88,7 +95,7 @@ def looks_like_execution_request(message: str) -> bool:
     跟「有這個意圖但被拒絕」（不能安靜地退回，否則聊天模型會亂answer一個假
     結果）。
     """
-    return any(hint in message.strip().lower() for hint in _EXEC_REQUEST_HINTS)
+    return bool(_EXEC_IMPERATIVE.search(message.strip()))
 
 
 def _truncate(text: str, limit: int = 2000) -> str:
