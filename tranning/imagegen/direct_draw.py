@@ -194,7 +194,7 @@ class PromptPainter(nn.Module):
         return F.cross_entropy(self(text, ids).flatten(0, 1), ids.flatten())
 
     @torch.no_grad()
-    def paint(self, text, seeds, temperature=1.0, top_k=32, guidance=2.0):
+    def paint(self, text, seeds, temperature=0.85, top_k=8, guidance=1.5):
         """逐格產生圖塊編號。每張圖用自己的 seed，結果不受同批其他提示詞影響。"""
         n = len(text)
         gens = [torch.Generator().manual_seed(s) for s in seeds]
@@ -420,7 +420,7 @@ def load(out_dir=DEFAULT_OUT_DIR, device=None):
     return *models, cfg, vocab
 
 
-def generate(prompts, out_dir=DEFAULT_OUT_DIR, save_to=None, seed=42, temperature=0.5, top_k=32, guidance=2.0,
+def generate(prompts, out_dir=DEFAULT_OUT_DIR, save_to=None, seed=42, temperature=0.85, top_k=8, guidance=1.5,
              device=None):
     """每個提示詞各生一張圖。沒看過的字會直接報錯，不會假裝看懂後亂畫。"""
     prompts = [p.strip() for p in prompts]
@@ -466,9 +466,9 @@ def main():
     parser.add_argument("--limit", type=int, default=0, help="--reconstruct 最多抽幾張，0＝全部")
     parser.add_argument("--tokenizer-from", type=Path, metavar="DIR", help="沿用已驗收的第一階段")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--temperature", type=float, default=0.5)
-    parser.add_argument("--top-k", type=int, default=32)
-    parser.add_argument("--guidance", type=float, default=2.0)
+    parser.add_argument("--temperature", type=float, default=0.85)
+    parser.add_argument("--top-k", type=int, default=8)
+    parser.add_argument("--guidance", type=float, default=1.5)
     parser.add_argument("--tokenizer-epochs", type=int, default=60)
     parser.add_argument("--painter-epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=16)
