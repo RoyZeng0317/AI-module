@@ -38,7 +38,7 @@ tranning/gpt_code_pretrain_runs/
 tranning/dist/
 tranning/speech_runs/
 tranning/speech_data/
-tranning/speech_syllable_runs/
+tranning/speech_syllable_runs/**/training_state.pt
 tranning/aishell1/
 tranning/aishell1_zhTW/
 data/voice_syllables/

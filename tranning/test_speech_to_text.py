@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import speech_to_text as stt
-from speech_to_text import (SAMPLE_RATE, add_noise, beam_search, lm_decode, load_waveform, recognize, recognize_waveform, remove_fillers,
+from speech_to_text import (SAMPLE_RATE, add_noise, beam_search, lm_decode, load_waveform, pooled_beams, recognize, recognize_waveform, remove_fillers,
                             subsampled_length, train, trim_silence, waveform_to_logmel)
 
 TEXTS = ["你好", "謝謝", "再見"]
@@ -194,3 +194,26 @@ def test_load_waveform_accepts_an_uploaded_file(tmp_path):
     _write_wav(tmp_path / "a.wav", _make_tone("你好"))
     from_path = load_waveform(tmp_path / "a.wav")
     np.testing.assert_array_equal(load_waveform(io.BytesIO((tmp_path / "a.wav").read_bytes())), from_path)
+
+
+def test_second_model_outvotes_a_mishearing():
+    """Unit 1 is right. The first model slightly prefers 2, the second 3."""
+    first = np.log(np.array([[0.02, 0.44, 0.49, 0.05], [0.94, 0.02, 0.02, 0.02]], dtype=np.float32))
+    second = np.log(np.array([[0.94, 0.02, 0.02, 0.02], [0.02, 0.44, 0.05, 0.49]], dtype=np.float32))
+    assert beam_search(first)[0][0] == (2,) and beam_search(second)[0][0] == (3,)
+    assert max(pooled_beams(first, second), key=lambda b: b[1])[0] == (1,)
+
+
+def test_second_checkpoint_is_used_when_present(tiny_model, monkeypatch):
+    import shutil
+    train(epochs=1, **tiny_model)
+    out_dir = tiny_model["out_dir"]
+    second = out_dir / stt.SECOND_MODEL
+    second.mkdir(exist_ok=True)
+    for name in ("best_model.pt", "units.json", "config.json"):
+        shutil.copy(out_dir / name, second / name)
+    heard, original = [], stt.lm_decode
+    monkeypatch.setattr(stt, "MIN_CONFIDENCE", 0.0)
+    monkeypatch.setattr(stt, "lm_decode", lambda *a, second=None, **k: heard.append(second is not None) or original(*a, second=second, **k))
+    recognize_waveform(_make_tone("你好"), out_dir)
+    assert heard == [True]

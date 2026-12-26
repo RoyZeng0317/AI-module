@@ -70,7 +70,8 @@ N_MELS = 80
 LM_WEIGHT = 0.3
 LENGTH_BONUS = 1.0
 SILENCE_DB = -55.0          # quieter than this (dBFS) is an empty room, not speech
-MIN_CONFIDENCE = 0.0
+MIN_CONFIDENCE = 0.3        # 99% of real clips score above 0.38, silence/noise/hum below 0.3 (music can pass)
+SECOND_MODEL = "second"     # optional second checkpoint, in this subfolder of the first one's
 BLANK = 0
 
 
@@ -370,13 +371,38 @@ def beam_search(log_probs: np.ndarray, beam: int = 24, top_k: int = 8, min_logp:
     return [(prefix, float(np.logaddexp(*p))) for prefix, p in beams.items()]
 
 
+def score_sequences(log_probs: np.ndarray, sequences: list[tuple]) -> list[float]:
+    """CTC log-probability of each unit sequence for one clip (T', units+1)."""
+    frames, scores = len(log_probs), [-1e9] * len(sequences)
+    keep = [i for i, seq in enumerate(sequences) if 0 < len(seq) <= frames]
+    if keep:
+        targets = [torch.tensor(sequences[i]) for i in keep]
+        loss = nn.functional.ctc_loss(
+            torch.from_numpy(np.asarray(log_probs))[:, None].expand(-1, len(keep), -1), torch.cat(targets),
+            torch.full((len(keep),), frames), torch.tensor([len(t) for t in targets]), blank=BLANK, reduction="none")
+        for i, value in zip(keep, loss.tolist()):
+            scores[i] = -value if np.isfinite(value) else -1e9
+    return scores
+
+
+def pooled_beams(first: np.ndarray, second: np.ndarray) -> list[tuple]:
+    """beam_search() of two models on the same clip, every candidate scored by
+    both. They mishear different words, so what both find likely is right more
+    often. (Averaging them frame by frame fails: CTC models put the same
+    syllable on different frames.)"""
+    sequences = list({seq for lp in (first, second) for seq, _ in beam_search(lp)})
+    return [(seq, (a + b) / 2) for seq, a, b in
+            zip(sequences, score_sequences(first, sequences), score_sequences(second, sequences))]
+
+
 def lm_decode(log_probs: np.ndarray, idx_to_unit: dict, lm, lm_weight: float = LM_WEIGHT,
-              length_bonus: float = LENGTH_BONUS) -> tuple[str, list[str]]:
+              length_bonus: float = LENGTH_BONUS, second: np.ndarray | None = None) -> tuple[str, list[str]]:
     """(characters, syllables): of everything beam_search() may have heard,
     the one with the best sound score + lm_weight x sentence plausibility.
-    length_bonus offsets the language model's preference for short text."""
+    length_bonus offsets the language model's preference for short text.
+    `second`: the same clip heard by another model, see pooled_beams()."""
     best = ("", [], -np.inf)
-    for prefix, acoustic in beam_search(log_probs):
+    for prefix, acoustic in (beam_search(log_probs) if second is None else pooled_beams(log_probs, second)):
         sylls = [idx_to_unit[i] for i in prefix]
         text, plausibility = lm.decode_scored(sylls) if sylls else ("", 0.0)
         score = acoustic + lm_weight * plausibility + length_bonus * len(sylls)
@@ -705,7 +731,9 @@ def recognize_waveform(waveform: np.ndarray, out_dir: Path = DEFAULT_OUT_DIR, lm
     if lm is None:
         return " ".join(greedy_decode(torch.from_numpy(log_probs)[:, None], torch.tensor([len(log_probs)]),
                                       loaded[1])[0])
-    return remove_fillers(lm_decode(log_probs, loaded[1], lm)[0])
+    other = _load(Path(out_dir) / SECOND_MODEL)
+    second = _acoustic(waveform, other) if other and other[1] == loaded[1] else None
+    return remove_fillers(lm_decode(log_probs, loaded[1], lm, second=second)[0])
 
 
 def recognize(audio_path: Path, out_dir: Path = DEFAULT_OUT_DIR) -> str:
