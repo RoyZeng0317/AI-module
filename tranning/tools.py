@@ -65,6 +65,9 @@ implicit "do you know about X" phrasings (e.g. "你會微積分嗎", "什麼是
 微積分") that don't already have a trained reply in data/dialogue/pairs.json — same
 DuckDuckGo lookup, and the result gets stashed as an auto_learn.py candidate
 for you to review with `/learn` rather than silently retraining anything.
+Natural questions that match none of these ("輝達執行長是誰啊") are handled by
+web_fallback(): a classifier trained from scratch (search_intent.py) decides
+whether to look the question up, and web_answer.py reads the pages.
 Anything else still returns None so the caller (see chats.py smart_reply())
 falls back to the trained seq2seq model.
 
@@ -92,6 +95,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timedelta
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -104,7 +108,9 @@ import calculus_generator
 import calculus_solver
 import english_writing
 import logic_reasoning_generator
+import search_intent
 import terminal_exec
+import web_answer
 import word_problem_generator
 from image_search import image_query, search_images
 from url_display import source_link
@@ -148,8 +154,8 @@ def _bilingual(lang: str, zh: str, en: str) -> str:
     return en if lang == "en" else zh
 
 
-_WEATHER_KEYWORD = re.compile(r"天氣")
-_WEATHER_PREFIXES = ("幫我查詢", "幫我查", "查詢", "查一下", "查")
+# 「下雨／氣溫／幾度」要帶今明後天才算天氣，避免「下雨的時候好想睡」「水幾度會滾」誤觸發
+_WEATHER_KEYWORD = re.compile(r"天氣|(?:今天|今晚|明天|後天|現在).{0,8}(?:會下雨|會不會下雨|氣溫|幾度|帶傘)")
 
 _SEARCH_PATTERNS = [
     re.compile(r"^(?:幫我上網搜尋|上網搜尋|上網查詢|搜尋|search)\s*[:：]?\s*(.+)$", re.IGNORECASE),
@@ -417,8 +423,8 @@ def _is_solve_last_request(message: str) -> bool:
 
 def get_weather(location: str, lang: str = "zh") -> str:
     resp = requests.get(
-        f"https://wttr.in/{location}",
-        params={"format": "3", "lang": "en" if lang == "en" else "zh"},
+        f"https://wttr.in/{urllib.parse.quote(location)}",
+        params={"format": "3", "m": "", "lang": "en" if lang == "en" else "zh"},
         timeout=WEATHER_TIMEOUT,
     )
     resp.raise_for_status()
@@ -747,18 +753,29 @@ def wikipedia_search(query: str, lang: str = "zh") -> str | None:
     return _with_source(extract.strip(), url) if isinstance(extract, str) and extract.strip() else None
 
 
-def _lookup(subject: str, lang: str = "zh", fresh: bool = False) -> tuple[str | None, str]:
+def _read_the_web(question: str, lang: str) -> str | None:
+    """讀網頁挑答案（web_answer.py）；沒有結果才退回只列搜尋摘要的舊作法。"""
+    try:
+        text, _ = web_answer.answer(question, lang=lang)
+    except Exception as exc:  # 外部網頁格式不可預期，不能讓聊天中斷
+        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        text = None
+    return text or general_web_search(question, lang=lang)
+
+
+def _lookup(subject: str, lang: str = "zh", fresh: bool = False, question: str | None = None) -> tuple[str | None, str]:
     """知識題依序查摘要、百科與一般索引；明確搜尋／最新資料僅查一般索引。
     網頁摘要是外部資料，不是模型生成的事實判斷；無結果時回傳 None。
+    question 是使用者原句，讓最後一步知道問的是「誰」還是「多少」。
     """
     if fresh:
         try:
-            return general_web_search(subject, lang=lang), "general_search"
+            return _read_the_web(subject, lang), "general_search"
         except (requests.RequestException, ValueError, TypeError):
             return None, "general_search"
     for source, lookup in (("duckduckgo", lambda: web_search(subject)),
                            ("wikipedia", lambda: wikipedia_search(subject, lang=lang)),
-                           ("general_search", lambda: general_web_search(subject, lang=lang))):
+                           ("general_search", lambda: _read_the_web(question or subject, lang))):
         try:
             result = lookup()
         except (requests.RequestException, ValueError, TypeError, AttributeError):
@@ -771,7 +788,7 @@ def _lookup(subject: str, lang: str = "zh", fresh: bool = False) -> tuple[str | 
 _SOURCE_LABELS = {
     "duckduckgo": "DuckDuckGo",
     "wikipedia": "中文維基百科",
-    "general_search": "網路搜尋引擎（Serper / DuckDuckGo / Bing 公開搜尋）",
+    "general_search": "網路搜尋（DuckDuckGo／Bing／維基百科／Google 新聞，並讀取網頁內文）",
 }
 
 # --- image recognition: "辨識圖片 <本機路徑或網址>" ---------------------------
@@ -969,16 +986,142 @@ def youtube_search(query: str, max_results: int = 3, lang: str = "zh") -> str | 
     return "\n\n".join(_youtube_result_text(v, lang=lang) for v in videos[:max_results])
 
 
-def _extract_location(message: str) -> str:
-    text = message
-    for prefix in _WEATHER_PREFIXES:
-        if text.startswith(prefix):
-            text = text[len(prefix):]
-            break
-    text = text.strip()
-    if text.endswith("天氣"):
-        text = text[: -len("天氣")]
-    return text.rstrip("的").strip() or "Taipei"
+_WEATHER_NOISE = re.compile(
+    r"天氣|會不會下雨|會下雨|下雨|氣溫|溫度|預報|要不要帶傘|要帶傘|帶傘|如何|怎麼樣|怎樣|好不好|好嗎|幾度|今天|今日|今晚|明天|明日|後天|現在|目前|等一下|"
+    r"請問|幫我|查詢|查一下|查|看一下|看看|看|告訴我|我想知道|想知道|我?(?:今天|明天|後天)?要去|那邊|那裡|那|這裡|的|會|是|嗎|呢|啊|呀|[\s,，。.?？!！、]")
+# 剩下的字含這些就不是地名：「天氣讓我心情很差」「天氣之子好看嗎」「寫一篇關於天氣的作文」
+_NOT_A_PLACE = re.compile(r"[我你妳他她它很好了讓寫說之文變太真想愛這冷熱壞差要去不穿喜討影歌]|關於|散步|出門|心情")
+_FAR_DAY = re.compile(r"(?:這個?|下個?|本)?(?:週末|周末)|(?:這|下|本)?(?:週|周|星期|禮拜)[一二三四五六日天]?|未來|這幾天|[一二三四五六七八九十\d]+天|大後天|下個?月")
+_WEATHER_EN = re.compile(
+    r"\b(?:weather|forecast|temperature)\b(?:.*?\b(?:in|at|for)\s+(?P<a>[A-Za-z][A-Za-z .'-]*?))?(?:\s+(?:right now|now|today|tonight|tomorrow))?$"
+    r"|\brain(?:ing)?\b(?:\s+in\s+(?P<b>[A-Za-z][A-Za-z .'-]*?))?\s+(?:now|today|tonight|tomorrow)$", re.I)
+
+
+def _extract_location(message: str) -> str | None:
+    """去掉時間詞、語氣詞後剩下的就是地點；「台北今天天氣如何」→「台北」。
+
+    沒寫地點回傳 Taipei；剩下的字不像地名（是在聊天氣，不是查天氣）回傳 None。
+    """
+    if not _CJK_RE.search(message):
+        match = _WEATHER_EN.search(message.strip(" ?!."))
+        if not match or not re.match(r"(?:what|how|is|will|weather|forecast|temperature|tell|check|show|[a-z]+ weather$)", message.strip(), re.I):
+            return None
+        return (match.group("a") or match.group("b") or "Taipei").strip()
+    place = _WEATHER_NOISE.sub("", message)
+    if not place:
+        return "Taipei"
+    return place if re.fullmatch(r"[一-鿿]{2,7}|[A-Za-z][A-Za-z .'-]{1,30}", place) and not _NOT_A_PLACE.search(place) else None
+
+
+def _forecast_day(message: str) -> int:
+    return 2 if "後天" in message else 1 if re.search(r"明天|明日|tomorrow", message, re.I) else 0
+
+
+def get_forecast(location: str, day: int, lang: str = "zh") -> str:
+    """明天／後天的預報（wttr.in 的 JSON 格式只有三天）。"""
+    resp = requests.get(f"https://wttr.in/{urllib.parse.quote(location)}", params={"format": "j1"}, timeout=WEATHER_TIMEOUT)
+    resp.raise_for_status()
+    try:
+        data = resp.json()["weather"][day]
+        rain = max(int(h["chanceofrain"]) for h in data["hourly"])
+        return _bilingual(lang, f"{data['date']} 氣溫 {data['mintempC']}～{data['maxtempC']}°C，最高降雨機率 {rain}%",
+                          f"{data['date']}: {data['mintempC']} to {data['maxtempC']}°C, chance of rain up to {rain}%")
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise requests.RequestException("天氣預報格式異常") from exc
+
+
+def _weather_reply(message: str, lang: str) -> tuple[str, str] | None:
+    """真的在查天氣才回傳結果；只是聊到天氣回傳 None。"""
+    if not (_WEATHER_KEYWORD.search(message) or _WEATHER_EN.search(message.strip(" ?!."))) or web_answer.refuses_search(message):
+        return None
+    if _FAR_DAY.search(message) and _extract_location(_FAR_DAY.sub("", message)):
+        # wttr.in 只有三天，週末、下週改查網路，不拿「目前天氣」充數
+        result, _ = _lookup(message, lang=lang, fresh=True)
+        return "查詢的日期超過三天預報範圍，改為上網搜尋", result or _bilingual(
+            lang, "抱歉，目前只能直接查今天、明天、後天的天氣，這個日期也沒有搜尋到可靠資料。", "Sorry, I can only look up the next three days directly.")
+    location = _extract_location(message)
+    if location is None:
+        return None
+    day = _forecast_day(message)
+    reason = f'偵測到關鍵字「天氣」，判斷地點為「{location}」，查詢 wttr.in'
+    try:
+        if day:
+            return reason, f"{location} {get_forecast(location, day, lang=lang)}"
+        weather = get_weather(location, lang=lang)
+        return reason, _bilingual(lang, f"{location} 目前天氣：{weather}", f"Current weather in {location}: {weather}")
+    except requests.RequestException:
+        return reason, _bilingual(
+            lang, "抱歉，天氣查詢暫時失敗，請稍後再試。", "Sorry, the weather lookup failed. Please try again later.")
+
+
+_CLOCK_ASK = r"(?:幾月幾[號日]|幾[號日]|(?:星期|禮拜|週)幾|幾點(?:幾分|鐘)?|日期|時間)"
+_CLOCK = re.compile(
+    rf"(?:請問|你知道)*(?:那?(?P<day>現在|目前|今天|今日|昨天|明天|後天)的?是?{_CLOCK_ASK}+|幾點了|(?:今天)?(?:星期|禮拜)幾)(?:是什麼|是多少|[呢啊呀了嗎])*"
+    r"|(?:what(?:'s| is) (?:the time|the date|today'?s date|the date today)|what time is it(?: now)?|what day is (?:it|today)(?: today)?)", re.I)
+
+
+def _clock_reply(message: str, lang: str, now: datetime | None = None) -> str | None:
+    """問時間日期直接看這台機器的時鐘，不必上網，也不能讓聊天模型猜。"""
+    match = _CLOCK.fullmatch(re.split(r"[?？]", message.strip(), maxsplit=1)[0].strip(" !！。."))
+    if not match:
+        return None
+    now = now or datetime.now().astimezone()
+    offset = now.strftime("%z")
+    zone = f"UTC{offset[:3]}:{offset[3:]}" if offset else ""
+    if lang == "en":
+        return f"It is {now:%A, %B} {now.day}, {now.year}, {now:%H:%M} (this computer's time zone, {zone})."
+    shift = {"昨天": -1, "明天": 1, "後天": 2}.get(match.group("day"), 0)
+    when = now + timedelta(days=shift)
+    date = f"{when.year} 年 {when.month} 月 {when.day} 日星期{'一二三四五六日'[when.weekday()]}"
+    if shift:
+        return f"{match.group('day')}是 {date}。"
+    return f"現在是 {date}，{now:%H:%M}（這台電腦的時區 {zone}）。"
+
+
+# 指著這段對話、或要自己算的問題，上網一定查不到
+_ABOUT_THIS_CHAT = re.compile(
+    r"^(?:剛才|剛剛|上面|前面|上一[句題個])|^你(?:剛才|剛剛)|這(?:段|句|篇)(?!時間)|稱呼我|叫我|\bsinco\b|幫我算|算一下|^[\d\s.,%+\-*/x×÷()=]+$"
+    r"|^what(?:'s| is)\s+[\d\s.,%+\-*/x×÷()]+(?:of\s+[\d.,]+)?\s*[?=]*$", re.I)
+_HAZARD = re.compile(r"有沒有(?:颱風|地震|停班|停課)|(?:颱風|地震|停班|停課|海嘯|豪雨)(?!假).{0,12}(?:嗎|[?？]|幾級|警報|消息|路徑)")
+_MOOD = re.compile(r"我|怕|夢|開心|爽|心情|無聊|討厭")
+MAX_QUESTION = 300  # 更長的多半是貼上來要處理的內容，不是要查的問題
+
+
+def web_fallback(message: str, history: list[tuple[str, str]] | None = None) -> tuple[str, str] | None:
+    """固定句型都沒命中時，由自訓練分類器（search_intent.py）決定要不要上網查。
+
+    回傳 None 表示這句話該交給聊天模型。判斷要查但查不到時明說，不讓模型亂編。
+    """
+    text = message.strip()
+    if len(text) > MAX_QUESTION or web_answer.refuses_search(text) or _ABOUT_THIS_CHAT.search(text) or _is_known_trained_prompt(text):
+        return None
+    lang = _detect_lang(text)
+    if not any(len(term) > 1 or term.isdigit() for term in web_answer.terms(web_answer.build_query(text, history), is_query=True)):
+        return None  # 「誰的？」「吃了多少？」沒有可查的主題
+    wanted, score = search_intent.predict(text)
+    if not wanted and history and web_answer.is_followup(text) and not re.search(r"[你妳我]|\b(?:you|i|me|my)\b", text, re.I):
+        # 「那他幾歲」單獨看不出來，接在上一個有查網路的問題後面才算
+        previous = web_answer.previous_question(history)
+        full = web_answer.resolve_followup(text, history)
+        if full != text:
+            if _WEATHER_KEYWORD.search(previous) or _WEATHER_EN.search(previous.strip(" ?!.")):
+                return _weather_reply(full, lang)
+            # 連續追問時，看這串話題最初那一題要不要上網
+            start = next((str(t[0]) for t in reversed(history) if not web_answer.is_followup(str(t[0]))), previous)
+            if search_intent.predict(previous)[0] or search_intent.predict(start)[0]:
+                wanted, score = search_intent.predict(full)
+    if not wanted and _HAZARD.search(text) and not _MOOD.search(text):
+        wanted, score = True, 1.0  # 災害資訊寧可多查
+    if not wanted:
+        return None
+    try:
+        reply, trace = web_answer.answer(text, history=history, lang=lang)
+    except Exception as exc:  # 外部網頁格式不可預期，不能讓聊天中斷
+        reply, trace = None, f"上網查詢發生錯誤（{type(exc).__name__}）"
+    reason = f"自訓練判斷模型認為需要上網查（分數 {score:.0%}）；{trace}"
+    return reason, reply or _bilingual(
+        lang, "這個問題需要上網查，但目前查不到可靠的資料（可能是連線失敗或沒有相關結果）。可以換個說法，或用「搜尋＋關鍵字」再試一次。",
+        "This needs an online lookup, but I could not find reliable results. The connection may be down. Try other words, or type 'search' and a topic.")
 
 
 def route_reply(message: str) -> tuple[str, str] | None:
@@ -1023,18 +1166,14 @@ def route_reply(message: str) -> tuple[str, str] | None:
         )
 
     definition_request = _is_definition_request(message)
-    if _WEATHER_KEYWORD.search(message) and not definition_request:
-        location = _extract_location(message)
-        reason = f'偵測到關鍵字「天氣」，判斷地點為「{location}」，查詢 wttr.in'
-        try:
-            weather = get_weather(location, lang=lang)
-            return reason, _bilingual(
-                lang, f"{location} 目前天氣：{weather}", f"Current weather in {location}: {weather}"
-            )
-        except requests.RequestException:
-            return reason, _bilingual(
-                lang, "抱歉，天氣查詢暫時失敗，請稍後再試。", "Sorry, the weather lookup failed. Please try again later."
-            )
+    clock = _clock_reply(message, lang)
+    if clock is not None:
+        return "詢問目前時間或日期，讀取這台電腦的時鐘", clock
+
+    if not definition_request or re.match(r"what(?:'s| is) the (?:weather|temperature|forecast)\b", message, re.I):
+        weather_reply = _weather_reply(message, lang)
+        if weather_reply is not None:
+            return weather_reply
 
     stock_match = _STOCK_KEYWORD.search(message)
     if stock_match and not definition_request and not re.search(r"投資|你懂|你會|搜尋|新聞", message):
@@ -1174,6 +1313,8 @@ def route_reply(message: str) -> tuple[str, str] | None:
         reason = f'偵測到自由輸入的解題請求，主題「{solved["topic_zh"]}」，呼叫 calculus_solver 解析並用 sympy 計算'
         return reason, calculus_generator.format_problem(solved, heading=f"sinco 解題：{solved['topic_zh']}")
 
+    if _ABOUT_THIS_CHAT.search(message):
+        return None
     stripped_message = _strip_leading_filler(search_message)
     stripped_message = re.sub(r"^(?:please\s+)?explain\s+", "what is ", stripped_message, flags=re.I)
     stripped_message = re.sub(r"^(?:名詞解釋|請解釋|解釋一下|解釋)\s*[:：]?\s*", "什麼是", stripped_message)
@@ -1189,9 +1330,10 @@ def route_reply(message: str) -> tuple[str, str] | None:
         if not subject or subject.lower() in _SELF_REFERENCE:
             return None
         fresh = bool(re.search(r"搜尋|search|查詢|上網|最新|新聞|today|latest|news", message, re.I))
-        result, source = _lookup(subject, lang=lang, fresh=fresh)
+        result, source = _lookup(subject, lang=lang, fresh=True) if fresh else _lookup(subject, lang=lang, question=message)
         reason = f'比對到搜尋句型，查詢主題「{subject}」，查詢 {_SOURCE_LABELS[source]}'
-        if result is not None:
+        # 會過期的內容（新聞、價格）與多網頁摘錄不能拿去當訓練資料背起來
+        if result is not None and not fresh and source != "general_search":
             auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
         not_found = _bilingual(
             lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results.'
@@ -1209,14 +1351,13 @@ def route_reply(message: str) -> tuple[str, str] | None:
             subject = m.group(1).strip().strip("的?？!！")
             if not subject or subject.lower() in _SELF_REFERENCE:
                 continue
-            result, source = _lookup(subject, lang=lang)
+            result, source = _lookup(subject, lang=lang, question=message)
             if result is None:
                 return "知識查詢沒有取得可靠資料", _bilingual(lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。請補充背景或稍後重試。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results. Please add context or try later.')
-            auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
-            reason = (
-                f'沒有比對到現成訓練回覆，判斷為知識詢問句型，主題「{subject}」，'
-                f'自動查詢 {_SOURCE_LABELS[source]} 並存為候選訓練資料（/learn 審核）'
-            )
+            reason = f'沒有比對到現成訓練回覆，判斷為知識詢問句型，主題「{subject}」，自動查詢 {_SOURCE_LABELS[source]}'
+            if source != "general_search":
+                auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
+                reason += " 並存為候選訓練資料（/learn 審核）"
             return reason, result
 
     return None

@@ -41,6 +41,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   或路由邏輯
 - **網頁**：`web/backend/app.py`（FastAPI），`/api/chat` 接 `smart_reply`、`/api/detect`
   丟 YOLOv8/11 做攝影機物件偵測；`web/frontend/` 是純靜態 demo 頁面
+- **手機即時影像問答**：`mobile/packages/live_qa`（Flutter 套件，匯出 `LiveQaScreen`）連到
+  `web/backend/live_api.py` 的 `/ws/live`；畫面問題由 `live_vision.py` 用 YOLO 結果與規則回答，
+  不可以改交給看不到畫面的聊天模型，其餘問題才走 `smart_reply_traced()`
 - **共用小工具**：`lib/components/function.py`（純函式，讀檔/去 Markdown 標籤，故意
   不依賴 Tkinter，command.py 跟 conversation.py 都從這裡 import）、
   `lib/components/memory_store.py`（`/memory` 指令的 JSON 持久記憶，存在 `memory/memory.json`，
@@ -76,6 +79,11 @@ LTX-Video 0.9，程式碼 Apache 2.0、權重另有 LTX 社群授權，年營收
 `lib/sdxl_checkpoints/`／`lib/ltxvideo_checkpoints/`（已排除版控），`enable_model_
 cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，這次只完成
 後端模組跟測試，`/image`、`/video` 指令本身的 UI 層還沒接，是刻意分開的下一步。**
+
+**即時畫面電腦操作**（2026-12-25）：`lib/screen_control/`，`/control` 看著螢幕操作滑鼠鍵盤（比照
+ChatGPT 的 Skydive），`/cloud` 是模型自己的 Linux 電腦（Docker）。看畫面與拆指令都是自製的比對規則，
+沒有用任何模型。兩者都在子程序執行；`/control` 刻意不接網頁後端，否則遠端的人就能操作這台電腦。
+安全規則集中在 `safety.py`，新增動作時一定要經過 `check_step()`。說明見 `lib/screen_control/README.md`。
 
 ### sinco 核心模型（`tranning/`）
 
@@ -182,18 +190,34 @@ python tranning/data_analysis.py kfold data/mental.csv --target score --k 5
 # 細粒度斷詞＋錯字容錯（見 to_do_list.md #54；語料約 75MB 不進版控，模型約 34MB 也不進版控）
 python tranning/segmentation_data.py --download          # SIGHAN 2005 icwb2（AS/CityU 繁、MSR/PKU 簡）
 python tranning/segmentation_data.py --build             # CPU 約 8 分鐘 → tranning/segmenter_runs/
-python tranning/segmentation_data.py --evaluate --evaluate-typos
+python tranning/segmentation_data.py --check-leakage --split test   # 訓練檔 vs 測試檔重複句
+python tranning/segmentation_data.py --evaluate --evaluate-typos   # 預設量驗證集（挑版本用）
+python tranning/segmentation_data.py --evaluate --split test       # 測試集，最後只量一次
 python tranning/fine_segmenter.py --segment "人工智慧的應用越來越廣泛" --granularity fine
 python tranning/transformer_chat.py pretrain --corpus data/corpus_zh_starter.txt --segmenter-dir tranning/segmenter_runs
+
+# 上網能力（見 to_do_list.md #60）：判斷要不要查 → 搜尋 → 讀網頁挑句子
+python tranning/search_intent_data.py --download --train   # 約 95MB 資料，CPU 約 1 分鐘；需要 pandas pyarrow opencc-python-reimplemented
+python tranning/search_intent_data.py --evaluate           # 列出判斷錯的驗收題
 
 # 區域指稱模型（YOLO 候選框 + 自訓視覺/文字對比學習，見 to_do_list 區域指稱相關條目）
 python tranning/region_refer.py --make-data tranning/region_refer_data --n 300
 python tranning/region_refer.py --train tranning/region_refer_data --epochs 30
 python tranning/region_refer.py --refer photo.jpg "左邊的紅色圓形" --yolo-weights <YOLO權重>
 
+# 即時畫面電腦操作與模型的 Linux 電腦（見 lib/screen_control/README.md）
+pip install -r lib/screen_control/requirements.txt
+python -m lib.screen_control.demo_window            # 練習視窗
+python -m lib.screen_control --preview "點擊 登入"   # 只找位置，不動滑鼠鍵盤
+python -m lib.screen_control.cloud_computer start   # 需要 Docker
+
+# 手機即時影像問答（Flutter，見 mobile/packages/live_qa/README.md；後端就是 web/backend/app.py）
+cd mobile/packages/live_qa && flutter analyze && flutter test
+
 # 跑測試（各元件分開跑，彼此 requirements 不共用；沒有集中的 pytest.ini/conftest.py）
 pytest tranning/
 pytest lib/components/
+pytest lib/screen_control/
 pytest lib/test_img.py
 pytest web/backend/tests/
 pytest shape-vision/tests/
@@ -201,6 +225,10 @@ pytest shape-vision/tests/
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）
 python tranning/circuit_ic_generator.py --ic mega2560 --out output/mega.kicad_sch --check --render output/mega.png
 python tranning/circuit_rule_check.py output/mega.kicad_sch      # ERC + overlapping_symbols 重疊檢查
+
+# 網頁版管理員（自訂背景／使用量，見 to_do_list.md #55）：先設定密碼，再啟動後端並點側邊欄「管理員」
+python web/backend/admin_gui.py --set-password
+python web/backend/app.py
 
 # 打包安裝前置檢查 exe
 pyinstaller --onefile --console --name install_check app/install/install_check.py
@@ -219,7 +247,8 @@ pyinstaller --onefile --console --name install_check app/install/install_check.p
 ## 專案規則
 
 - 私人自建 AI 專案，禁止呼叫其他雲端 LLM API、禁止使用其他人已訓練好的模型（Rule 06），
-  目前四個顯式例外都是手動切換才會生效（見上）：`/model nvidia`（外部雲端 API）、
+  另有一個內容檢查用的例外：`web/backend/content_guard.py` 的 NudeNet（本機執行，只在網頁版管理員
+  登入時檢查影像，見 to_do_list.md #55）。其餘四個顯式例外都是手動切換才會生效（見上）：`/model nvidia`（外部雲端 API）、
   `/voice indextts2`、`/image sdxl`、`/video ltxvideo`（皆為本機開源權重模型，
   私人非商業使用）
 - 每支訓練腳本都有對應 `test_*.py`，用合成假資料驗證訓練管線本身能跑完、不代表真實
