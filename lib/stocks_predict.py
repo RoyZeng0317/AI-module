@@ -162,7 +162,10 @@ def make_samples(data, us, limit=PRICE_LIMIT):
     overnight = np.diff(np.log(us.to_numpy())[latest], axis=0)
     x = own.join(pd.DataFrame(overnight, columns=us.columns, index=own.index)).iloc[WARMUP - 1:]
     y = (change[WARMUP:] > 0).to_numpy(int)
-    return x, y, days[WARMUP:-1], ~event[WARMUP:].to_numpy()
+    dates = days[WARMUP:-1]
+    # 美股資料結束之後的日子，算出來的美股變化會是假的 0，不能拿來訓練或評分
+    covered = np.asarray(dates <= us.index[-1] + US_BUSINESS_DAY)
+    return x, y, dates, covered & ~event[WARMUP:].to_numpy()
 
 
 def build_model():

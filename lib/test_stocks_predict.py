@@ -77,6 +77,14 @@ def test_taiwan_holiday_adds_up_the_us_sessions():
     assert x["TSM"].iloc[row] == pytest.approx(np.log(us["TSM"].iloc[end] / us["TSM"].iloc[start]))
 
 
+def test_days_after_the_us_data_ends_are_not_scored():
+    data, us = fake_prices(), fake_us()
+    end = data["date"][100]
+    _, _, dates, usable = samples(data, us.loc[:end])
+    # 資料到 end 當晚為止，所以下一個交易日仍可用，再之後就不行
+    assert usable[dates <= data["date"][101]].all() and not usable[dates > data["date"][101]].any()
+
+
 def test_split_is_not_treated_as_a_crash():
     data = fake_prices(200)
     split = data.copy()
