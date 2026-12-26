@@ -27,9 +27,15 @@ flutter run
 flutter test
 ```
 
+## 語音對話
+
+伺服器有 `/api/voice/transcribe` 時解鎖。說完會先把聽到的字放進輸入框，改好再送出；想省一步就打開「聽完直接送出」。
+伺服器還沒有語音模型時，畫面會說明缺什麼，仍然可以打字。程式在 `lib/core/voice_controller.dart`（流程）、
+`lib/core/audio.dart`（麥克風與喇叭）、`lib/pages/voice.dart`（畫面）。
+
 ## 加新功能
 
-在 `lib/core/features.dart` 對應的功能填上 `page`（收到伺服器網址，回傳畫面）和 `route`（需要的後端路由）。伺服器的
+在 `lib/core/features.dart` 對應的功能填上 `page`（收到伺服器網址和目前的對話，回傳畫面；關閉時回傳分頁編號就會切過去）和 `route`（需要的後端路由）。伺服器的
 `GET /api/features` 沒列出那個路由時，按鈕會自動鎖住。相機、麥克風、相簿、區域網路的權限說明都已經宣告好。
 
 介面使用 `package:material_ui`（Flutter 3.50 起 Material 元件的新位置），功能套件也要用同一個，主題顏色才會一致。

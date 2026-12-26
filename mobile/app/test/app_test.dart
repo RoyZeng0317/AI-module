@@ -9,14 +9,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sinco_app/core/api.dart';
 import 'package:sinco_app/core/app_state.dart';
+import 'package:sinco_app/core/audio.dart';
 import 'package:sinco_app/core/chat_controller.dart';
 import 'package:sinco_app/core/reply.dart';
+import 'package:sinco_app/core/voice_controller.dart';
 import 'package:sinco_app/main.dart';
+import 'package:sinco_app/pages/voice.dart';
 
 http.Response reply(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 
 /// 假的後端；[chat] 決定 /api/chat 怎麼回。
-MockClient server({Future<http.Response> Function(Map body)? chat, List<String>? routes, Future<void>? hold}) => MockClient((r) async {
+MockClient server({Future<http.Response> Function(Map body)? chat, List<String>? routes, Future<void>? hold, FakeVoice? voice}) => MockClient((r) async {
       switch (r.url.path) {
         case '/api/health':
           return reply({'status': 'ok'});
@@ -48,11 +51,60 @@ MockClient server({Future<http.Response> Function(Map body)? chat, List<String>?
         case '/api/conversations/old':
           await hold;
           return reply({'messages': [{'role': 'user', 'content': '舊問題'}, {'role': 'assistant', 'content': '舊答案'}]});
+        case '/api/voice/transcribe':
+          voice!.uploads.add(r.bodyBytes);
+          await voice.hold;
+          return voice.heard == null ? reply({'detail': '語音辨識模型尚未訓練'}, 503) : reply({'text': voice.heard!});
+        case '/api/voice/speak':
+          voice!.spoken.add((jsonDecode(r.body) as Map)['text'] as String);
+          return http.Response.bytes(voice.wav, 200);
         case '/api/chat':
           return (chat ?? (b) async => reply({'reply': '收到：${b['message']}', 'trace': '測試'}))(jsonDecode(r.body) as Map);
       }
       return reply({'detail': 'Not Found'}, 404);
     });
+
+const voiceRoutes = ['/api/chat', VoiceController.listenRoute, VoiceController.speakRoute];
+
+/// 假的語音後端。
+class FakeVoice {
+  String? heard = '今天天氣如何';
+  Uint8List wav = Sound(Int16List(2400), 24000).toWav();
+  Future<void>? hold;
+  final uploads = <Uint8List>[], spoken = <String>[];
+}
+
+class FakeAudio implements AudioDevice {
+  String? broken;
+  Sound voice = Sound(Int16List(16000)..fillRange(0, 16000, 3000), 16000);
+  Future<void>? opening;
+  Completer<void>? playing;
+  bool recording = false, disposed = false;
+
+  @override
+  double get level => .5;
+
+  @override
+  Future<void> start() async {
+    await opening;
+    if (broken != null) throw ApiException(broken!);
+    recording = true;
+  }
+
+  @override
+  Future<Sound> stop() async {
+    recording = false;
+    return voice;
+  }
+
+  @override
+  Future<void> play(Sound sound, Future<void> stop) async {
+    if (playing != null) await Future.any([playing!.future, stop]);
+  }
+
+  @override
+  void dispose() => disposed = true;
+}
 
 Future<AppState> state(http.Client client, {Map<String, Object> prefs = const {'server': 'http://pc:8080'}}) async {
   SharedPreferences.setMockInitialValues(prefs);
@@ -230,6 +282,150 @@ void main() {
     expect(calls, 1);
   });
 
+  Future<(VoiceController, ChatController, AppState, List<String>)> talk(FakeVoice voice, FakeAudio audio, {Duration max = const Duration(minutes: 1)}) async {
+    final app = await state(server(routes: voiceRoutes, voice: voice));
+    await app.refresh();
+    final chat = ChatController(app);
+    final heard = <String>[];
+    return (VoiceController(app, chat, audio, onHeard: heard.add, maxLength: max), chat, app, heard);
+  }
+
+  test('WAV 存了再讀回來一樣，壞檔案有說明', () {
+    final sound = Sound(Int16List.fromList([1, -2, 32767, -32768]), 24000);
+    final wav = sound.toWav();
+    final back = Sound.fromWav(wav);
+    expect((back.samples, back.rate).toString(), (sound.samples, 24000).toString());
+    for (final length in [0, 11, 12, 30, 42]) {
+      expect(() => Sound.fromWav(wav.sublist(0, length)), throwsA(isA<ApiException>()), reason: '$length');
+    }
+    expect(() => Sound.fromWav(wav..[20] = 3), throwsA(isA<ApiException>())); // 浮點格式
+  });
+
+  test('語音：說話、確認、回答、唸出來、打斷', () async {
+    final back = FakeVoice(), audio = FakeAudio()..playing = Completer();
+    final (voice, chat, _, heard) = await talk(back, audio);
+    await voice.toggle();
+    expect(voice.stage, VoiceStage.recording);
+    await voice.toggle();
+    expect(heard, ['今天天氣如何']);
+    expect(latin1.decode(back.uploads.single), contains('RIFF'));
+    final answer = voice.send('改過的字');
+    await pumpEventQueue();
+    expect(voice.stage, VoiceStage.speaking);
+    expect(chat.messages.map((m) => m.text), ['改過的字', '收到：改過的字']);
+    expect(back.spoken, ['收到：改過的字']);
+    await voice.toggle(); // 打斷，直接換我說
+    await answer;
+    expect(voice.stage, VoiceStage.recording);
+    voice.leave();
+    expect(audio.recording, isFalse);
+    expect(voice.stage, VoiceStage.idle);
+  });
+
+  test('語音：出錯都有說明而且能再來一次', () async {
+    final back = FakeVoice(), audio = FakeAudio();
+    final (voice, chat, app, heard) = await talk(back, audio);
+    Future<String> say() async {
+      await voice.toggle();
+      if (voice.stage == VoiceStage.recording) await voice.toggle();
+      expect(voice.stage, VoiceStage.idle);
+      return voice.error;
+    }
+
+    audio.broken = '沒有麥克風權限';
+    expect(await say(), '沒有麥克風權限');
+    audio.broken = null;
+    final good = audio.voice;
+    audio.voice = Sound(Int16List(1600), 16000);
+    expect(await say(), contains('太短'));
+    audio.voice = Sound(Int16List(16000), 16000);
+    expect(await say(), contains('沒有收到聲音'));
+    audio.voice = good;
+    back.heard = '';
+    expect(await say(), contains('沒聽清楚'));
+    back.heard = null;
+    expect(await say(), '語音辨識模型尚未訓練');
+    expect(heard, isEmpty);
+    back.wav = Uint8List(3);
+    await voice.send('嗨');
+    expect(voice.error, contains('聲音檔'));
+    expect(chat.messages.last.text, '收到：嗨'); // 唸不出來，文字回答還在
+    back.heard = '好';
+    expect(await say(), '');
+    app.setVoiceSpeak(false);
+    await voice.send('不要唸');
+    expect(back.spoken.length, 1);
+    await voice.speak('${'字' * 1999}😀尾');
+    expect(back.spoken.last, '${'字' * 1999}😀');
+  });
+
+  test('語音：途中取消、時間到都不會卡住', () async {
+    final opening = Completer<void>(), hold = Completer<void>();
+    final back = FakeVoice()..hold = hold.future, audio = FakeAudio()..opening = opening.future;
+    final (voice, _, _, heard) = await talk(back, audio, max: const Duration(milliseconds: 40));
+    final first = voice.toggle();
+    await voice.toggle(); // 麥克風還沒打開就取消
+    opening.complete();
+    await first;
+    expect((audio.recording, voice.stage), (false, VoiceStage.idle));
+    await voice.toggle(); // 沒按「說完了」，時間到自動結束
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(voice.stage, VoiceStage.transcribing);
+    await voice.toggle();
+    hold.complete();
+    await pumpEventQueue();
+    expect((heard.length, voice.stage, voice.error), (0, VoiceStage.idle, ''));
+  });
+
+  testWidgets('語音頁面：從首頁進去、切到背景就停、看全文回到對話', (tester) async {
+    final back = FakeVoice(), audio = FakeAudio();
+    final app = await state(server(routes: voiceRoutes, voice: back));
+    await tester.pumpWidget(SincoApp(state: app));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await settle();
+    final chat = ChatController(app);
+    final closed = tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<int>(builder: (_) => VoicePage(chat: chat, audio: audio)));
+    await settle();
+    await tester.tap(find.text('開始說話'));
+    await settle();
+    expect(find.textContaining('我在聽'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle();
+    expect(audio.recording, isTrue); // 只是權限視窗或通知，不算離開
+    for (final s in [AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle();
+    expect(audio.recording, isFalse);
+    await tester.enterText(find.byType(TextField), '先打的字');
+    await tester.tap(find.text('開始說話'));
+    await settle();
+    await tester.tap(find.text('說完了'));
+    await settle();
+    expect(find.text('先打的字\n今天天氣如何'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    for (final start in ['開始說話', '重說一次']) {
+      await tester.tap(find.text(start));
+      await settle();
+      await tester.tap(find.text('說完了'));
+      await settle();
+      expect(find.text('今天天氣如何'), findsOneWidget); // 沒改過就重說：換掉，不是接下去
+    }
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await settle();
+    expect(back.spoken.length, 1);
+    await tester.tap(find.text('看全文'));
+    await settle();
+    expect(await closed, 1);
+    expect(audio.disposed, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final (name, size, scale) in [('小手機', Size(320, 568), 1.0), ('一般手機', Size(412, 892), 1.0), ('大字體', Size(360, 740), 2.0), ('橫放', Size(844, 390), 1.0), ('平板', Size(1024, 1366), 1.3)]) {
     testWidgets('每一頁都不會跑版：$name', (tester) async {
       tester.view.physicalSize = size;
@@ -238,7 +434,7 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       final long = 'def f():\n    ${'x' * 300}';
-      final app = await state(server(routes: ['/api/chat', '/api/detect'], chat: (_) async => reply({'reply': long, 'trace': '很長的紀錄' * 40})),
+      final app = await state(server(routes: [...voiceRoutes, '/api/detect'], voice: FakeVoice(), chat: (_) async => reply({'reply': long, 'trace': '很長的紀錄' * 40})),
           prefs: {'server': 'http://pc:8080', 'reduceMotion': name != '一般手機'});
       await tester.pumpWidget(SincoApp(state: app));
       Future<void> settle() async {
@@ -263,6 +459,21 @@ void main() {
       expect(find.text('程式碼'), findsOneWidget);
       await tester.tap(find.text('怎麼得到這個回答'));
       await settle();
+      final chat = ChatController(app);
+      await tester.runAsync(() => chat.send('很長的問題' * 40));
+      final audio = FakeAudio()..playing = Completer();
+      unawaited(tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<int>(builder: (_) => VoicePage(chat: chat, audio: audio))));
+      await settle();
+      final talk = find.byIcon(Icons.mic_rounded);
+      await tester.ensureVisible(talk);
+      await tester.tap(talk);
+      await settle();
+      await tester.ensureVisible(find.text('說完了'));
+      await tester.tap(find.text('說完了'));
+      await settle();
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded).last);
+      await settle();
+      expect(find.text('正在說'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   }

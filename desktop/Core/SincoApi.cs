@@ -69,18 +69,18 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         return new UriBuilder(uri.Scheme, uri.Host, uri.Port, uri.AbsolutePath.TrimEnd('/')).Uri;
     }
 
-    async Task<T> Send<T>(HttpMethod method, string path, HttpContent? content = null, TimeSpan? timeout = null, CancellationToken stop = default)
+    async Task<byte[]> Fetch(HttpMethod method, string path, HttpContent? content = null, TimeSpan? timeout = null, CancellationToken stop = default)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(timeout ?? Short);
         HttpStatusCode status;
-        string body;
+        byte[] body;
         try
         {
             using var request = new HttpRequestMessage(method, Url(path)) { Content = content };
             using var response = await _http.SendAsync(request, limit.Token);
             status = response.StatusCode;
-            body = await response.Content.ReadAsStringAsync(limit.Token);
+            body = await response.Content.ReadAsByteArrayAsync(limit.Token);
         }
         catch (OperationCanceledException)
         {
@@ -93,7 +93,7 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
 
         if ((int)status >= 400)
         {
-            var detail = ReadDetail(body);
+            var detail = ReadDetail(Encoding.UTF8.GetString(body));
             if (status == HttpStatusCode.InternalServerError)
             {
                 // 沒被攔截的程式錯誤：原文可能是一大段英文，只留第一行的開頭方便查問題。
@@ -102,6 +102,12 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
             }
             throw new ApiException(string.IsNullOrEmpty(detail) ? $"伺服器回報錯誤（{(int)status}）" : detail, (int)status);
         }
+        return body;
+    }
+
+    async Task<T> Send<T>(HttpMethod method, string path, HttpContent? content = null, TimeSpan? timeout = null, CancellationToken stop = default)
+    {
+        var body = Encoding.UTF8.GetString(await Fetch(method, path, content, timeout, stop));
         try
         {
             return JsonSerializer.Deserialize<T>(body, Json) ?? throw new JsonException();
@@ -187,6 +193,21 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         if (result.Error is not null) throw new ApiException("這個檔案不是看得懂的圖片");
         return result with { Detections = [.. result.Detections.Where(d => d is { Box.Length: >= 4 })] };
     }
+
+    sealed record Transcript(string Text);
+
+    /// <summary>16-bit PCM 的 WAV 轉成文字；聽不清楚時是空字串。</summary>
+    public async Task<string> Transcribe(byte[] wav, CancellationToken stop)
+    {
+        var file = new ByteArrayContent(wav);
+        file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        using var form = new MultipartFormDataContent { { file, "audio", "voice.wav" } };
+        return (await Send<Transcript>(HttpMethod.Post, "/api/voice/transcribe", form, Long, stop)).Text.Trim();
+    }
+
+    /// <summary>把文字唸出來，回傳 WAV。</summary>
+    public Task<byte[]> Speak(string text, CancellationToken stop) =>
+        Fetch(HttpMethod.Post, "/api/voice/speak", Body(new { Text = text }), Long, stop);
 
     public Task<Usage> Usage() => Send<Usage>(HttpMethod.Get, "/api/usage");
     public Task<GpuInfo> Gpu() => Send<GpuInfo>(HttpMethod.Get, "/api/gpu_info");

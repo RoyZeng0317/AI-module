@@ -57,32 +57,37 @@ class ChatController extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> send(String raw) async {
+  /// 回傳這次得到的回答、錯誤或說明；中途換了對話就回傳 null。
+  Future<ChatMessage?> send(String raw) async {
     final text = raw.trim();
-    if (text.isEmpty || thinking) return;
+    if (text.isEmpty || thinking) return null;
     _activity++;
-    if (text.toLowerCase() == '/clear') return _clear();
-    if (_runLocal(text)) return;
+    if (text.toLowerCase() == '/clear') {
+      await _clear();
+      return messages.lastOrNull;
+    }
+    if (_runLocal(text)) return messages.lastOrNull;
     messages.add(ChatMessage(Sender.user, text));
-    await _ask(text);
+    return _ask(text);
   }
 
-  Future<void> retry(ChatMessage failed) async {
+  Future<ChatMessage?> retry(ChatMessage failed) async {
     final at = messages.indexOf(failed);
-    if (thinking || at < 0) return;
+    if (thinking || at < 0) return null;
     messages.removeAt(at);
     // 後面已經聊了別的：把問題再寫一次，回答才不會接在別的對話下面
     if (messages.skip(at).any((m) => m.sender == Sender.user)) messages.add(ChatMessage(Sender.user, failed.retry!));
     _activity++;
-    await _ask(failed.retry!);
+    return _ask(failed.retry!);
   }
 
-  Future<void> _ask(String text) async {
+  Future<ChatMessage?> _ask(String text) async {
     final api = app.api;
     if (api == null) {
-      messages.add(ChatMessage(Sender.error, '還沒連上伺服器，請先到「設定」輸入網址', retry: text));
+      final error = ChatMessage(Sender.error, '還沒連上伺服器，請先到「設定」輸入網址', retry: text);
+      messages.add(error);
       notifyListeners();
-      return;
+      return error;
     }
     final session = _session;
     final abort = _abort = Completer<void>();
@@ -92,19 +97,23 @@ class ChatController extends ChangeNotifier {
       var id = conversationId;
       if (id == null) {
         id = (await api.createConversation()).id;
-        if (session != _session) return;
+        if (session != _session) return null;
         conversationId = id;
       }
       final reply = await api.chat(text,
           conversationId: id, mode: app.mode, persona: app.persona, abort: abort.future);
-      if (session != _session) return;
-      messages.add(ChatMessage(Sender.sinco, reply.text, trace: reply.trace, fresh: true));
+      if (session != _session) return null;
+      final answer = ChatMessage(Sender.sinco, reply.text, trace: reply.trace, fresh: true);
+      messages.add(answer);
       if (title == '新對話') title = text.split('\n').first;
       unawaited(app.refresh());
+      return answer;
     } on ApiException catch (e) {
-      if (session != _session) return;
+      if (session != _session) return null;
       if (e.status == 404) conversationId = null; // 對話已在別處刪除，重試時另開一個
-      messages.add(ChatMessage(Sender.error, e.message, retry: text));
+      final error = ChatMessage(Sender.error, e.message, retry: text);
+      messages.add(error);
+      return error;
     } finally {
       if (session == _session) {
         thinking = false;

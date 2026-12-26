@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Sinco.Controls"
+             x:Class="Sinco.Views.VoiceView">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="34,24,34,20">
+    <StackPanel>
+      <TextBlock Classes="h2" Text="語音對話" />
+      <TextBlock Classes="dim" Text="按一下開始說，說完再按一下。聽到的字可以先修改再送出。" />
+    </StackPanel>
+    <c:Orb Name="Face" Grid.Row="1" MaxHeight="360" />
+    <StackPanel Grid.Row="2" Spacing="14" HorizontalAlignment="Center" MaxWidth="720">
+      <TextBlock Name="Status" Classes="h2" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Name="Problem" Classes="error" HorizontalAlignment="Center" TextAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
+      <Border Name="Answer" Classes="panel" Padding="20,14" MinWidth="440">
+        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+          <TextBlock Name="Question" Classes="dim" MaxLines="2" TextTrimming="CharacterEllipsis" />
+          <ScrollViewer Name="ReplyScroll" Grid.Row="1" MaxHeight="150"><SelectableTextBlock Name="Reply" TextWrapping="Wrap" LineHeight="23" Margin="0,0,12,0" /></ScrollViewer>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Name="Again" Classes="soft" Click="OnAgain" />
+            <Button Classes="soft" Content="在對話裡看全文" Click="OnChat" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Button Name="Mic" Classes="gel" HorizontalAlignment="Center" MinWidth="210" Click="OnMic" />
+    </StackPanel>
+    <StackPanel Grid.Row="3" MaxWidth="720" Margin="0,18,0,0" Spacing="4">
+      <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="24" Padding="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Name="Draft" Classes="bare" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" VerticalContentAlignment="Center"
+                   PlaceholderText="你說的話會出現在這裡，也可以直接打字" />
+          <Button Name="SendButton" Grid.Column="1" Classes="round primary" VerticalAlignment="Bottom" Click="OnSend"
+                  AutomationProperties.Name="送出" ToolTip.Tip="送出"><PathIcon Data="{StaticResource IconSend}" /></Button>
+        </Grid>
+      </Border>
+      <WrapPanel ItemSpacing="26" HorizontalAlignment="Center">
+        <ToggleSwitch Name="SpeakSwitch" OnContent="唸出回答" OffContent="唸出回答" />
+        <ToggleSwitch Name="AutoSwitch" OnContent="聽完直接送出" OffContent="聽完直接送出" />
+      </WrapPanel>
+    </StackPanel>
+  </Grid>
+</UserControl>

@@ -13,6 +13,8 @@ public sealed class Settings
     public string Mode { get; set; } = "auto";
     public string Persona { get; set; } = "sinco";
     public bool ControlPreview { get; set; } = true;
+    public bool VoiceSpeak { get; set; } = true;
+    public bool VoiceAutoSend { get; set; }
 }
 
 /// <summary>全 App 共用的狀態：設定、連線、伺服器提供的功能與用量。</summary>

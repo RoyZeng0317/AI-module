@@ -20,12 +20,17 @@ static class Ui
         return block;
     }
 
-    public static Button Button(string classes, string? text, string? icon, Action click, string? name = null)
+    public static StackPanel Label(string? text, string? icon)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
         if (icon is not null) content.Children.Add(Icon(icon, text is null ? 20 : 18));
         if (text is not null) content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-        var button = new Button { Content = content };
+        return content;
+    }
+
+    public static Button Button(string classes, string? text, string? icon, Action click, string? name = null)
+    {
+        var button = new Button { Content = Label(text, icon) };
         button.Classes.AddRange(classes.Split(' '));
         button.Click += (_, _) => click();
         if ((name ?? text) is { } label) AutomationProperties.SetName(button, label);

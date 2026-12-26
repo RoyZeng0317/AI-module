@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     [
         ("Home", "首頁", "IconHome"),
         ("Chat", "對話", "IconChat"),
+        ("Voice", "語音對話", "IconVoice"),
         ("Vision", "影像辨識", "IconVision"),
         ("Control", "電腦操作", "IconControl"),
         ("Settings", "設定", "IconSettings"),
@@ -29,11 +30,12 @@ public partial class MainWindow : Window
 
     public MainWindow() : this(new AppState()) { } // 給 XAML 預覽器用
 
-    public MainWindow(AppState state)
+    public MainWindow(AppState state, IAudio? audio = null)
     {
         State = state;
         _server = state.Api;
         Chat = new ChatSession(state);
+        Voice = new VoiceSession(state, Chat, audio ?? new OpenAlAudio());
         InitializeComponent();
         foreach (var (page, title, icon) in _nav)
         {
@@ -53,6 +55,7 @@ public partial class MainWindow : Window
         };
         Closing += (_, _) =>
         {
+            Voice.Leave();
             Control.Abandon();
             State.Server.Stop();
         };
@@ -62,6 +65,7 @@ public partial class MainWindow : Window
 
     public AppState State { get; }
     public ChatSession Chat { get; }
+    public VoiceSession Voice { get; }
     public ScreenControl Control { get; } = new();
     public string Page { get; private set; } = "";
 
@@ -74,6 +78,7 @@ public partial class MainWindow : Window
             _pages[page] = view = page switch
             {
                 "Chat" => new ChatView(this),
+                "Voice" => new VoiceView(this),
                 "Vision" => new VisionView(this),
                 "Control" => new ControlView(this),
                 "Settings" => new SettingsView(this),
@@ -144,7 +149,7 @@ public partial class MainWindow : Window
     {
         base.OnKeyDown(e);
         if (e.Handled || !(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta))) return;
-        if (e.Key is >= Key.D1 and <= Key.D5) Go(_nav[e.Key - Key.D1].Page);
+        if (e.Key is >= Key.D1 and <= Key.D6) Go(_nav[e.Key - Key.D1].Page);
         else if (e.Key == Key.N)
         {
             Go("Chat");

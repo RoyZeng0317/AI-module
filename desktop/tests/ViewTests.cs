@@ -11,7 +11,7 @@ namespace Sinco.Tests;
 
 public class ViewTests
 {
-    static async Task Settle(int ms = 150)
+    internal static async Task Settle(int ms = 150)
     {
         for (var i = 0; i < ms / 10; i++)
         {
@@ -21,19 +21,19 @@ public class ViewTests
         }
     }
 
-    static async Task<MainWindow> Open(Temp temp, FakeServer server, bool calm = false, double width = 1240)
+    internal static async Task<MainWindow> Open(Temp temp, FakeServer server, bool calm = false, double width = 1240, IAudio? audio = null)
     {
         var state = temp.State(server);
         state.Settings.ReduceMotion = calm;
         App.SetAccent("薄荷");
-        var window = new MainWindow(state) { Width = width, Height = 720 };
+        var window = new MainWindow(state, audio ?? new FakeAudio()) { Width = width, Height = 720 };
         window.Show();
         await Settle();
         return window;
     }
 
-    static T Find<T>(MainWindow w, string name) where T : Control => w.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
-    static string Texts(MainWindow w) => string.Join("\n", w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+    internal static T Find<T>(MainWindow w, string name) where T : Control => w.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+    internal static string Texts(MainWindow w) => string.Join("\n", w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
 
     [AvaloniaTheory]
     [InlineData(1240, false)]
@@ -42,7 +42,7 @@ public class ViewTests
     {
         using var temp = new Temp();
         var w = await Open(temp, new FakeServer(), calm, width);
-        foreach (var key in new[] { Key.D2, Key.D3, Key.D4, Key.D5, Key.D1 })
+        foreach (var key in new[] { Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D1 })
         {
             w.KeyPress(key, RawInputModifiers.Control, PhysicalKey.None, null);
             await Settle(60);
@@ -148,7 +148,7 @@ public class ViewTests
         using var temp = new Temp();
         var state = new AppState(temp.File("settings.json"), uri => new SincoApi(uri, new FakeServer { Title = uri.Host + "的對話" }));
         App.SetAccent("薄荷");
-        var w = new MainWindow(state) { Width = 760, Height = 560 };
+        var w = new MainWindow(state, new FakeAudio()) { Width = 760, Height = 560 };
         w.Show();
         await Settle();
         w.Go("Chat");

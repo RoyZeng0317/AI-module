@@ -127,6 +127,20 @@ class SincoApi {
   }
 
   Future<dynamic> _send(http.BaseRequest request, Duration timeout) async {
+    final data = _decode(await _fetch(request, timeout));
+    if (data == null) throw const ApiException('這個網址有回應，但不是 Sinco 伺服器');
+    return data;
+  }
+
+  static dynamic _decode(Uint8List bytes) {
+    try {
+      return jsonDecode(utf8.decode(bytes));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<Uint8List> _fetch(http.BaseRequest request, Duration timeout) async {
     final http.Response response;
     try {
       response = await _client.send(request).then(http.Response.fromStream).timeout(timeout);
@@ -137,13 +151,8 @@ class SincoApi {
     } catch (_) {
       throw const ApiException('連不上伺服器，請確認電腦上的 Sinco 有開，而且手機連得到它');
     }
-    dynamic data;
-    try {
-      data = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      data = null;
-    }
     if (response.statusCode >= 400) {
+      final data = _decode(response.bodyBytes);
       final detail = data is Map ? data['detail'] : null;
       if (response.statusCode == 500) {
         // 沒被攔截的程式錯誤：原文可能是一大段英文，只留第一行的開頭方便查問題。
@@ -155,8 +164,7 @@ class SincoApi {
         status: response.statusCode,
       );
     }
-    if (data == null) throw const ApiException('這個網址有回應，但不是 Sinco 伺服器');
-    return data;
+    return response.bodyBytes;
   }
 
   static T _parse<T>(T Function() read) {
@@ -257,6 +265,22 @@ class SincoApi {
         (data['height'] as num).toDouble(),
       );
     });
+  }
+
+  /// 16-bit PCM 的 WAV 轉成文字；聽不清楚時是空字串。
+  Future<String> transcribe(Uint8List wav, {Future<void>? abort}) async {
+    final request = http.AbortableMultipartRequest('POST', uri('/api/voice/transcribe'), abortTrigger: abort)
+      ..files.add(http.MultipartFile.fromBytes('audio', wav, filename: 'voice.wav'));
+    final data = await _send(request, _long);
+    return _parse(() => (data['text'] as String).trim());
+  }
+
+  /// 把文字唸出來，回傳 WAV。
+  Future<Uint8List> speak(String text, {Future<void>? abort}) {
+    final request = http.AbortableRequest('POST', uri('/api/voice/speak'), abortTrigger: abort)
+      ..headers['content-type'] = 'application/json; charset=utf-8'
+      ..body = jsonEncode({'text': text});
+    return _fetch(request, _long);
   }
 
   Future<Usage> usage() async {

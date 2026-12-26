@@ -15,6 +15,8 @@ class AppState extends ChangeNotifier {
     accent = Accent.values.asNameMap()[_prefs.getString('accent')] ?? Accent.mint;
     reduceMotion = _prefs.getBool('reduceMotion') ?? false;
     haptics = _prefs.getBool('haptics') ?? true;
+    voiceSpeak = _prefs.getBool('voiceSpeak') ?? true;
+    voiceAutoSend = _prefs.getBool('voiceAutoSend') ?? false;
     mode = _prefs.getString('mode') ?? 'auto';
     persona = _prefs.getString('persona') ?? 'sinco';
     final saved = parseServer(_prefs.getString('server') ?? '');
@@ -30,6 +32,8 @@ class AppState extends ChangeNotifier {
   late Accent accent;
   late bool reduceMotion;
   late bool haptics;
+  late bool voiceSpeak;
+  late bool voiceAutoSend;
   late String mode;
   late String persona;
 
@@ -122,6 +126,18 @@ class AppState extends ChangeNotifier {
   void setHaptics(bool value) {
     haptics = value;
     _prefs.setBool('haptics', value);
+    notifyListeners();
+  }
+
+  void setVoiceSpeak(bool value) {
+    voiceSpeak = value;
+    _prefs.setBool('voiceSpeak', value);
+    notifyListeners();
+  }
+
+  void setVoiceAutoSend(bool value) {
+    voiceAutoSend = value;
+    _prefs.setBool('voiceAutoSend', value);
     notifyListeners();
   }
 

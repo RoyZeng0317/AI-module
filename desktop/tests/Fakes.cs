@@ -21,6 +21,10 @@ sealed class FakeServer : HttpMessageHandler
     public Func<string, CancellationToken, Task<HttpResponseMessage>> Chat = (_, _) => Task.FromResult(Json("""{"reply":"收到","trace":"測試"}"""));
     public string? Routes = """["/api/chat","/api/detect"]""";
     public string Detections = """{"detections":[{"label":"cat","confidence":0.9,"box":[1,1,30,30]},{"label":"cup","confidence":0.2,"box":[5,5,9,9]}],"width":64,"height":48}""";
+    public string? Heard = "今天天氣如何"; // null 就是模型還沒準備好
+    public byte[] Voice = new Sound(new short[2400], 24000).ToWav();
+    public List<byte[]> Uploads = [];
+    public List<string> Spoken = [];
     public string Title = "舊對話";
     public bool Down;
     public int ChatCalls;
@@ -54,11 +58,49 @@ sealed class FakeServer : HttpMessageHandler
                 if (ClearStatus == 200) Cleared++;
                 return Json(ClearStatus == 200 ? "{}" : "{\"detail\":\"壞了\"}", ClearStatus);
             case "/api/detect": return Json(Detections);
+            case "/api/voice/transcribe":
+                Uploads.Add(await request.Content!.ReadAsByteArrayAsync(stop));
+                if (Hold is not null) await Hold.Task.WaitAsync(stop);
+                return Heard is null ? Json("""{"detail":"語音辨識模型尚未訓練"}""", 503) : Json(System.Text.Json.JsonSerializer.Serialize(new { text = Heard }));
+            case "/api/voice/speak":
+                Spoken.Add(System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("text").GetString()!);
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(Voice) };
             case "/api/chat":
                 ChatCalls++;
                 return await Chat(body, stop);
         }
         return Json("""{"detail":"Not Found"}""", 404);
+    }
+}
+
+/// <summary>假的麥克風和喇叭；Playing 讓播放停在半路。</summary>
+sealed class FakeAudio : IAudio
+{
+    public Sound Voice = new([.. Enumerable.Range(0, 16000).Select(i => (short)(8000 * Math.Sin(i * .1)))], 16000);
+    public string? Broken;
+    public bool Recording;
+    public int Played;
+    public TaskCompletionSource? Opening, Playing;
+    public double Level => Recording ? .6 : .4;
+
+    public async Task Start()
+    {
+        if (Opening is not null) await Opening.Task;
+        if (Broken is not null) throw new ApiException(Broken);
+        Recording = true;
+    }
+
+    public Task<Sound> Stop()
+    {
+        Recording = false;
+        return Task.FromResult(Voice);
+    }
+
+    public async Task Play(Sound sound, CancellationToken stop)
+    {
+        Played++;
+        if (Playing is null) return;
+        try { await Playing.Task.WaitAsync(stop); } catch (OperationCanceledException) { }
     }
 }
 

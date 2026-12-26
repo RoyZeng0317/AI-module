@@ -69,7 +69,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(onOpenTab: _go),
+      HomePage(onOpenTab: _go, chat: _chat),
       ChatPage(chat: _chat),
       const VisionPage(),
       const SettingsPage(),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/chat_controller.dart';
 import '../core/features.dart';
 import '../core/theme.dart';
 import '../widgets/buttons.dart';
@@ -9,10 +10,11 @@ import '../widgets/common.dart';
 import '../widgets/orb.dart';
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.onOpenTab});
+  const HomePage({super.key, required this.onOpenTab, required this.chat});
   final ValueChanged<int> onOpenTab;
+  final ChatController chat;
 
-  void _open(BuildContext context, Feature f) {
+  Future<void> _open(BuildContext context, Feature f) async {
     final app = AppScope.read(context);
     if (app.link != LinkState.online) {
       toast(context, app.link == LinkState.unset ? '先到「設定」連上你的電腦' : '目前連不上伺服器');
@@ -23,7 +25,8 @@ class HomePage extends StatelessWidget {
     } else if (f.tab != null) {
       onOpenTab(f.tab!);
     } else {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => f.page!(app.api!.baseUri)));
+      final tab = await Navigator.of(context).push(MaterialPageRoute<int>(builder: (_) => f.page!(app.api!.baseUri, chat)));
+      if (tab != null) onOpenTab(tab);
     }
   }
 

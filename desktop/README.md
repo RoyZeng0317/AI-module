@@ -25,11 +25,11 @@ dotnet run --project desktop
 
 | 資料夾 | 內容 |
 |---|---|
-| `Core/` | 不碰畫面的邏輯：連線（`SincoApi`）、狀態與設定（`AppState`）、對話（`ChatSession`）、啟動後端（`LocalServer`）、電腦操作（`ScreenControl`） |
+| `Core/` | 不碰畫面的邏輯：連線（`SincoApi`）、狀態與設定（`AppState`）、對話（`ChatSession`）、啟動後端（`LocalServer`）、電腦操作（`ScreenControl`）、語音（`VoiceSession`、錄音播放 `Audio`） |
 | `Controls/` | 自己畫的元件：Sinco 球、跟著滑鼠發光的方塊、辨識框 |
 | `Views/` | 各頁畫面 |
 | `tests/` | `dotnet test desktop/tests`，用假的後端測邏輯與畫面 |
 
 加新功能：在 `Views/` 寫畫面、`MainWindow.Go` 加一行、`Core/Feature.cs` 填上頁面名稱和需要的後端路由。
 
-快捷鍵：`Ctrl+1`～`Ctrl+5` 換頁、`Ctrl+N` 新對話、影像辨識頁 `Ctrl+V` 貼上圖片。
+快捷鍵：`Ctrl+1`～`Ctrl+6` 換頁、`Ctrl+N` 新對話、影像辨識頁 `Ctrl+V` 貼上圖片。

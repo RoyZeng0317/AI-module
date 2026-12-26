@@ -5,22 +5,26 @@ using Avalonia.VisualTree;
 
 namespace Sinco.Controls;
 
-public enum OrbMood { Idle, Thinking, Asleep }
+public enum OrbMood { Idle, Thinking, Asleep, Listening, Speaking }
 
 /// <summary>
 /// Sinco 的樣子：一顆會呼吸、眨眼的液態球，眼睛會跟著滑鼠看。
-/// 思考時加速並有光點環繞，離線時變灰、閉上眼睛。
+/// 思考時加速並有光點環繞，離線時變灰、閉上眼睛；聽和說的時候隨音量起伏。
 /// </summary>
 public sealed class Orb : Control
 {
     public static readonly StyledProperty<OrbMood> MoodProperty = AvaloniaProperty.Register<Orb, OrbMood>(nameof(Mood));
     public OrbMood Mood { get => GetValue(MoodProperty); set => SetValue(MoodProperty, value); }
 
+    /// <summary>音量，0 到 1。</summary>
+    public static readonly StyledProperty<double> LevelProperty = AvaloniaProperty.Register<Orb, double>(nameof(Level));
+    public double Level { get => GetValue(LevelProperty); set => SetValue(LevelProperty, value); }
+
     static readonly Color Gray = Color.Parse("#5B6B64");
     static readonly Color Bg = Color.Parse("#0D1412");
     static readonly IBrush Eye = new SolidColorBrush(Color.Parse("#0C1713")).ToImmutable();
 
-    double _time, _energy, _awake = 1;
+    double _time, _energy, _awake = 1, _level, _talk;
     TimeSpan? _last;
     bool _queued;
     Vector _look;
@@ -49,7 +53,7 @@ public sealed class Orb : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == MoodProperty) Queue();
+        if (change.Property == MoodProperty || change.Property == LevelProperty) Queue();
     }
 
     void Queue()
@@ -69,6 +73,8 @@ public sealed class Orb : Control
         var ease = calm ? 1 : 1 - Math.Exp(-dt * 6);
         _energy += ((Mood == OrbMood.Thinking ? 1 : 0) - _energy) * ease;
         _awake += ((Mood == OrbMood.Asleep ? 0 : 1) - _awake) * ease;
+        _level += (Level - _level) * (calm ? 1 : 1 - Math.Exp(-dt * 16));
+        _talk += ((Mood == OrbMood.Speaking ? 1 : 0) - _talk) * ease;
         if (!calm)
         {
             _time += dt * (1 + 2.6 * _energy);
@@ -122,14 +128,14 @@ public sealed class Orb : Control
         var r = size * .33 * (1 + Math.Sin(_time * 1.6) * .02);
         var main = App.Mix(Gray, Resource("Accent", Gray), _awake);
         var partner = App.Mix(Gray, Resource("AccentPartner", Gray), _awake);
-        var wobble = (.05 + .05 * _energy) * (.3 + .7 * _awake);
+        var wobble = (.05 + .05 * _energy + .07 * _level) * (.3 + .7 * _awake);
 
         context.DrawEllipse(new RadialGradientBrush
         {
             GradientStops = { new(A(main, .08 + .34 * _awake), .35), new(A(main, 0), 1) },
         }, null, c, size / 2, size / 2);
-        context.DrawGeometry(new SolidColorBrush(A(main, .16)), null, Blob(c, r * 1.17, wobble * 1.5, 1, 1.4));
-        context.DrawGeometry(new SolidColorBrush(A(partner, .22)), null, Blob(c, r * 1.08, wobble * 1.2, 1.2, 3.1));
+        context.DrawGeometry(new SolidColorBrush(A(main, .16)), null, Blob(c, r * (1.17 + .28 * _level), wobble * 1.5, 1, 1.4));
+        context.DrawGeometry(new SolidColorBrush(A(partner, .22)), null, Blob(c, r * (1.08 + .15 * _level), wobble * 1.2, 1.2, 3.1));
         var body = Blob(c, r, wobble, .9, 0);
         context.DrawGeometry(new RadialGradientBrush
         {
@@ -152,6 +158,12 @@ public sealed class Orb : Control
             var x = c.X + gaze.X + side * r * .3;
             var y = c.Y + gaze.Y + r * .06;
             context.DrawRectangle(Eye, null, new RoundedRect(new Rect(x - r * .095, y - h / 2, r * .19, h), r * .095));
+        }
+        if (_talk > .01) // 嘴巴
+        {
+            var w = r * .3 * _talk;
+            var h = r * (.05 + .3 * _level) * _talk;
+            context.DrawEllipse(Eye, null, new Point(c.X + gaze.X, c.Y + gaze.Y + r * .42), w / 2, h / 2);
         }
         if (_energy < .01) return;
         for (var i = 0; i < 3; i++)

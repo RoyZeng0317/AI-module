@@ -12,7 +12,7 @@ public sealed record Feature(string Title, string Subtitle, string Icon, string 
         new("對話", "問問題、聊天、寫程式", "IconChat", "#9FDDB4", "Chat", "/api/chat"),
         new("影像辨識", "拖一張圖進來，找出裡面的東西", "IconVision", "#F3BE73", "Vision", "/api/detect"),
         new("電腦操作", "說出要做的事，看著它動滑鼠", "IconControl", "#84C9F2", "Control", LocalOnly: true),
-        new("語音對話", "用說的，也用聽的", "IconVoice", "#F79A86", null, "/api/voice/transcribe"),
+        new("語音對話", "用說的，也用聽的", "IconVoice", "#F79A86", "Voice", "/api/voice/transcribe"),
     ];
 
     public bool Unlocked(AppState app) =>

@@ -24,33 +24,34 @@ public sealed class ChatSession(AppState app)
     /// <summary>伺服器上的對話清單可能變了（新增、改名、有新訊息）。</summary>
     public event Action? ListChanged;
 
-    public async Task Send(string raw)
+    /// <summary>回傳這次得到的回答、錯誤或說明；中途換了對話就回傳 null。</summary>
+    public async Task<ChatMessage?> Send(string raw)
     {
         var text = raw.Trim();
-        if (text.Length == 0 || Thinking) return;
+        if (text.Length == 0 || Thinking) return null;
         _activity++;
         if (text.Equals("/clear", StringComparison.OrdinalIgnoreCase))
         {
             await Clear();
-            return;
+            return Messages.LastOrDefault();
         }
-        if (RunLocal(text)) return;
+        if (RunLocal(text)) return Messages.LastOrDefault();
         Messages.Add(new(Sender.User, text));
-        await Ask(text);
+        return await Ask(text);
     }
 
-    public async Task Retry(ChatMessage failed)
+    public async Task<ChatMessage?> Retry(ChatMessage failed)
     {
         var at = Messages.IndexOf(failed);
-        if (Thinking || failed.Retry is null || at < 0) return;
+        if (Thinking || failed.Retry is null || at < 0) return null;
         Messages.RemoveAt(at);
         // 後面已經聊了別的：把問題再寫一次，回答才不會接在別的對話下面
         if (Messages.Skip(at).Any(m => m.Sender == Sender.User)) Messages.Add(new(Sender.User, failed.Retry));
         _activity++;
-        await Ask(failed.Retry);
+        return await Ask(failed.Retry);
     }
 
-    async Task Ask(string text)
+    async Task<ChatMessage?> Ask(string text)
     {
         var session = _session;
         var stop = _stop = new CancellationTokenSource();
@@ -61,21 +62,25 @@ public sealed class ChatSession(AppState app)
             if (ConversationId is null)
             {
                 var id = (await app.Api.CreateConversation()).Id;
-                if (session != _session) return;
+                if (session != _session) return null;
                 ConversationId = id;
             }
             var reply = await app.Api.Chat(text, ConversationId, app.Settings.Mode, app.Settings.Persona, stop.Token);
-            if (session != _session) return;
-            Messages.Add(new(Sender.Sinco, reply.Reply, reply.Trace ?? ""));
+            if (session != _session) return null;
+            var answer = new ChatMessage(Sender.Sinco, reply.Reply, reply.Trace ?? "");
+            Messages.Add(answer);
             if (Title == NewTitle) Title = text.Split('\n')[0];
             ListChanged?.Invoke();
             _ = app.Refresh();
+            return answer;
         }
         catch (ApiException e)
         {
-            if (session != _session) return;
+            if (session != _session) return null;
             if (e.Status == 404) ConversationId = null; // 對話已在別處刪除，重試時另開一個
-            Messages.Add(new(Sender.Error, e.Message, Retry: text));
+            var error = new ChatMessage(Sender.Error, e.Message, Retry: text);
+            Messages.Add(error);
+            return error;
         }
         finally
         {
