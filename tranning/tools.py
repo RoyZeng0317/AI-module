@@ -1106,7 +1106,9 @@ def web_fallback(message: str, history: list[tuple[str, str]] | None = None) -> 
         if full != text:
             if _WEATHER_KEYWORD.search(previous) or _WEATHER_EN.search(previous.strip(" ?!.")):
                 return _weather_reply(full, lang)
-            if search_intent.predict(previous)[0]:
+            # 連續追問時，看這串話題最初那一題要不要上網
+            start = next((str(t[0]) for t in reversed(history) if not web_answer.is_followup(str(t[0]))), previous)
+            if search_intent.predict(previous)[0] or search_intent.predict(start)[0]:
                 wanted, score = search_intent.predict(full)
     if not wanted and _HAZARD.search(text) and not _MOOD.search(text):
         wanted, score = True, 1.0  # 災害資訊寧可多查
