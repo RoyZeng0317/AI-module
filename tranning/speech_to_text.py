@@ -68,10 +68,10 @@ FREQ_BINS = N_FFT // 2 + 1
 MEL_N_FFT = 400
 MEL_HOP = 160
 N_MELS = 80
-LM_WEIGHT = 0.3
-LENGTH_BONUS = 1.0
+LM_WEIGHT = 0.45
+LENGTH_BONUS = 2.0
 SILENCE_DB = -55.0          # quieter than this (dBFS) is an empty room, not speech
-MIN_CONFIDENCE = 0.3        # 99% of real clips score above 0.38, silence/noise/hum below 0.3 (music can pass)
+MIN_CONFIDENCE = 0.5        # 99% of real clips score above 0.67, noise and hum far below 0.5 (some music still passes)
 SECOND_MODEL = "second"     # optional second checkpoint, in this subfolder of the first one's
 BLANK = 0
 
@@ -594,7 +594,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
         print(f"epoch {epoch:3d}  train_loss={train_loss:.4f}  val_loss={val_loss:.4f}  val_ser={val_ser:.3f}{warning}",
               flush=True)
         history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss, "val_ser": val_ser})
-        stop = stopper.step(val_loss, model, epoch)
+        stop = stopper.step(val_ser, model, epoch)        # the loss can rise while fewer syllables are wrong
         torch.save(stopper.best_state, out_dir / "best_model.pt")
         torch.save({"units": units, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
                     "scheduler": scheduler.state_dict(), "history": history, "best_loss": stopper.best_loss,
