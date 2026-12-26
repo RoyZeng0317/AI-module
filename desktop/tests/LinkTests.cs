@@ -28,6 +28,21 @@ public class LinkTests
         Assert.Equal("https://a.tw", ReplyText.Links($"[{new string('長', 1500)}](<https://a.tw>)").Single().Url!.OriginalString);
     }
 
+    [Fact]
+    public void 複製程式碼不會改到內容_有來源的文章不當成程式碼()
+    {
+        const string code = "def link():\n    return \"[docs](https://example.com)\"";
+        Assert.Equal(code, ReplyText.Plain(code));
+        Assert.True(ReplyText.Split(code).Single().IsCode);
+        foreach (var source in new[] { $"[神經](<{Wiki}>)", Wiki })
+        {
+            var article = $"Function is a relation.\n\n{source}\n\nMore.";
+            Assert.False(ReplyText.Split(article).Single().IsCode);
+            Assert.Contains(Wiki, ReplyText.Plain(article));
+            Assert.DoesNotContain("](<", ReplyText.Plain(article));
+        }
+    }
+
     [Theory]
     [InlineData("(https://a.tw/b).", "https://a.tw/b")]
     [InlineData("**https://a.tw/b**", "https://a.tw/b")]

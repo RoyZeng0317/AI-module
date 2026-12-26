@@ -15,12 +15,20 @@ public static partial class ReplyText
     [GeneratedRegex(@"^\s*(def |class |import |from \w+ import|#include|function |const |let |var |public |<!DOCTYPE|<html)", RegexOptions.IgnoreCase)]
     private static partial Regex CodeStart();
 
+    /// <summary>後端的來源連結自己佔一行，程式碼不會這樣寫。</summary>
+    [GeneratedRegex(@"^(?:\[.+\]\(<https?://[^\s<>]+>\)|https?://\S+)\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex SourceLine();
+
     /// <summary>
-    /// 把回覆分成文字和程式碼。sinco 的程式碼模型常直接回傳沒有 ``` 的程式碼，
-    /// 所以「多行、而且第一行像程式碼」也當成程式碼。
+    /// sinco 的程式碼模型常直接回傳沒有 ``` 的程式碼，所以「多行、而且第一行像程式碼」也當成程式碼；
+    /// 有來源連結的是文章（例如用 Function 開頭的英文條目）。
     /// </summary>
+    static bool IsBareCode(string text) => !text.Contains("```") && text.Trim().Contains('\n') && CodeStart().IsMatch(text) && !SourceLine().IsMatch(text);
+
+    /// <summary>把回覆分成文字和程式碼。</summary>
     public static List<ReplyPart> Split(string text)
     {
+        if (IsBareCode(text)) return [new(text.TrimEnd(), true)];
         var parts = new List<ReplyPart>();
         var at = 0;
         void Prose(string s)
@@ -33,7 +41,6 @@ public static partial class ReplyText
             if (m.Groups[1].Value.Trim().Length > 0) parts.Add(new(m.Groups[1].Value, true));
             at = m.Index + m.Length;
         }
-        if (at == 0 && text.Trim().Contains('\n') && CodeStart().IsMatch(text)) return [new(text.TrimEnd(), true)];
         Prose(text[at..]);
         return parts.Count == 0 ? [new(text, false)] : parts;
     }
@@ -100,8 +107,8 @@ public static partial class ReplyText
         return url[..end];
     }
 
-    /// <summary>複製用的文字：網址可以直接貼到瀏覽器。</summary>
-    public static string Plain(string text) => string.Concat(Links(text).Select(p =>
+    /// <summary>複製用的文字：網址可以直接貼到瀏覽器，程式碼原樣保留。</summary>
+    public static string Plain(string text) => IsBareCode(text) ? text : string.Concat(Links(text).Select(p =>
         p.Url is null ? p.Text : IsUrl(p.Text) ? p.Url.OriginalString : $"{p.Text} {p.Url.OriginalString}"));
 
     /// <summary>唸出來的文字：網址一個字一個字唸沒有意義，跳過。</summary>

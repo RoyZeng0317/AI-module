@@ -161,6 +161,17 @@ void main() {
   const wiki = 'https://zh.wikipedia.org/zh-tw/%E7%A5%9E%E7%B6%93';
   const answer = '【神經】\n內文。\n\n[https://zh.wikipedia.org/zh-tw/神經](<$wiki>)\n\n[甲 \\[乙\\] &lt;b&gt;](https://a.tw/x_(y))，https://b.tw/q?a=1&b=2。';
 
+  test('複製程式碼不會改到內容，有來源的文章不當成程式碼', () {
+    const code = 'def link():\n    return "[docs](https://example.com)"';
+    expect(plainText(code), code);
+    expect(splitReply(code).single.code, isTrue);
+    for (final source in ['[神經](<$wiki>)', wiki]) {
+      final article = 'Function is a relation.\n\n$source\n\nMore.';
+      expect(splitReply(article).single.code, isFalse);
+      expect(plainText(article), allOf(contains(wiki), isNot(contains('](<'))));
+    }
+  });
+
   test('連結：只留下看得懂的字，網址不變', () {
     final pieces = findLinks(answer);
     expect(pieces.map((p) => p.text).join(), '【神經】\n內文。\n\nhttps://zh.wikipedia.org/zh-tw/神經\n\n甲 [乙] <b>，https://b.tw/q?a=1&b=2。');
