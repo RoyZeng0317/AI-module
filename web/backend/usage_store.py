@@ -67,3 +67,35 @@ def add_usage(client_id: str, chars: int, path: Path | None = None) -> int:
     data[client_id] = entries
     _save(data, path)
     return sum(e["chars"] for e in entries)
+
+
+def summarize(path: Path | None = None) -> dict:
+    """全部使用者在時間窗內的用量總覽（管理員畫面用）。
+
+    hours 固定 24 格、由舊到新，最後一格是最近一小時。
+    """
+    now = time.time()
+    hours = [0] * (USAGE_WINDOW_SEC // 3600)
+    clients = []
+    for client_id, entries in _load(path).items():
+        # 時鐘往回調過的紀錄 ts 會大於 now，歸到最近一小時，總和才對得上。
+        entries = _prune(entries, now)
+        if not entries:
+            continue
+        for entry in entries:
+            hours[-1 - int(max(0, now - entry["ts"]) // 3600)] += entry["chars"]
+        clients.append({
+            "id": client_id,
+            "chars": sum(e["chars"] for e in entries),
+            "requests": len(entries),
+            "last_used": max(e["ts"] for e in entries),
+        })
+    clients.sort(key=lambda c: c["chars"], reverse=True)
+    return {
+        "total_chars": sum(c["chars"] for c in clients),
+        "total_requests": sum(c["requests"] for c in clients),
+        "char_limit": USAGE_CHAR_LIMIT,
+        "window_hours": len(hours),
+        "hours": hours,
+        "clients": clients,
+    }
