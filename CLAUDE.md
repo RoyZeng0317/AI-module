@@ -137,6 +137,9 @@ python -m tranning.imagegen.code_draw --run my_drawing.py
 python -m tranning.imagegen.direct_draw --train data/imagegen_shapes/v1/train.json --val data/imagegen_shapes/v1/dev.json --out-dir tranning/imagegen/direct_runs/pilot_v1
 python -m tranning.imagegen.direct_draw --generate "紅色圓形" --out-dir tranning/imagegen/direct_runs/pilot_v1
 
+# 直接生圖第三輪：教材、訓練、驗收一行完成，中斷後重跑同一行會接續（需要 GPU）
+python -m tranning.imagegen.round3
+
 # 模糊變清晰（只需要一個清晰圖片資料夾，自動合成模糊配對，見 to_do_list.md #32）
 python lib/img.py --train-deblur path/to/sharp_photos/ --epochs 100
 python lib/img.py --deblur blurry.jpg

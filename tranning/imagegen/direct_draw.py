@@ -78,9 +78,9 @@ class Codebook(nn.Module):
             self.weight.copy_(pick(len(self.weight)))
             self.total.copy_(self.weight)
             self.ready.fill_(True)
-        onehot = F.one_hot(self.nearest(flat), len(self.weight)).type_as(flat)
-        self.count.lerp_(onehot.sum(0), 1 - self.decay)
-        self.total.lerp_(onehot.T @ flat, 1 - self.decay)
+        ids = self.nearest(flat)
+        self.count.lerp_(torch.bincount(ids, minlength=len(self.weight)).type_as(flat), 1 - self.decay)
+        self.total.lerp_(torch.zeros_like(self.total).index_add_(0, ids, flat), 1 - self.decay)
         dead = self.count < 0.03
         if dead.any():
             self.total[dead] = pick(int(dead.sum()))
@@ -248,8 +248,12 @@ def load_manifest(path, image_size):
     return torch.stack(images), captions  # uint8，用到時才轉 float，省記憶體
 
 
-def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, patience, deadline, device):
-    """共用訓練迴圈：只保留驗證 loss 最低的權重，連續 patience 輪沒進步就停。"""
+def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, patience, deadline, device, half=False):
+    """共用訓練迴圈：只保留驗證 loss 最低的權重，連續 patience 輪沒進步就停。
+
+    half：在 GPU 上用 bfloat16 省時間與記憶體。只給第二階段用；第一階段要把顏色與邊緣還原到
+    很準，bfloat16 在接近 1 的地方每格約差 0.004，所以維持 float32。
+    """
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     train_loader = DataLoader(train_set, batch_size, shuffle=True)
     # 學習率慢慢降到接近 0：後期不再來回跳動，邊緣才會收斂到清楚
@@ -258,7 +262,7 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
     best, stale, history, reason = float("inf"), 0, [], "epochs"
 
     def run(batch):
-        with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
+        with torch.autocast(device, dtype=torch.bfloat16, enabled=half and device == "cuda"):
             return step(*(t.to(device) for t in batch))
 
     for epoch in range(1, epochs + 1):
@@ -267,7 +271,7 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
         for batch in train_loader:
             loss = run(batch)
             if not torch.isfinite(loss):
-                raise RuntimeError(f"{name} 第 {epoch} 輪 loss 變成 {loss.item()}，已停止；請降低 --lr")
+                raise RuntimeError(f"{name} 第 {epoch} 輪 loss 變成 {loss.item()}，已停止；請降低學習率（--lr）")
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -347,7 +351,7 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     val_set = TensorDataset(encode_text(val_captions, vocab, cfg["max_text"]), to_ids(val_images))
     painter = PromptPainter(cfg, len(vocab) + 2).to(device)
     stage2 = _fit("逐塊作畫", painter, painter.loss, train_set, val_set, out_dir / "painter.pt",
-                  painter_epochs, batch_size, lr, patience, deadline, device)
+                  painter_epochs, batch_size, lr, patience, deadline, device, half=True)
 
     summary = {"device": device, "seconds": round(time.monotonic() - began, 1), "seed": seed,
                "parameters": sum(p.numel() for m in (tokenizer, painter) for p in m.parameters()),
