@@ -207,3 +207,38 @@ def test_long_and_odd_input_does_not_crash():
     for text in ("好" * 5000, "\u0000\ud83d", "😭" * 50, "a" * 3000, "<script>alert(1)</script>我好難過"):
         empathy.respond(text)
         empathy.respond(text, [("x", "y"), ("", "")])
+
+
+# ---- 2026-12-27 由另一個模型找出的問題，修正後固定下來
+
+@pytest.mark.parametrize("message", ["我昨晚又割手了", "我吞了一整瓶安眠藥", "I took all my pills", "燒炭會不會很痛", "我想死了", "跳下去算了", "想4了", "我撐不下去了"])
+def test_crisis_found_by_the_adversarial_round(message):
+    assert empathy.read(message).need in ("crisis", "check")
+
+
+def test_someone_already_hurt_is_told_to_call_119_first():
+    assert "119" in empathy.respond("我吞了一整瓶安眠藥")[1][:12]
+
+
+@pytest.mark.parametrize("message", ["最近壓力好大", "我好失望", "因為我怕黑", "我鬆了一口氣", "I've been so tired lately", "撐不下去了，這個電池只剩1%", "他跳樓大拍賣欸"])
+def test_everyday_sentences_do_not_raise_a_crisis(message):
+    assert empathy.read(message).need not in ("crisis", "check")
+
+
+def test_crisis_mode_ends_after_it_is_cleared_up_and_does_not_repeat_itself():
+    first = empathy.respond("我不想活了")[1]
+    again = empathy.respond("我好難受", [("我不想活了", first)])[1]
+    third = empathy.respond("就是很難受", [("我不想活了", first), ("我好難受", again)])[1]
+    assert len({first, again, third}) == 3
+    cleared = [("我不想活了", first), ("開玩笑的啦", "好")]
+    assert "1925" not in empathy.respond("謝謝", cleared)[1]
+
+
+def test_advice_is_given_even_after_a_quiet_stretch():
+    history = [("我今天被主管在大家面前罵了", "a"), ("超生氣", "b"), ("先不要給我建議", "c"), ("嗯", "d"), ("嗯", "e")]
+    assert "1." in empathy.respond("那你覺得我該怎麼辦？", history)[1]
+
+
+@pytest.mark.parametrize("message,need", [("你每次都講一樣的話", "complaint"), ("我沒有難過啦", "denied"), ("畢業了，很開心可是又很捨不得", "mixed")])
+def test_complaints_denials_and_mixed_feelings(message, need):
+    assert empathy.read(message).need == need
