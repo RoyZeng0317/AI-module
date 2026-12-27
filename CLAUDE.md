@@ -91,7 +91,8 @@ cpu_offload()` 預設開啟以配合 8GB VRAM 預算。**跟 IndexTTS2 一樣，
 預設寫一支 Pillow 程式再執行（`tranning/imagegen/code_draw.py`，規則式、不需訓練）；
 `/image model <描述>` 用自訓的直接生圖模型（`tranning/imagegen/direct_draw.py`：VQ 圖塊編碼＋
 GPT 逐塊產生，沒有加躁／去躁步驟），未訓練時只說明、不拿程式畫圖頂替。`lib/SDXL.py` 是擴散模型，
-保留但不接到 `/image`。通過驗收的權重才放 `tranning/imagegen/direct_runs/default/`。
+保留但不接到 `/image`。通過驗收的權重才放 `tranning/imagegen/direct_runs/default/`。第六輪已通過
+（96%），只會在白底上畫一個單色圖形，其他要求由 `lib/components/image_tools.py` 的 `model_prompt()` 說明後拒絕。
 
 **語音回覆的 Kokoro 也是顯式例外**（2026-12-25 使用者要求回應要有聲音、從零製作成本太高）：
 `lib/KokoroTTS.py` 用 sherpa-onnx 在 CPU 離線執行 Kokoro v1.1-zh（Apache 2.0、103 種聲音），
@@ -175,6 +176,7 @@ python -m tranning.imagegen.direct_draw --generate "紅色圓形" --out-dir tran
 python -m tranning.imagegen.round3
 python -m tranning.imagegen.round4   # 第四輪：沿用第三輪的第一階段，只重練第二階段
 python -m tranning.imagegen.round5   # 第五輪：從第四輪繼續練，加強星形、十字、愛心、正方形
+python -m tranning.imagegen.round6   # 第六輪：形狀和顏色分開學（split_color，只適用白底單色圖形）
 
 # 模糊變清晰（只需要一個清晰圖片資料夾，自動合成模糊配對，見 to_do_list.md #32）
 python lib/img.py --train-deblur path/to/sharp_photos/ --epochs 100

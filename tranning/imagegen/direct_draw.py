@@ -42,7 +42,8 @@ DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "direct_runs" / "default"  #
 PAD, UNK = 0, 1
 DEFAULTS = {"image_size": 64, "downsample": 4, "codebook_size": 256, "code_dim": 64, "channels": 64,
             "max_text": 32, "dim": 256, "layers": 6, "heads": 8, "dropout": 0.1,
-            "grid_pos": False, "token_noise": 0.0}  # 後兩項第四輪加入，舊模型的設定檔沒有
+            "grid_pos": False, "token_noise": 0.0,  # 這兩項第四輪加入、split_color 第六輪加入，舊模型的設定檔沒有
+            "split_color": False}
 
 
 # ── 第一階段：圖片 <-> 圖塊編號 ──────────────────────────────────────────────
@@ -238,6 +239,74 @@ class PromptPainter(nn.Module):
         return torch.cat(out, 1)
 
 
+# ── 形狀與顏色分開（split_color，只適用白底單色圖形） ─────────────────────────
+
+INK = 25  # 形狀一律先畫成深灰色，第一階段本來就會還原這種圖
+
+
+def split_colors(images):
+    """把白底單色圖拆成 (深灰色的形狀圖, 每張的顏色)；不是單色就報錯，不會默默弄丟顏色。"""
+    if len(images) > 1024:  # 分批算，整份教材一次轉浮點數要多用約 3GB 記憶體
+        parts = [split_colors(part) for part in images.split(1024)]
+        return torch.cat([ink for ink, _ in parts]), torch.cat([colors for _, colors in parts])
+    pixels = images.float()
+    depth = 255 - pixels
+    flat = depth.flatten(2)
+    colors = flat.gather(2, flat.square().sum(1).argmax(1)[:, None, None].expand(-1, 3, 1))[..., 0]  # 離白色最遠的像素
+    if (colors.square().sum(1) == 0).any():
+        raise ValueError("split_color 的教材有空白圖")
+    alpha = ((depth * colors[..., None, None]).sum(1) / colors.square().sum(1)[:, None, None]).clamp(0, 1)
+    if (depth - alpha[:, None] * colors[..., None, None]).abs().max() > 8:
+        raise ValueError("split_color 只支援白底單色圖形，教材裡有多色的圖")
+    ink = (255 - alpha * (255 - INK)).round().to(torch.uint8)
+    return ink[:, None].expand(-1, 3, -1, -1).contiguous(), (255 - colors).to(torch.uint8)
+
+
+def tint(images, colors):
+    """split_colors 的反向：把深灰色的形狀圖（0～1）換成指定顏色（0～255）。"""
+    alpha = ((1 - images.mean(1, keepdim=True)) / (1 - INK / 255)).clamp(0, 1)
+    return 1 - alpha * (1 - colors.to(images)[..., None, None] / 255)
+
+
+class ColorPicker(nn.Module):
+    """看文字挑顏色：每個字對每種顏色各投一票再相加，所以顏色只由提到顏色的字決定，跟搭配無關。"""
+
+    def __init__(self, vocab_size, n_colors):
+        super().__init__()
+        self.votes = nn.Embedding(vocab_size, n_colors, padding_idx=PAD)
+        nn.init.zeros_(self.votes.weight)
+        self.bias = nn.Parameter(torch.zeros(n_colors))
+
+    def forward(self, text):
+        return self.votes(text).sum(1) + self.bias
+
+    def fit(self, text, target, steps=400, decay=1e-4):
+        """decay 讓票數不要無限變大，否則會學成「星形不可能是藍色」這種只是沒教過的規則。"""
+        opt = torch.optim.Adam(self.parameters(), lr=0.1)
+        for _ in range(steps):
+            loss = F.cross_entropy(self(text), target)
+            opt.zero_grad()
+            (loss + decay * self.votes.weight.square().sum()).backward()
+            opt.step()
+        return loss.item()
+
+    def color_ids(self):
+        """哪些字在講顏色：特別支持某一種顏色的字（實測顏色字約 6，其他字不到 1）。"""
+        votes = self.votes.weight.detach()
+        return ((votes.max(1).values - votes.median(1).values) > 3).nonzero().flatten().tolist()
+
+    @torch.no_grad()
+    def pick(self, text, seeds):
+        """有說顏色就選那個顏色；沒說時依 seed 隨機選一種。"""
+        probs = (self(text) / 0.25).softmax(1).cpu()
+        return torch.cat([torch.multinomial(p, 1, generator=torch.Generator().manual_seed(s)) for p, s in zip(probs, seeds)])
+
+
+def hide(text, ids):
+    """把指定的字換成空白，字的位置不變。"""
+    return text.masked_fill(torch.isin(text, torch.tensor(ids, dtype=text.dtype)), PAD)
+
+
 # ── 資料與訓練 ───────────────────────────────────────────────────────────────
 
 def build_vocab(captions):
@@ -423,6 +492,19 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
         (out_dir / "tokenizer_progress.pt").unlink(missing_ok=True)
         return {"seconds": round(time.monotonic() - began, 1), "tokenizer": stage1}
 
+    text, color_ids = encode_text(captions, vocab, cfg["max_text"]), []  # color_ids：畫形狀時看不到的字
+    if cfg["split_color"]:
+        images, colors = split_colors(images)
+        val_images, _ = split_colors(val_images)
+        palette, target = colors.unique(dim=0, return_inverse=True)
+        if len(palette) > 64:
+            raise ValueError(f"split_color 最多 64 種顏色，教材有 {len(palette)} 種")
+        picker = ColorPicker(len(vocab) + 2, len(palette))
+        color_loss = picker.fit(text, target)
+        _save(picker.state_dict(), out_dir / "colors.pt")
+        color_ids = picker.color_ids()
+        print("講顏色的字（畫形狀時不看）：" + "".join(c for c, i in vocab.items() if i in color_ids), flush=True)
+
     def to_ids(batch):
         ids = []
         for part in batch.split(batch_size):
@@ -433,13 +515,15 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
 
     def refresh(epoch):
         new_images, new_captions = redraw(epoch)
+        if cfg["split_color"]:
+            new_images, _ = split_colors(new_images)
         unknown = set("".join(new_captions)) - set(vocab)
         if unknown:
             raise ValueError(f"新教材有第一輪沒出現過的字：{'、'.join(sorted(unknown))}")
-        return TensorDataset(encode_text(new_captions, vocab, cfg["max_text"]), to_ids(new_images))
+        return TensorDataset(hide(encode_text(new_captions, vocab, cfg["max_text"]), color_ids), to_ids(new_images))
 
-    train_set = TensorDataset(encode_text(captions, vocab, cfg["max_text"]), to_ids(images))
-    val_set = TensorDataset(encode_text(val_captions, vocab, cfg["max_text"]), to_ids(val_images))
+    train_set = TensorDataset(hide(text, color_ids), to_ids(images))
+    val_set = TensorDataset(hide(encode_text(val_captions, vocab, cfg["max_text"]), color_ids), to_ids(val_images))
     painter = PromptPainter(cfg, len(vocab) + 2).to(device)
     inputs = [hashlib.sha256((out_dir / "tokenizer.pt").read_bytes()).hexdigest()]
     if painter_from:
@@ -460,10 +544,13 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
                "codes_used": int(train_set.tensors[1].unique().numel()),
                "peak_gpu_bytes": torch.cuda.max_memory_allocated() if device == "cuda" else None,
                "tokenizer": stage1, "painter": stage2}
+    config = {"version": 1, "model": cfg, "vocab": vocab}
+    if cfg["split_color"]:
+        summary["color_loss"] = color_loss
+        config["palette"], config["color_ids"] = palette.tolist(), color_ids
     (out_dir / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     # config 最後才寫：中途失敗的資料夾不會被當成可用模型
-    (out_dir / "config.json").write_text(json.dumps({"version": 1, "model": cfg, "vocab": vocab}, ensure_ascii=False,
-                                                    indent=2), encoding="utf-8")
+    (out_dir / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
     for name in ("tokenizer", "painter"):  # 確定可用之後才刪進度檔，收尾時關機也不用重練
         (out_dir / f"{name}_progress.pt").unlink(missing_ok=True)
     return summary
@@ -530,7 +617,16 @@ def generate(prompts, out_dir=DEFAULT_OUT_DIR, save_to=None, seed=42, temperatur
         if len(prompt) > cfg["max_text"]:
             raise ValueError(f"提示詞超過 {cfg['max_text']} 字：{prompt}")
     text = encode_text(prompts, vocab, cfg["max_text"]).to(painter.pos.device)
-    images = tokenizer.decode(painter.paint(text, [seed] * len(prompts), temperature, top_k, guidance)).cpu()
+    config = json.loads((Path(out_dir) / "config.json").read_text(encoding="utf-8"))
+    seen = hide(text.cpu(), config.get("color_ids", [])).to(text.device)
+    images = tokenizer.decode(painter.paint(seen, [seed] * len(prompts), temperature, top_k, guidance)).cpu()
+    files = ["tokenizer.pt", "painter.pt"]
+    if cfg.get("split_color"):
+        palette = torch.tensor(config["palette"])
+        picker = ColorPicker(len(vocab) + 2, len(palette))
+        picker.load_state_dict(torch.load(Path(out_dir) / "colors.pt", map_location="cpu", weights_only=True))
+        images = tint(images, palette[picker.pick(text.cpu(), [seed] * len(prompts))])
+        files.append("colors.pt")
 
     save_to = Path(save_to) if save_to else Path(out_dir) / "samples" / uuid.uuid4().hex[:12]
     save_to.mkdir(parents=True, exist_ok=True)
@@ -540,7 +636,7 @@ def generate(prompts, out_dir=DEFAULT_OUT_DIR, save_to=None, seed=42, temperatur
         to_pil_image(image).save(path)
         paths.append(path)
         samples.append({"image": path.name, "prompt": prompt, "seed": seed})
-    weights = {n: hashlib.sha256((Path(out_dir) / n).read_bytes()).hexdigest() for n in ("tokenizer.pt", "painter.pt")}
+    weights = {n: hashlib.sha256((Path(out_dir) / n).read_bytes()).hexdigest() for n in files}
     # 格式可直接交給 shapes_score.py 評分
     (save_to / "samples.json").write_text(json.dumps(
         {"method": "autoregressive image tokens (no diffusion)", "temperature": temperature, "top_k": top_k,
