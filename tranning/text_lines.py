@@ -302,7 +302,7 @@ class PageMaker:
         if width > 24 * size and r.random() < 0.2:
             middle = r.uniform(0.42, 0.58)
             columns = [(0.0, middle - 0.02), (middle + 0.02, 1.0)]
-        base, pitch, math_page = math.radians(r.gauss(0, 2.5)), r.uniform(1.15, 2.4), r.random() < 0.35
+        base, pitch, math_page = math.radians(r.gauss(0, 2.5)), r.uniform(1.02, 2.4), r.random() < 0.45
         has_drawing, short_page = r.random() < 0.45, r.random() < 0.15
         for left, right in columns:
             margin = r.uniform(0.01, 0.1) * width
@@ -329,9 +329,9 @@ class PageMaker:
                     else self._piece(h, room_left, short=r.random() < (0.8 if short_page else 0.08))
                 step = h * pitch
                 if equation:
-                    y += h * 0.2
+                    y += h * 0.15
                 # 斜度一行一行慢慢變，差太多上下行會撞在一起
-                slope += r.uniform(-1, 1) * min(0.03, 0.35 * h * (pitch - 1) / max(ink.shape[1] / 2, 1))
+                slope += r.uniform(-1, 1) * min(0.03, 0.35 * h * max(0.0, pitch - 1.05) / max(ink.shape[1] / 2, 1))
                 slope = min(max(slope, base - 0.09), base + 0.09)
                 shift = -math.tan(slope) * (x1 + room / 2 - x) if slope else 0
                 self._paste(page, band, ink, x, y + shift, slope, r.uniform(-0.25, 0.25) if r.random() < 0.3 else 0)
@@ -746,13 +746,26 @@ def _find_rules(ink: np.ndarray, height: float, around: int) -> np.ndarray:
     return cv2.dilate(rule, np.ones((3, 1), np.uint8))
 
 
+def _dots(stats: np.ndarray, keep: np.ndarray, height: float) -> np.ndarray:
+    """i、j 的點、冒號上面那點、引號：又小又圓，而且正下方不遠就是這一行的筆畫。"""
+    left, top, wide, tall, area = stats.T
+    small = (np.maximum(wide, tall) <= 0.28 * height) & (area >= 0.0008 * height ** 2) & ~keep
+    small[0] = False
+    kept = np.flatnonzero(keep)
+    for i in np.flatnonzero(small):
+        gap = top[kept] - (top[i] + tall[i])
+        beside = (left[kept] < left[i] + wide[i] + 0.15 * height) & (left[kept] + wide[kept] > left[i] - 0.15 * height)
+        small[i] = (beside & (gap > -0.1 * height) & (gap < 0.3 * height)).any()
+    return small
+
+
 def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     middle = strip.shape[0] // 2
     core = strip[max(0, middle - round(height / 2)):middle + round(height / 2) + 1].astype(np.int16)
     paper = np.median(core)
     if paper - np.percentile(core, 2) < np.percentile(core, 98) - paper and paper < 160:      # 深底淺字
         strip = 255 - strip
-    size = max(5, round(0.45 * height)) | 1
+    size = max(5, round(1.2 * height)) | 1               # 太小會把筆畫密的漢字當成底色
     ground = cv2.morphologyEx(cv2.medianBlur(strip, 3), cv2.MORPH_CLOSE, np.ones((size, size), np.uint8))
     ground = cv2.GaussianBlur(ground, (size, size), 0)
     flat = cv2.divide(strip, np.maximum(ground, 1), scale=255)
@@ -764,21 +777,23 @@ def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     threshold, _ = cv2.threshold(core, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     ink = (flat <= min(threshold, np.median(core) - max(12, 3 * noise))).astype(np.uint8)
 
-    # 橫線之外，方格紙的直線會從頭到尾貫穿
-    rule = _find_rules(ink, height, around)
-    rule |= cv2.morphologyEx(cv2.dilate(ink, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN,
+    # 格線常比字淡很多，用寬鬆的門檻找；方格紙的直線會從頭到尾貫穿
+    faint = (flat < np.median(core) - max(8, 3 * noise)).astype(np.uint8)
+    rule = _find_rules(faint, height, around)
+    rule |= cv2.morphologyEx(cv2.dilate(faint, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN,
                              np.ones((round(0.95 * strip.shape[0]), 1), np.uint8))
-    rule &= ink
-    if rule.any():
+    rule &= faint
+    if height >= 30 and rule.any():                      # 字太小時格線和筆畫糊在一起，硬擦會連字一起擦掉
         stroke = flat < np.median(flat[rule > 0]) - 40   # 明顯比格線深的是跨過格線的筆畫
         rule = cv2.dilate(rule, np.ones((3, 3), np.uint8)) & ~stroke
-        flat = cv2.inpaint(flat, rule, 3, cv2.INPAINT_TELEA)
+        flat[rule > 0] = np.median(core)
         ink &= 1 - rule
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     zone = labels[max(0, middle - round(0.45 * height)):middle + round(0.45 * height) + 1]
     touching = np.bincount(zone.ravel(), minlength=count)
-    keep = (touching >= 0.25 * stats[:, cv2.CC_STAT_AREA]) & (stats[:, cv2.CC_STAT_AREA] >= max(4, 0.0015 * height ** 2))
+    least = max(4, 0.0015 * height ** 2)
+    keep = (touching >= 0.25 * stats[:, cv2.CC_STAT_AREA]) & (stats[:, cv2.CC_STAT_AREA] >= least)
     # 行首行尾多取的那一段可能帶到桌面或隔壁欄：離文字太遠的不要
     start, end = stats[:, cv2.CC_STAT_LEFT], stats[:, cv2.CC_STAT_LEFT] + stats[:, cv2.CC_STAT_WIDTH]
     keep &= (end > around - 0.4 * height) & (start < strip.shape[1] - around + 0.4 * height)
@@ -786,10 +801,12 @@ def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     keep[0] = False
     if not keep.any():
         return None
-    # 筆畫附近以外一律當成白紙：格線殘段、紙的紋路、上下行的筆畫都不該送進辨識模型
-    reach = max(3, round(0.08 * height)) | 1
-    near = cv2.dilate(keep[labels].astype(np.uint8), np.ones((reach, reach), np.uint8))
-    flat[(near == 0) | ((labels > 0) & ~keep[labels])] = 255
+    keep |= _dots(stats, keep, height)
+    # 只擦掉別行的筆畫和桌面，紙的紋路要留著：全部塗成純白跟訓練時看到的紙不一樣，漢字之間會多出空格
+    others = (stats[:, cv2.CC_STAT_AREA] >= least) & ~keep
+    others[0] = False
+    near = cv2.dilate(others[labels].astype(np.uint8), np.ones((5, 5), np.uint8))
+    flat[(near > 0) & ~keep[labels]] = 255
     kept = stats[keep]
     left, top = kept[:, cv2.CC_STAT_LEFT].min(), kept[:, cv2.CC_STAT_TOP].min()
     right = (kept[:, cv2.CC_STAT_LEFT] + kept[:, cv2.CC_STAT_WIDTH]).max()

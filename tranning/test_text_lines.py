@@ -105,7 +105,7 @@ def test_cropped_line_is_level_tight_and_without_its_neighbours():
     crop = tl.crop_line(page, line_between(*ends[0]))
     rows = np.flatnonzero((crop < 128).any(1))
     assert 58 <= rows[-1] - rows[0] + 1 <= 66             # 斜 7 度的一行直接用長方形裁會高出一倍以上
-    assert abs(crop.shape[1] - 900) < 60 and crop[:, -1].min() == 255
+    assert abs(crop.shape[1] - 900) < 60 and crop[:, -1].min() > 240
     straight = written(900, 60)
     assert abs((crop < 128).mean() * crop.size / (straight < 128).sum() - 1) < 0.2
 
@@ -177,6 +177,17 @@ def test_fraction_bar_and_long_strokes_are_kept():
     cv2.line(page, (100, 150), (600, 150), 0, 4)
     page[100:140, 200:560:40] = page[165:200, 200:560:40] = 0
     assert (tl.crop_line(page, line_between((100, 150), (600, 150), 100.0)) < 128).mean(1).max() > 0.7
+
+
+def test_dot_above_a_letter_is_kept_but_the_line_above_is_not():
+    page, ends = slanted((0,))
+    line = line_between(*ends[0])
+    y = round(line.middle[1])
+    before = tl.crop_line(page, line)
+    cv2.circle(page, (400, y - 40), 5, 0, -1)                       # 筆畫上方的一點
+    cv2.rectangle(page, (600, y - 62), (680, y - 44), 0, 3)         # 上一行垂下來的筆畫
+    after = tl.crop_line(page, line)
+    assert 8 <= after.shape[0] - before.shape[0] <= 20
 
 
 def test_desk_beside_the_writing_is_not_read():
