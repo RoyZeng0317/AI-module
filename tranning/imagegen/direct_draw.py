@@ -368,16 +368,16 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
             break
     model.load_state_dict(torch.load(path, map_location=device, weights_only=True))
     model.eval()
-    progress.unlink(missing_ok=True)
     return {"best_val": best, "epochs_run": len(history), "stop_reason": reason, "history": history}
 
 
 def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, painter_epochs=60, batch_size=16,
           lr=3e-4, patience=10, max_seconds=0, seed=42, device=None,
-          tokenizer_from=None, pace=1.0, redraw=None, **overrides):
+          tokenizer_from=None, pace=1.0, redraw=None, painter_from=None, **overrides):
     """painter_epochs=0 只訓練第一階段；tokenizer_from 沿用驗收過的第一階段（設定也一併沿用）。
 
     redraw(輪數) 回傳 (uint8 圖片 tensor, 說明清單)：第二階段每輪改用新畫的圖，manifest 則是第一輪的教材。
+    painter_from：從另一個完成的模型的第二階段權重開始練；文字表與第一階段必須相同。
     """
     if not 0 < pace <= 1:
         raise ValueError("pace 必須大於 0、不超過 1")
@@ -420,6 +420,7 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
                       deadline, device, pace=pace)
     (out_dir / "tokenizer.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     if not painter_epochs:
+        (out_dir / "tokenizer_progress.pt").unlink(missing_ok=True)
         return {"seconds": round(time.monotonic() - began, 1), "tokenizer": stage1}
 
     def to_ids(batch):
@@ -440,10 +441,19 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     train_set = TensorDataset(encode_text(captions, vocab, cfg["max_text"]), to_ids(images))
     val_set = TensorDataset(encode_text(val_captions, vocab, cfg["max_text"]), to_ids(val_images))
     painter = PromptPainter(cfg, len(vocab) + 2).to(device)
+    inputs = [hashlib.sha256((out_dir / "tokenizer.pt").read_bytes()).hexdigest()]
+    if painter_from:
+        painter_from = Path(painter_from)
+        if json.loads((painter_from / "config.json").read_text(encoding="utf-8"))["vocab"] != vocab:
+            raise ValueError(f"{painter_from} 的文字表跟這次的教材不同，不能接著練")
+        if (painter_from / "tokenizer.pt").read_bytes() != (out_dir / "tokenizer.pt").read_bytes():
+            raise ValueError(f"{painter_from} 的第一階段跟這次不同，圖塊編號對不上，不能接著練")
+        painter.load_state_dict(torch.load(painter_from / "painter.pt", map_location=device, weights_only=True))
+        inputs.append(hashlib.sha256((painter_from / "painter.pt").read_bytes()).hexdigest())
     stage2 = _fit("逐塊作畫", painter, painter.loss, train_set, val_set, out_dir / "painter.pt",
                   painter_epochs, batch_size, lr, patience, deadline, device, half=True,
                   pace=pace, refresh=refresh if redraw else None,
-                  inputs=hashlib.sha256((out_dir / "tokenizer.pt").read_bytes()).hexdigest())
+                  inputs=inputs)
 
     summary = {"device": device, "seconds": round(time.monotonic() - began, 1), "seed": seed,
                "parameters": sum(p.numel() for m in (tokenizer, painter) for p in m.parameters()),
@@ -454,6 +464,8 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     # config 最後才寫：中途失敗的資料夾不會被當成可用模型
     (out_dir / "config.json").write_text(json.dumps({"version": 1, "model": cfg, "vocab": vocab}, ensure_ascii=False,
                                                     indent=2), encoding="utf-8")
+    for name in ("tokenizer", "painter"):  # 確定可用之後才刪進度檔，收尾時關機也不用重練
+        (out_dir / f"{name}_progress.pt").unlink(missing_ok=True)
     return summary
 
 

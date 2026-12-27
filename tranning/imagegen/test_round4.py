@@ -107,3 +107,24 @@ def test_training_resumes_after_a_shutdown(source, tmp_path):
         epochs.clear()
         start(tracked, lr=lr)
         assert epochs == [2, 3, 4]
+
+
+def test_shutdown_after_the_last_epoch_loses_nothing(source, tmp_path, monkeypatch):
+    data = source / "data"
+    common = dict(device="cpu", codebook_size=16, code_dim=8, channels=8, max_text=16, **TINY)
+    start = lambda: direct_draw.train(data / "painter.json", data / "val.json", tmp_path / "m", 1, 1, **common)
+    real = direct_draw.json.dumps
+
+    def shutdown(value, *args, **kwargs):  # 訓練完、寫入摘要之前關機
+        if isinstance(value, dict) and "codes_used" in value:
+            raise KeyboardInterrupt
+        return real(value, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(direct_draw.json, "dumps", shutdown)
+        with pytest.raises(KeyboardInterrupt):
+            start()
+    weights = (tmp_path / "m/painter.pt").read_bytes()
+    start()
+    assert (tmp_path / "m/painter.pt").read_bytes() == weights and (tmp_path / "m/config.json").exists()
+    assert not list((tmp_path / "m").glob("*_progress.pt"))
