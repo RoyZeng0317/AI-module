@@ -173,6 +173,7 @@ python -m tranning.imagegen.direct_draw --generate "紅色圓形" --out-dir tran
 
 # 直接生圖第三輪：教材、訓練、驗收一行完成，中斷後重跑同一行會接續（需要 GPU）
 python -m tranning.imagegen.round3
+python -m tranning.imagegen.round4   # 第四輪：沿用第三輪的第一階段，只重練第二階段
 
 # 模糊變清晰（只需要一個清晰圖片資料夾，自動合成模糊配對，見 to_do_list.md #32）
 python lib/img.py --train-deblur path/to/sharp_photos/ --epochs 100

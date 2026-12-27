@@ -426,7 +426,8 @@
     - [x] 測試：`test_speech_to_text.py`（合成音調、只驗證訓練流程）、`test_syllable_lm.py`、`test_syllable_tts.py`、`test_cli.py` 的 /voice 測試，共通過。**沒有任何辨識準確度或音質的宣稱**——雲端環境沒有你的語音資料與麥克風。
     - [x] 2026-10-31：新增 `tranning/aishell_import.py`，把下載解壓好的 AISHELL-1（openslr.org/33，約 178 小時）轉成專案的 train/val/test.json（沿用官方說話者切分，不複製 wav）；`--to-traditional` 用 OpenCC 轉繁體，只有轉過繁體的 manifest 才能給 `syllable_lm.py --extra-text`。測試 9 項通過。`.gitignore` 加上 `speech_syllable_runs/`、`aishell1/`、`data/voice_syllables/`（你自己的錄音不推上 GitHub）。
     - [x] 2026-12-26：第一個真的訓練過的辨識模型、語音回覆（Kokoro，離線）、網頁語音 API（`/api/voice/transcribe`、`/api/voice/speak`）、照片改用 yolo26m。前後數據與未解決問題見 [ErrorLog 報告](Agent/ErrorLog/2026-12-26-語音對話與照片辨識.md)。
-    - [ ] 語音辨識在你的 RTX 4060 上訓練更多輪（依 #43 需要你先核准；雲端只有 CPU，輪數不夠）。
+    - [x] 2026-12-27：在 RTX 4060 上訓練 40 輪，1,011 句測試錄音的字錯誤率 49% → 28%。見 [ErrorLog 報告](Agent/ErrorLog/2026-12-27-語音辨識訓練.md)。
+    - [ ] 改善同音字選字（音節錯誤率 17%，字錯誤率 28%）。
     - [ ] 你用自己的麥克風驗收 `/voice` 與桌面版麥克風按鈕（雲端沒有麥克風與 tkinter）。
     - [ ] **你在自己電腦上要做的事**：① `pip install pypinyin opencc-python-reimplemented sounddevice`；② 用 Common Voice 等資料訓練辨識模型（指令見 CLAUDE.md「常用指令」）；③ `python tranning/syllable_tts.py --record` 錄音節；④ 實際用麥克風對話驗收。
 
@@ -587,6 +588,7 @@
     - [x] 第一輪訓練（2026-12-25 已核准並執行）：嚴格評分 0/30，未達標、不啟用，見 [報告](Agent/ErrorLog/2026-12-25-直接生圖測試報告.md)
     - [x] 第二輪訓練（2026-12-26，修正五次後停止）：看過的組合嚴格評分 9/24、沒看過 0/6，仍未達標、不啟用
     - [x] 第三輪（2026-12-26 在 RTX 4060 訓練完成，約 21 分鐘，**未達標**）：10 種顏色 × 8 種形狀；第一階段 720/720 通過；全新 seed 教過的搭配 120/320、沒教過的 6/40，test 沒有打開，不啟用
-    - [ ] 第四輪（依 #43 待核准）：位置與大小每次重新隨機、提高只說顏色／只說形狀的比例，改善輪廓不準與混色
+    - [x] 第四輪（2026-12-27 在 RTX 4060 訓練完成，約 62 分鐘，**未達標**）：全新 seed 教過的搭配 255/320（79.7%，差一張）、沒教過的 23/40（57.5%），test 沒有打開，不啟用
+    - [ ] 第五輪（依 #43 待核准）：增加星形、十字、愛心、正方形的教材比例，改善輪廓細節
     - [ ] 網頁版還沒有 `/image`
     - [ ] 要畫照片等級的內容，需要大量「圖片＋說明」配對資料，目前專案沒有
