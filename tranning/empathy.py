@@ -367,11 +367,11 @@ def read(message: str) -> Reading:
         ranked["happy"] = 0.9 if explicit == "positive" else 0.0
         if explicit == "negative" and max(ranked.values()) == 0:
             ranked["sad"] = 0.9
-    denied = False
+    denied = unhappy = False
     for name, words in _NEGATED.items():  # 「我不難過」「沒有很累」
         if re.search(rf"(?:不|沒有|沒|不是|不會|並不)(?:是|在|那麼|很|太|再|覺得|會|怎麼)*(?:{words})", text):
             if name == "happy":
-                ranked["sad"] = max(ranked["sad"], 0.6)
+                ranked["sad"], unhappy = max(ranked["sad"], 0.75), True
             ranked[name] = 0.0
             denied = denied or name != "happy"
         elif re.search(_WORDS[name], text) and ranked[name] >= 0.35 and re.search(r"我|好|很|超|真的|有點|\bi\b", text):
@@ -386,7 +386,7 @@ def read(message: str) -> Reading:
         ranked = {k: max(v, 0.7) if k == said[0] else v * 0.7 for k, v in ranked.items()}
     if re.search(r"^我?(?:今天|最近|現在|這幾天)?(?:過得|狀況|狀態)?(?:真的|有點)?(?:不太好|不好|很糟|很差)[。!~ ]*$", text):
         ranked["sad"] = max(ranked["sad"], 0.7)
-    quiet = scores["none"] if scores else 0.0
+    quiet = scores["none"] if scores and not unhappy else 0.0  # 「不開心」說得很明白，不用看模型
     plain = _IDIOM.sub(" ", text)  # 「累到原地去世」不是真的有人過世
     hinted = _scene(plain)
     if _SARCASM.search(text):

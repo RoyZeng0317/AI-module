@@ -242,3 +242,8 @@ def test_advice_is_given_even_after_a_quiet_stretch():
 @pytest.mark.parametrize("message,need", [("你每次都講一樣的話", "complaint"), ("我沒有難過啦", "denied"), ("畢業了，很開心可是又很捨不得", "mixed")])
 def test_complaints_denials_and_mixed_feelings(message, need):
     assert empathy.read(message).need == need
+
+
+@pytest.mark.parametrize("message", ["我今天不開心", "我不開心", "我不快樂"])
+def test_unhappy_is_never_missed(message):
+    assert empathy.read(message).emotion != "happy" and empathy.read(message).need == "listen"

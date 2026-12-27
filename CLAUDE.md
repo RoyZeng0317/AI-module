@@ -136,7 +136,7 @@ draw.py` 是無條件式生圖 VAE（給圖片資料夾學畫類似風格，不�
 `empathy_model.py` 是從零訓練的小型 Transformer，只給分數；`empathy.py` 用規則處理否定、引用、別人的事、
 前幾輪的話題，再依「情緒 × 情境 × 需求」組出人工寫好的句子。新增情境改 `_SCENE_ROWS`。回覆要用推測語氣
 （「聽起來」），一次只問一個問題；使用者不想談就不追問，沒開口問就不給建議。危機判斷寧可多問，
-專線號碼改動前要先查官方資料。語音、影像之後把文字或分數交給 `empathy.respond()`。
+專線號碼改動前要先查官方資料。已知限制（隱晦的危機、多輪對話）見 `Agent/ErrorLog/2026-12-27-情緒與需求判斷.md`。語音、影像之後把文字或分數交給 `empathy.respond()`。
 
 ### 目錄現況（⚠️ 與 README.MD 描述不同步，以此為準）
 
@@ -262,7 +262,8 @@ python tranning/search_intent_data.py --evaluate           # 列出判斷錯的�
 
 # 情緒與需求判斷（見 to_do_list.md #67；資料約 185MB，不進版控；需要 pandas pyarrow opencc-python-reimplemented）
 python tranning/empathy_data.py --download
-python tranning/empathy_data.py --pretrain --minutes 50 && python tranning/empathy_data.py --train   # CPU 約 1.5 小時，--threads 限制核心數
+python tranning/empathy_data.py --pretrain --minutes 130   # CPU，--threads 限制核心數；可中斷後接續
+python tranning/empathy_data.py --train --epochs 3 && python tranning/empathy_data.py --train --epochs 3 --seed 1 --out-dir tranning/empathy_runs/second   # 每份約 17 分鐘
 python tranning/empathy_data.py --evaluate                 # 最後一次盲測題的成績，不要拿來挑版本
 
 # 區域指稱模型（YOLO 候選框 + 自訓視覺/文字對比學習，見 to_do_list 區域指稱相關條目）
