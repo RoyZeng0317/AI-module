@@ -32,6 +32,7 @@ memory/admin_*
 # 可重新下載/重新產生的訓練資料與訓練產物（不進版控）
 tranning/commonvoice_zhTW/
 tranning/commonvoice_tw/
+tranning/speech_training/
 tranning/gpt_chat_runs/
 tranning/gpt_pretrain_runs/
 tranning/gpt_code_pretrain_runs/
