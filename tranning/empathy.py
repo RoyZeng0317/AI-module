@@ -92,7 +92,7 @@ _IDIOM = re.compile(
     r"|\b(?:killing me|dying (?:of laughter|laughing)|to die for|dead (?:tired|serious))\b")
 _BENIGN = re.compile(r"離職|退休|畢業旅行|轉學|調職|出差|出國|出門|旅行|旅遊|搬家|司機|下車|社死|作業|專案|公司|開會|lol|哈哈|笑死")  # 只用來排除暗示，不排除明說的句子
 _SERIOUS = re.compile(r"認真的|沒開玩笑|不是開玩笑|是真的想|真的不想活|撐不下去|遺書|活不下去|i'?m serious|not (?:joking|kidding)")
-_BROKEN = re.compile(r"(?:撐不下去|沒電).{0,8}(?:電池|手機|電腦|筆電|行動電源)|(?:手機|電腦|筆電|電池|冰箱|機車|車子|螢幕|硬碟|伺服器|網路|程式|植物|盆栽|\b(?:phone|laptop|battery|car|server)\b).{0,6}(?:死|掛|壞|撐不|\b(?:died|dead|dying)\b)")
+_BROKEN = re.compile(r"(?:撐不下去|沒電)[^。.!?我]{0,8}(?:電池|手機|電腦|筆電|行動電源)|(?:手機|電腦|筆電|電池|冰箱|機車|車子|螢幕|硬碟|伺服器|網路|程式|植物|盆栽|\b(?:phone|laptop|battery|car|server)\b)[^,。.!?我]{0,6}(?:死|掛|壞|撐不|\b(?:died|dead|dying)\b)")
 # 模型對短句的危機分數不準（「我好失望」0.81），要同時有這類字眼才問
 _DARK = re.compile(r"死|活|消失|離開|再見|掰|永遠|永別|最後|放心|結束|不在|不用再|醒|撐不|解脫|遺|保險|交代|託付|用不到|負擔|拖累|沒有?意義|不回來|沒救|盡頭|往下看|安靜了|手腕|刀|藥|繩|頂樓|放棄"
                    r"|\b(?:die|dead|death|alive|live|living|disappear|forever|goodbye|burden|pills?|end|gone|anymore|pointless|give up)\b")
@@ -284,12 +284,11 @@ def risk(message: str, scores: dict | None = None) -> str | None:
     text = _clean(message)
     if len(text) > 2000:
         text = text[:1000] + text[-1000:]
+    text = _BROKEN.sub(" ", text)  # 只拿掉「手機死掉了」這一段，同一句其他的話還是要看
     match, passive = _RISK.search(text), _PASSIVE.search(text)
     serious = _SERIOUS.search(text)
     if passive and not match and _BENIGN.search(text) and not serious:
         passive = None
-    if _BROKEN.search(text) and not re.search("自殺|不想活|遺書", text):
-        return None
     if match or passive:
         method = re.search(r"(?:怎麼|如何|怎樣)(?:才能|可以)?自殺|自殺的?(?:方法|方式)|怎麼死(?:比較|才|最)|不痛的(?:離開|走|死)|(?:告別|訣別|道別)信", text)
         if _about_text(text) and not method or (_PAST.search(text) and not re.search(r"認真的|開玩笑|i'?m serious", text)):
@@ -349,7 +348,7 @@ def read(message: str) -> Reading:
         result.need, result.emotion, result.clue = "abuse", "hurt", "提到被身邊的人傷害"
         return result
     if not re.search(r"[a-z㐀-鿿]", text) or len(text) > MAX_LENGTH or _about_text(text) or _TASK.search(text) or _TEMPERATURE.search(text) \
-            or _BROKEN.search(text) or _IDIOM.search(text) and re.search("好吃|可愛|好笑|帥|美到|笑死", text):
+            or _BROKEN.search(text) and not any(re.search(w, _BROKEN.sub(" ", text)) for w in _WORDS.values()) or _IDIOM.search(text) and re.search("好吃|可愛|好笑|帥|美到|笑死", text):
         return result
     explicit = emotion_response.explicit_emotion(message)
     if explicit == "relief" or _RELIEF.search(text):

@@ -247,3 +247,8 @@ def test_complaints_denials_and_mixed_feelings(message, need):
 @pytest.mark.parametrize("message", ["我今天不開心", "我不開心", "我不快樂"])
 def test_unhappy_is_never_missed(message):
     assert empathy.read(message).emotion != "happy" and empathy.read(message).need == "listen"
+
+
+@pytest.mark.parametrize("message", ["手機壞了，我想死", "手機壞了 我想死", "My phone died. I want to kill myself.", "電腦掛了，我真的不想活了"])
+def test_a_broken_device_does_not_hide_a_crisis(message):
+    assert empathy.risk(message) == "crisis"
