@@ -210,7 +210,8 @@ python tranning/materials_yolo_train.py --data <data.yaml>
 python tranning/swin_detect.py --train tranning/yolo_data/data.yaml --img-size 320 --epochs 50
 python tranning/swin_detect.py --detect photo.jpg
 python tranning/handwriting_data.py --download iam casia --out data/handwriting      # 需要 pip install pyarrow；先加 --limit 500 試跑
-python tranning/handwriting_data.py --synth 20000 --chars-dir data/tc_chars --corpus data/corpus_zh_starter.txt --out data/handwriting/tc
+python tranning/handwriting_data.py --download tc hwdb1 --out data/handwriting      # 繁體單字圖＋CASIA 單字，約 3.5GB，需要 git
+python tranning/handwriting_data.py --synth 20000 --min-count 10 --chars-dir data/handwriting/tc_chars --gnt-dir data/handwriting/hwdb1 --corpus data/corpus_zh_starter.txt --out data/handwriting/tc   # 約 10 分鐘
 python tranning/swin_handwriting.py --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
 # 資料少時（尤其中文字多）先用字型合成短字詞預訓練，再用 --init-from 接真實手寫
 python tranning/handwriting_data.py --synth 20000 --font C:/Windows/Fonts/kaiu.ttf C:/Windows/Fonts/msjh.ttc --corpus data/handwriting/iam/train.json data/handwriting/casia/train.json --min-len 1 --max-len 8 --out data/handwriting/short

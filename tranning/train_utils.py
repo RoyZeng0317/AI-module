@@ -232,13 +232,13 @@ class GpuLimit:
 class Progress:
     """大資料集一輪要很久，每隔一段時間印一次進度與預估剩餘時間。"""
 
-    def __init__(self, epoch: int, steps: int, every: float = 60.0):
-        self.epoch, self.steps, self.every = epoch, steps, every
+    def __init__(self, epoch: int, steps: int, every: float = 60.0, done: int = 0):
+        self.epoch, self.steps, self.every, self.done = epoch, steps, every, done
         self.start = self.last = time.monotonic()
 
     def update(self, step: int, loss: float) -> None:
         now = time.monotonic()
         if now - self.last >= self.every and step < self.steps:
             self.last = now
-            left = (now - self.start) / step * (self.steps - step) / 60
+            left = (now - self.start) / (step - self.done) * (self.steps - step) / 60
             print(f"    epoch {self.epoch}  {step}/{self.steps}  loss={loss:.4f}  這一輪約剩 {left:.0f} 分鐘", flush=True)

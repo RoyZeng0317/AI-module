@@ -131,8 +131,8 @@ def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch, stem):
 
     def crash_after_first_epoch(path, data):
         real_save(path, data)
-        calls.append(path.name)
-        if path.name == "last.pt" and calls.count("last.pt") == 1:
+        if path.name == "last.pt" and data["history"] and not calls:
+            calls.append(path.name)
             raise KeyboardInterrupt
 
     monkeypatch.setattr(sh, "_save", crash_after_first_epoch)
@@ -153,6 +153,37 @@ def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch, stem):
     result = sh.read_page(page(), tmp_path / "out2", device="cpu")
     assert set(result) == {"text", "rotation", "confidence", "lines"}
     assert sh.read_page(np.full((200, 200), 255, np.uint8), tmp_path / "out2", device="cpu") ["text"] == ""
+
+
+@pytest.mark.parametrize("stop", ["mid-epoch", "validation"])
+def test_shutdown_inside_an_epoch_only_loses_the_last_steps(manifest, tmp_path, monkeypatch, capsys, stop):
+    first, val = manifest("zh", ["你好", "我們", "你們", "好我", "們你", "們好"]), manifest("en", ["ab"])
+    out, options = tmp_path / "out", {**OPTIONS, "batch_size": 1, "mix": 0.0}
+    real_save, real_evaluate, steps = sh._save, sh.evaluate, []
+
+    def shutdown(*args):
+        raise KeyboardInterrupt
+
+    def save(path, data):
+        real_save(path, data)
+        steps.append(data.get("step"))
+        if stop == "mid-epoch" and steps == [1, 2]:
+            shutdown()
+
+    monkeypatch.setattr(sh, "_save", save)
+    if stop == "validation":
+        monkeypatch.setattr(sh, "evaluate", shutdown)
+    with pytest.raises(KeyboardInterrupt):
+        sh.train([first], [val], out, epochs=2, save_every=0, **options)
+    monkeypatch.setattr(sh, "evaluate", real_evaluate)
+    before = steps[-1]
+    steps.clear()
+    history = sh.train([], [], out, resume=True, device="cpu", save_every=0)
+    assert [h["epoch"] for h in history] == [1, 2] and all(h["train_loss"] > 0 for h in history)
+    assert f"第 {before} 步接續" in capsys.readouterr().out
+    assert before == (2 if stop == "mid-epoch" else 6)
+    assert steps[:7 - before] == [*range(before + 1, 7), 6]          # 只跑剩下的步數，沒有從頭來
+    assert torch.load(out / "last.pt", weights_only=True)["scheduler"]["last_epoch"] == 12
 
 
 def test_init_from_keeps_known_characters_when_charset_changes(tmp_path):

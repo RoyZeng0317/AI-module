@@ -21,6 +21,7 @@
 import argparse
 import json
 import random
+import time
 import re
 import sys
 from collections import defaultdict
@@ -499,7 +500,9 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
           init_from: Path | None = None, device: str | None = None, stem: str = "deep",
-          overwrite: bool = False, gpu_memory: float = 1.0, gpu_load: float = 1.0) -> list[dict]:
+          overwrite: bool = False, gpu_memory: float = 1.0, gpu_load: float = 1.0,
+          save_every: float = 300.0) -> list[dict]:
+    """每 save_every 秒存檔一次；大資料集一輪要半小時以上，電腦隨時關機也只損失幾分鐘。"""
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     limit = GpuLimit(device, gpu_memory, gpu_load)
     out_dir = Path(out_dir)
@@ -564,7 +567,7 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
         scheduler.load_state_dict(last["scheduler"])
         scaler.load_state_dict(last["scaler"])
         history = last["history"]
-        best = min(h["val_cer"] for h in history)
+        best = min((h["val_cer"] for h in history), default=best)
     criterion = nn.CTCLoss(blank=BLANK, zero_infinity=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     # 留給 --evaluate 判斷測試句子有沒有在訓練時看過
@@ -572,11 +575,23 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
     print(f"{device}｜{len(records)} 行訓練／{len(val_records)} 行驗證｜{len(charset)} 個字｜"
           f"{sum(p.numel() for p in model.parameters()) / 1e6:.1f}M 參數", flush=True)
 
+    def save_last(step: int = 0, total: float = 0.0, count: int = 0) -> None:
+        """step 是這一輪已經跑完幾步，0 代表整輪（含驗證）都完成了。"""
+        _save(out_dir / "last.pt", {"model": model.state_dict(), "config": asdict(cfg), "charset": charset,
+                                    "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
+                                    "scaler": scaler.state_dict(), "history": history, "settings": settings,
+                                    "step": step, "total": total, "count": count})
+
+    done, total, count = (last.get("step", 0), last.get("total", 0.0), last.get("count", 0)) if last else (0, 0.0, 0)
+    if done:
+        print(f"從第 {len(history) + 1} 輪的第 {done} 步接續", flush=True)
     for epoch in range(len(history) + 1, s["epochs"] + 1):
         model.train()
-        total, count = 0.0, 0
-        progress = Progress(epoch, len(batches))
-        for step, (images, widths, targets, target_lengths, _, _) in enumerate(loader, 1):
+        steps = max(len(batches), done)
+        batches.batches = batches.batches[:steps - done]        # 分組本來就是隨機的，接續時跑剩下的步數就好
+        progress = Progress(epoch, steps, done=done)
+        saved = time.monotonic()
+        for step, (images, widths, targets, target_lengths, _, _) in enumerate(loader, done + 1):
             with torch.autocast("cuda", enabled=amp):
                 log_probs, lengths = model(images.to(device), widths.to(device))
             loss = criterion(log_probs.transpose(0, 1), targets.to(device), lengths, target_lengths.to(device))
@@ -593,6 +608,10 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
             count += len(images)
             progress.update(step, loss.item())
             limit.rest()
+            if time.monotonic() - saved >= save_every:
+                save_last(step, total, count)
+                saved = time.monotonic()
+        save_last(steps, total, count)          # 驗證也要幾分鐘，先存起來
         result = evaluate(model, val_records, charset, s["batch_size"], s["budget"], device, seen)
         history.append({"epoch": epoch, "train_loss": total / count, "val_cer": result["cer"],
                         "by_source": result["by_source"], "by_seen": result["by_seen"]})
@@ -600,12 +619,11 @@ def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path 
         if epoch == 1 or epoch % 5 == 0:
             for text, predicted in result["examples"][:2]:
                 print(f"    正確：{text}\n    辨識：{predicted}", flush=True)
-        core = {"model": model.state_dict(), "config": asdict(cfg), "charset": charset}
         if result["cer"] < best:
             best = result["cer"]
-            _save(out_dir / "best_model.pt", core)
-        _save(out_dir / "last.pt", {**core, "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
-                                    "scaler": scaler.state_dict(), "history": history, "settings": settings})
+            _save(out_dir / "best_model.pt", {"model": model.state_dict(), "config": asdict(cfg), "charset": charset})
+        done, total, count = 0, 0.0, 0
+        save_last()
         (out_dir / "history.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
     return history
 
