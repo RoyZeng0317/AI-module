@@ -7,7 +7,7 @@
     python -m tranning.imagegen.round3
 
 步驟：教材 → 第一階段 → 驗收第一階段（沒過就停） → 第二階段 → 生圖評分。
-中斷後再執行同一行指令，已完成的步驟會略過，沒做完的那一步重做。
+中斷後再執行同一行指令，已完成的步驟會略過，訓練到一半的從最後存檔的那一輪接續。
 結果在 tranning/imagegen/direct_runs/round3/result_*/：report.json、train.png、dev.png（與 test.png）。
 改了設定（圖塊數、訓練輪數）會用新的資料夾，不會拿舊的模型或舊的圖充數。
 dev 通過後才會開 test，避免用 test 反覆調整。

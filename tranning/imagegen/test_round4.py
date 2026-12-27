@@ -75,3 +75,35 @@ def test_run_trains_picks_settings_scores_and_resumes(source, tmp_path, monkeypa
 def test_missing_round3_is_explained(tmp_path):
     with pytest.raises(ValueError, match="第三輪"):
         r4.run(tmp_path / "r", source=tmp_path / "none")
+
+
+def test_training_resumes_after_a_shutdown(source, tmp_path):
+    """第 3 輪畫教材時關機；接續後只跑剩下的輪數，學習率也接得上。"""
+    data = source / "data"
+    redraw, epochs = r4.make_redraw(data / "val.json", variants=1, figures=10), []
+
+    def tracked(epoch, stop=None):
+        if epoch == stop:
+            raise KeyboardInterrupt
+        epochs.append(epoch)
+        return redraw(epoch)
+
+    def start(hook, out="m", lr=6e-4):
+        return direct_draw.train(data / "painter.json", data / "val.json", tmp_path / out, 0, 4, 32, lr, device="cpu",
+                                 tokenizer_from=source / "stage1_16", redraw=hook, max_text=16, **TINY)["painter"]
+
+    with pytest.raises(KeyboardInterrupt):
+        start(lambda e: tracked(e, 3))
+    progress = tmp_path / "m/painter_progress.pt"
+    assert epochs == [2] and progress.exists()
+    backup = progress.read_bytes()
+    result = start(tracked)
+    assert epochs == [2, 3, 4] and [h["epoch"] for h in result["history"]] == [1, 2, 3, 4]
+    assert result["best_val"] == min(h["val_loss"] for h in result["history"]) and not progress.exists()
+
+    for content, lr in ((b"broken", 6e-4), (backup, 1e-3)):  # 壞掉的進度檔、改過設定：都從頭訓練
+        (tmp_path / "m/config.json").unlink()
+        progress.write_bytes(content)
+        epochs.clear()
+        start(tracked, lr=lr)
+        assert epochs == [2, 3, 4]

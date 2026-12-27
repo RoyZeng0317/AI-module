@@ -26,6 +26,7 @@
 import argparse
 import hashlib
 import json
+import os
 import time
 import uuid
 from pathlib import Path
@@ -274,14 +275,36 @@ def _rest(started, pace, device):
         time.sleep((time.monotonic() - started) * (1 / pace - 1))
 
 
+def _save(data, path):
+    """先寫暫存檔再換名，寫到一半關機也不會留下壞檔。"""
+    temporary = path.with_name(path.name + ".tmp")
+    torch.save(data, temporary)
+    os.replace(temporary, path)
+
+
+def _load_progress(path, signature, device):
+    """讀回中斷時的進度；沒有、讀不了或設定不同都回傳 None（從頭訓練）。"""
+    if not path.exists():
+        return None
+    try:
+        saved = torch.load(path, map_location=device, weights_only=True)
+        if saved["signature"] == signature:
+            return saved
+        print("設定跟上次中斷時不同，從頭訓練", flush=True)
+    except Exception as exc:  # 檔案損壞時 torch 會丟出多種例外
+        print(f"進度檔讀不了（{type(exc).__name__}），從頭訓練", flush=True)
+    return None
+
+
 def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, patience, deadline, device, half=False,
-         pace=1.0, refresh=None):
+         pace=1.0, refresh=None, inputs=""):
     """共用訓練迴圈：只保留驗證 loss 最低的權重，連續 patience 輪沒進步就停。
 
     half：在 GPU 上用 bfloat16 省時間與記憶體。只給第二階段用；第一階段要把顏色與邊緣還原到
     很準，bfloat16 在接近 1 的地方每格約差 0.004，所以維持 float32。
     pace：顯示卡工作時間的比例；0.6 表示每一步算完後休息，讓使用率約為六成，溫度與風扇聲較低。
     refresh：refresh(輪數) 回傳那一輪的新教材，張數必須固定；第一輪用 train_set。
+    每輪結束都存進度，中斷後用相同設定再呼叫就會接續；inputs 是其他會影響訓練的內容（例如第一階段權重）。
     """
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     train_loader = DataLoader(train_set, batch_size, shuffle=True)
@@ -289,12 +312,23 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * len(train_loader))
     val_loader = DataLoader(val_set, batch_size)
     best, stale, history, reason = float("inf"), 0, [], "epochs"
+    progress = path.with_name(path.stem + "_progress.pt")
+    signature = json.dumps([epochs, batch_size, lr, len(train_set), inputs, [[k, *v.shape] for k, v in model.state_dict().items()]])
+    saved = _load_progress(progress, signature, device) if path.exists() else None
+    if saved:
+        model.load_state_dict(saved["model"])
+        opt.load_state_dict(saved["optimizer"])
+        schedule.load_state_dict(saved["schedule"])
+        best, stale, history = saved["best"], saved["stale"], saved["history"]
+        print(f"[{name}] 從第 {len(history) + 1} 輪接續", flush=True)
 
     def run(batch):
         with torch.autocast(device, dtype=torch.bfloat16, enabled=half and device == "cuda"):
             return step(*(t.to(device) for t in batch))
 
-    for epoch in range(1, epochs + 1):
+    for epoch in range(len(history) + 1, epochs + 1):
+        if stale >= patience:
+            break
         if refresh and epoch > 1:
             fresh = refresh(epoch)
             if len(fresh) != len(train_set):
@@ -321,9 +355,11 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
         print(f"[{name}] epoch {epoch:3d}  train={total / len(train_set):.4f}  val={val:.4f}", flush=True)
         if val < best:
             best, stale = val, 0
-            torch.save(model.state_dict(), path)
+            _save(model.state_dict(), path)
         else:
             stale += 1
+        _save({"signature": signature, "model": model.state_dict(), "optimizer": opt.state_dict(),
+               "schedule": schedule.state_dict(), "best": best, "stale": stale, "history": history}, progress)
         if stale >= patience:
             reason = "early_stopping"
             break
@@ -332,6 +368,7 @@ def _fit(name, model, step, train_set, val_set, path, epochs, batch_size, lr, pa
             break
     model.load_state_dict(torch.load(path, map_location=device, weights_only=True))
     model.eval()
+    progress.unlink(missing_ok=True)
     return {"best_val": best, "epochs_run": len(history), "stop_reason": reason, "history": history}
 
 
@@ -405,7 +442,8 @@ def train(manifest, val_manifest, out_dir=DEFAULT_OUT_DIR, tokenizer_epochs=60, 
     painter = PromptPainter(cfg, len(vocab) + 2).to(device)
     stage2 = _fit("逐塊作畫", painter, painter.loss, train_set, val_set, out_dir / "painter.pt",
                   painter_epochs, batch_size, lr, patience, deadline, device, half=True,
-                  pace=pace, refresh=refresh if redraw else None)
+                  pace=pace, refresh=refresh if redraw else None,
+                  inputs=hashlib.sha256((out_dir / "tokenizer.pt").read_bytes()).hexdigest())
 
     summary = {"device": device, "seconds": round(time.monotonic() - began, 1), "seed": seed,
                "parameters": sum(p.numel() for m in (tokenizer, painter) for p in m.parameters()),
