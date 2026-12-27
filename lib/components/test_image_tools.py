@@ -55,7 +55,7 @@ def test_model_prompt_refuses_what_the_model_never_learned(prompt):
 def test_trained_model_draws_a_new_picture_every_time(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(direct_draw, "is_trained", lambda: True)
-    monkeypatch.setattr(direct_draw, "generate", lambda prompts, save_to, seed: calls.append((prompts, seed)) or ["a.png"])
+    monkeypatch.setattr(direct_draw, "generate", lambda prompts, save_to, seed, device: calls.append((prompts, seed)) or ["a.png"])
     for _ in range(2):
         assert image_tools.run_image("model 畫一個藍色的星星") == ("已由直接生圖模型畫好「藍色星形」：a.png", "a.png")
     assert calls[0][0] == ["藍色星形"] and calls[0][1] != calls[1][1]

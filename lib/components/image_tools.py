@@ -68,8 +68,10 @@ def run_image(arg: str) -> tuple[str, Path | None]:
         from tranning.imagegen import direct_draw
         if not direct_draw.is_trained():
             return "直接生圖模型還沒有訓練好的版本。可以先用 /image <描述>，由程式畫圖。", None
-        wanted = model_prompt(prompt)  # 每次換 seed，同一句話才會畫出不同的圖
-        picture = direct_draw.generate([wanted], save_to=code_draw.new_folder(), seed=random.randrange(2**31))[0]
+        wanted = model_prompt(prompt)
+        # 每次換 seed，同一句話才會畫出不同的圖；CPU 約 1.3 秒，跟顯示卡一樣快，就不佔顯存
+        picture = direct_draw.generate([wanted], save_to=code_draw.new_folder(), seed=random.randrange(2**31),
+                                       device="cpu")[0]
         return f"已由直接生圖模型畫好「{wanted}」：{picture}", picture
     except Exception as exc:  # 看不懂描述、缺套件等，回報而不是讓 UI 崩潰
         return f"生圖失敗：{exc}", None
