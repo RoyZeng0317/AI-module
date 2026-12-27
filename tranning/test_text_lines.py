@@ -110,6 +110,19 @@ def test_cropped_line_is_level_tight_and_without_its_neighbours():
     assert abs((crop < 128).mean() * crop.size / (straight < 128).sum() - 1) < 0.2
 
 
+@pytest.mark.parametrize("covered", [0.3, 0.6, 0.8])
+def test_shadow_across_a_line_is_not_mistaken_for_a_blackboard(covered):
+    page, ends = slanted((0,))
+    line = line_between(*ends[0])
+    plain = tl.crop_line(page, line)
+    edge = int(120 + 900 * covered)
+    photo = page * 0.8
+    photo[:, :edge] *= 0.55
+    for image, name in ((photo, "紙"), (255 - photo, "黑板")):
+        crop = tl.crop_line(image.astype(np.uint8), line)
+        assert crop is not None and abs((crop < 128).sum() / (plain < 128).sum() - 1) < 0.2, name
+
+
 def test_light_writing_on_dark_and_ruled_paper():
     page, ends = slanted((0,))
     line = line_between(*ends[0])

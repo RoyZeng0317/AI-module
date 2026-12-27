@@ -798,9 +798,10 @@ def _dots(stats: np.ndarray, keep: np.ndarray, height: float) -> np.ndarray:
 
 def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     middle = strip.shape[0] // 2
-    core = strip[max(0, middle - round(height / 2)):middle + round(height / 2) + 1].astype(np.int16)
-    paper = np.median(core)
-    if paper - np.percentile(core, 2) < np.percentile(core, 98) - paper and paper < 160:      # 深底淺字
+    # 深底淺字要先反相。比的是筆畫比附近的紙亮還是暗，不是整行亮不亮：半行在陰影裡時，整行的亮度分布會騙人
+    local = strip.astype(np.int16) - cv2.medianBlur(strip, max(3, round(1.2 * height)) | 1)      # 筆畫佔不到一半，中位數就是紙
+    local = local[max(0, middle - round(height / 2)):middle + round(height / 2) + 1]
+    if np.percentile(local, 97) > 1.3 * -np.percentile(local, 3):
         strip = 255 - strip
     size = max(5, round(1.2 * height)) | 1               # 太小會把筆畫密的漢字當成底色
     ground = cv2.morphologyEx(cv2.medianBlur(strip, 3), cv2.MORPH_CLOSE, np.ones((size, size), np.uint8))
@@ -808,19 +809,21 @@ def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     flat = cv2.divide(strip, np.maximum(ground, 1), scale=255)
 
     core = flat[max(0, middle - round(height / 2)):middle + round(height / 2) + 1]
-    noise = 1.4826 * float(np.median(np.abs(core.astype(np.float32) - np.median(core))))
-    if np.median(core) - np.percentile(core, 1) < max(20, 5 * noise):
+    # 雜訊看相鄰像素的差別；跟整行的中位數比的話，陰影交界會被算成雜訊，整行就被丟掉
+    noise = 1.4826 * float(np.median(cv2.absdiff(core, cv2.medianBlur(core, 5))))
+    if np.median(core) - np.percentile(core, 1) < max(20, 4 * noise):
         return None
     threshold, _ = cv2.threshold(core, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     ink = (flat <= min(threshold, np.median(core) - max(12, 3 * noise))).astype(np.uint8)
 
     # 格線常比字淡很多，用寬鬆的門檻找；方格紙的直線會從頭到尾貫穿
-    faint = (flat < np.median(core) - max(8, 3 * noise)).astype(np.uint8)
+    spread = 1.4826 * float(np.median(np.abs(core.astype(np.float32) - np.median(core))))
+    faint = (flat < np.median(core) - max(8, 3 * spread)).astype(np.uint8)
     rule = _find_rules(faint, height, around)
     rule |= cv2.morphologyEx(cv2.dilate(faint, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN,
                              np.ones((round(0.95 * strip.shape[0]), 1), np.uint8))
     rule &= faint
-    if height >= 30 and rule.any():                      # 字太小時格線和筆畫糊在一起，硬擦會連字一起擦掉
+    if height >= 40 and rule.any():                      # 字太小時格線和筆畫糊在一起，硬擦會連字一起擦掉
         stroke = flat < np.median(flat[rule > 0]) - 40   # 明顯比格線深的是跨過格線的筆畫
         rule = cv2.dilate(rule, np.ones((3, 3), np.uint8)) & ~stroke
         flat[rule > 0] = np.median(core)
