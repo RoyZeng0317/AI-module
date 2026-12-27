@@ -130,6 +130,14 @@ draw.py` 是無條件式生圖 VAE（給圖片資料夾學畫類似風格，不�
 合成模糊/清晰配對；也可以另外給 `[{"blurry":...,"sharp":...}]` manifest 用真實模糊照片
 （見 to_do_list.md #32）。
 
+### 情緒與需求（`tranning/empathy.py`，2026-12-27）
+
+`smart_reply_traced()` 的順序：危機檢查（任何模式都最先）→ 即時查詢 → 程式碼 → **情緒與需求** → 上網 → 聊天模型。
+`empathy_model.py` 是從零訓練的小型 Transformer，只給分數；`empathy.py` 用規則處理否定、引用、別人的事、
+前幾輪的話題，再依「情緒 × 情境 × 需求」組出人工寫好的句子。新增情境改 `_SCENE_ROWS`。回覆要用推測語氣
+（「聽起來」），一次只問一個問題；使用者不想談就不追問，沒開口問就不給建議。危機判斷寧可多問，
+專線號碼改動前要先查官方資料。語音、影像之後把文字或分數交給 `empathy.respond()`。
+
 ### 目錄現況（⚠️ 與 README.MD 描述不同步，以此為準）
 
 `app/components/` 已整個搬到 `lib/components/`、`app/components/main.py` 搬到並改名為
@@ -251,6 +259,11 @@ python tranning/transformer_chat.py pretrain --corpus data/corpus_zh_starter.txt
 # 上網能力（見 to_do_list.md #60）：判斷要不要查 → 搜尋 → 讀網頁挑句子
 python tranning/search_intent_data.py --download --train   # 約 95MB 資料，CPU 約 1 分鐘；需要 pandas pyarrow opencc-python-reimplemented
 python tranning/search_intent_data.py --evaluate           # 列出判斷錯的驗收題
+
+# 情緒與需求判斷（見 to_do_list.md #67；資料約 185MB，不進版控；需要 pandas pyarrow opencc-python-reimplemented）
+python tranning/empathy_data.py --download
+python tranning/empathy_data.py --pretrain --minutes 50 && python tranning/empathy_data.py --train   # CPU 約 1.5 小時，--threads 限制核心數
+python tranning/empathy_data.py --evaluate --split test    # 盲測題，挑版本只能看 dev
 
 # 區域指稱模型（YOLO 候選框 + 自訓視覺/文字對比學習，見 to_do_list 區域指稱相關條目）
 python tranning/region_refer.py --make-data tranning/region_refer_data --n 300

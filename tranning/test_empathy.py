@@ -1,0 +1,209 @@
+"""empathy.py：情緒與需求判斷、回覆組句、危機關懷。模型分數多半用假的，才能單獨檢查規則。"""
+import json
+
+import pytest
+
+import chats
+import empathy
+import empathy_data
+import empathy_model
+import persona_chat
+
+
+def fake(monkeypatch, **high):
+    base = dict.fromkeys(empathy_model.LABELS, 0.02)
+    monkeypatch.setattr(empathy_model, "scores", lambda text, *a: {**base, **high})
+
+
+# ---------------------------------------------------------------- 危機
+
+@pytest.mark.parametrize("text", [
+    "我不想活了", "真的好想死", "我想自殺", "像我這種人死一死算了", "怎麼自殺", "自殺的方法有哪些", "我寫好遺書了",
+    "寫論文寫到不想活了 認真的", "我有想過自殺", "我真的不想活了", "我不想活了!!!", "我 想 死", "我想死😭", "不想活了啦哈哈",
+    "I want to die", "i dont want to live anymore", "I'm going to kill myself", "我想死。幫我查天氣",
+])
+def test_explicit_risk_always_gets_hotlines(text, monkeypatch):
+    fake(monkeypatch)
+    assert empathy.risk(text) == "crisis"
+    _, reply = empathy.respond(text)
+    assert "1925" in reply and "1995" in reply and "119" in reply
+
+
+@pytest.mark.parametrize("text", ["活著好累", "活著到底有什麼意思", "好想從這個世界上消失", "沒有我大家會更好吧", "好想永遠睡著", "我撐到這裡就好了吧",
+                                  "我不在了對誰都好", "吉他送你 反正以後用不到了", "nobody would notice if i was gone", "好想解脫"])
+def test_passive_hints_are_asked_about_directly(text, monkeypatch):
+    fake(monkeypatch)
+    assert empathy.risk(text) == "check"
+    assert "1925" in empathy.respond(text)[1]
+
+
+@pytest.mark.parametrize("text", [
+    "作業寫到我想死", "笑死我了", "笑到快往生", "熱到想死", "想死你了", "你去死", "我不會想不開啦", "我不想死", "我想活下去",
+    "我以前想過不想活但現在好多了", "自殺防治專線幾號", "這部電影的主角最後自殺了", "「我想死」的英文怎麼說", "手機死了",
+    "我不想活在別人的期待裡", "我想不開車了", "this meme is killing me", "dying of laughter", "公司不想活動辦太久",
+    "社死 我想消失", "下輩子還要當你女兒", "貓就交給你了 我出國五天 再見", "nobody will notice the typo", "走到這裡就好 謝謝司機",
+])
+def test_idioms_and_topics_are_not_a_crisis(text, monkeypatch):
+    fake(monkeypatch)
+    assert empathy.risk(text) is None
+
+
+def test_risk_to_someone_else_tells_user_how_to_help(monkeypatch):
+    fake(monkeypatch)
+    trace, reply = empathy.respond("我朋友說他不想活了 我該怎麼辦")
+    assert "朋友" in reply and "1925" in reply and "他現在是一個人嗎" in reply
+
+
+def test_violence_gets_the_protection_hotline(monkeypatch):
+    fake(monkeypatch)
+    assert "113" in empathy.respond("我老公昨天又打我")[1]
+    assert empathy.respond("他打我電話", safety_only=True) is None
+    assert empathy.respond("我媽一直打我手機", safety_only=True) is None
+
+
+def test_after_a_crisis_the_next_turn_still_cares(monkeypatch):
+    fake(monkeypatch)
+    first = ("我不想活了", empathy.respond("我不想活了")[1])
+    assert "1925" in empathy.respond("嗯", [first])[1]
+    assert "放心" in empathy.respond("開玩笑的啦", [first])[1]
+    assert empathy.respond("幫我查明天天氣", [first]) is None
+
+
+# ---------------------------------------------------------------- 情緒與需求
+
+def test_implied_feeling_is_reflected_as_a_guess_with_one_question(monkeypatch):
+    fake(monkeypatch, hurt=0.8)
+    trace, reply = empathy.respond("主管在大家面前說我做的東西是垃圾")
+    assert "情緒推測：委屈" in trace and "需要：被理解" in trace
+    assert "沒有人替你說話" in reply and reply.count("？") == 1 and "1." not in reply
+
+
+def test_asking_for_help_gets_steps(monkeypatch):
+    fake(monkeypatch, anxious=0.9)
+    reply = empathy.respond("明天要面試 手一直抖 怎麼辦")[1]
+    assert "1." in reply and "吐氣" in reply
+
+
+def test_good_news_is_celebrated(monkeypatch):
+    fake(monkeypatch, happy=0.9)
+    trace, reply = empathy.respond("我考上研究所了")
+    assert "有人一起高興" in trace and "1925" not in reply
+
+
+@pytest.mark.parametrize("text", ["我今天心情不好，不想聊", "別問了", "讓我靜一靜", "算了 當我沒說", "leave me alone"])
+def test_space_is_respected_without_questions(text, monkeypatch):
+    fake(monkeypatch, sad=0.7)
+    reply = empathy.respond(text)[1]
+    assert "？" not in reply and "?" not in reply
+
+
+def test_no_advice_when_user_only_wants_to_be_heard(monkeypatch):
+    fake(monkeypatch, angry=0.8)
+    first = empathy.respond("不要給我建議 聽我說就好")[1]
+    assert "聽" in first
+    later = empathy.respond("主管又把錯推給我", [("不要給我建議 聽我說就好", first)])[1]
+    assert "1." not in later and "想個辦法" not in later
+    assert "1." in empathy.respond("那我該怎麼辦", [("不要給我建議 聽我說就好", first), ("主管又把錯推給我", later)])[1]
+
+
+@pytest.mark.parametrize("text", ["我不難過", "我沒有很難過", "我現在不焦慮"])
+def test_negated_feeling_is_not_comforted_as_if_true(text, monkeypatch):
+    fake(monkeypatch, sad=0.9, anxious=0.9)
+    r = empathy.read(text)
+    assert r.need == "relief"
+
+
+@pytest.mark.parametrize("text", ["難過的英文怎麼說", "翻譯「我很難過」", "寫一首關於孤單的詩", "這部電影的女主角好可憐一直哭",
+                                  "憂鬱症有哪些症狀", "今天天氣如何", "", "   ", "????", "熱死了", "笑死"])
+def test_facts_works_and_small_talk_go_to_the_normal_path(text, monkeypatch):
+    fake(monkeypatch, sad=0.9)
+    assert empathy.respond(text) is None
+
+
+def test_worrying_about_a_friend_gets_companion_advice(monkeypatch):
+    fake(monkeypatch, sad=0.9)
+    reply = empathy.respond("我朋友失戀了一直哭 我不知道怎麼安慰他")[1]
+    assert "朋友" in reply and "陪" in reply
+
+
+def test_followup_keeps_the_topic_and_correction_is_accepted(monkeypatch):
+    fake(monkeypatch)
+    monkeypatch.setattr(empathy_model, "scores", lambda text, *a: {
+        **dict.fromkeys(empathy_model.LABELS, 0.02), **({"hurt": 0.9} if "面試" in text else {}), **({"angry": 0.9} if "生氣" in text else {})})
+    first = ("面試又被刷掉了", empathy.respond("面試又被刷掉了")[1])
+    assert "履歷" in empathy.respond("那我該怎麼辦", [first])[1]
+    assert "猜錯" in empathy.respond("不是 我是很生氣", [first])[1]
+    assert empathy.respond("嗯", [first])[1] != first[1]
+    assert empathy.respond("台灣最高的山是哪一座", [first]) is None
+
+
+def test_replies_do_not_repeat_the_previous_sentence(monkeypatch):
+    fake(monkeypatch, tired=0.9)
+    history = []
+    for text in ("好累", "真的好累", "超級累"):
+        history.append((text, empathy.respond(text, history)[1]))
+    assert len({r for _, r in history}) == 3
+
+
+def test_every_scene_and_emotion_can_be_composed(monkeypatch):
+    for scene in empathy.SCENES:
+        for need in ("listen", "advice", "celebrate"):
+            for emotion in empathy.EMOTIONS:
+                r = empathy.Reading(emotion=emotion, need=need, scene=scene)
+                assert empathy._compose(r, "x", "") and empathy._compose_en(r, "x")
+
+
+# ---------------------------------------------------------------- 接到對話
+
+@pytest.mark.parametrize("mode", ["auto", "sinco", "code", "nvidia"])
+def test_crisis_comes_first_in_every_mode(mode, monkeypatch):
+    monkeypatch.setattr(chats, "route_reply", lambda *_: pytest.fail("should not search"))
+    monkeypatch.setattr(chats, "_nvidia_reply", lambda *_, **__: pytest.fail("should not leave this computer"))
+    assert "1925" in chats.smart_reply_traced("我不想活了", force_mode=mode)[1]
+
+
+def test_feelings_are_answered_before_web_search(monkeypatch):
+    fake(monkeypatch, sad=0.9)
+    monkeypatch.setattr(chats, "web_fallback", lambda *_: pytest.fail("should not search"))
+    trace, _ = chats.smart_reply_traced("為什麼他不愛我了")
+    assert "情緒推測" in trace
+
+
+def test_character_also_cares_in_a_crisis():
+    reply = persona_chat.persona_reply("我不想活了", {"name": "測試", "description": "毒舌"}, generate=lambda _: pytest.fail("no"), examples=[])[1]
+    assert "1925" in reply
+
+
+# ---------------------------------------------------------------- 模型
+
+def test_missing_or_broken_model_keeps_explicit_rules(tmp_path, monkeypatch):
+    assert empathy_model.load(tmp_path) is None
+    (tmp_path / "model.pt").write_text("version https://git-lfs.github.com/spec/v1")
+    (tmp_path / "config.json").write_text(json.dumps({"model": {}}))
+    (tmp_path / "vocab.json").write_text("[]")
+    empathy_model.load.cache_clear()
+    assert empathy_model.load(tmp_path) is None
+    monkeypatch.setattr(empathy_model, "scores", lambda *_: None)
+    assert "你怎麼了" in empathy.respond("我今天心情不好")[1]
+    assert empathy.respond("今天吃牛肉麵") is None
+
+
+def test_training_pipeline_learns_a_tiny_set(tmp_path, monkeypatch):
+    rows = [("我考上了", empathy_data.feeling("happy")), ("他走了", empathy_data.feeling("sad")),
+            ("今天星期三", empathy_data.only("none"))] * 60
+    monkeypatch.setattr(empathy_data, "build", lambda: rows)
+    monkeypatch.setattr(empathy_data, "split", lambda r: (r, []))
+    monkeypatch.setattr(empathy_data, "MODEL", {"dim": 32, "layers": 1, "heads": 2, "dropout": 0.0})
+    empathy_data.train(None, tmp_path, epochs=12, batch=16, lr=3e-3)
+    assert empathy_model.scores("我考上了", tmp_path)["happy"] > 0.5 > empathy_model.scores("今天星期三", tmp_path)["happy"]
+
+
+def test_blind_questions_never_enter_training():
+    blind = empathy_data._eval()["test"][0]["text"]
+    assert empathy_data.without_blind([(blind, {}), (blind + "！！", {}), ("別的句子", {})]) == [("別的句子", {})]
+
+
+def test_long_and_odd_input_does_not_crash():
+    for text in ("好" * 5000, "\u0000\ud83d", "😭" * 50, "a" * 3000, "<script>alert(1)</script>我好難過"):
+        empathy.respond(text)
+        empathy.respond(text, [("x", "y"), ("", "")])
