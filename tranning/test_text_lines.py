@@ -203,6 +203,15 @@ def test_dot_above_a_letter_is_kept_but_the_line_above_is_not():
     assert 8 <= after.shape[0] - before.shape[0] <= 20
 
 
+def test_one_long_tail_does_not_shrink_the_whole_line():
+    page, ends = slanted((0,))
+    line = line_between(*ends[0])
+    y = round(line.middle[1])
+    before = tl.crop_line(page, line).shape[0]
+    cv2.line(page, (900, y), (900, y + 64), 0, 4)
+    assert tl.crop_line(page, line).shape[0] <= before + 18
+
+
 def test_desk_beside_the_writing_is_not_read():
     page, ends = slanted((0,))
     page[:, :100] = 60

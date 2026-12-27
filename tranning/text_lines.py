@@ -851,6 +851,8 @@ def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     left, top = kept[:, cv2.CC_STAT_LEFT].min(), kept[:, cv2.CC_STAT_TOP].min()
     right = (kept[:, cv2.CC_STAT_LEFT] + kept[:, cv2.CC_STAT_WIDTH]).max()
     bottom = (kept[:, cv2.CC_STAT_TOP] + kept[:, cv2.CC_STAT_HEIGHT]).max()
+    # 一筆拖得很長的尾巴會讓整行縮小、字變得太小，所以高度最多取行高的 1.35 倍
+    top, bottom = max(top, middle - round(0.68 * height)), min(bottom, middle + round(0.68 * height) + 1)
     pad = max(3, round((bottom - top) * 0.12))           # 跟訓練資料的留白比例一致
     flat = np.pad(flat, pad, constant_values=255)
     return flat[top:bottom + 2 * pad, left:right + 2 * pad]
