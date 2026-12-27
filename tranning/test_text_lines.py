@@ -206,6 +206,24 @@ def test_close_up_replaces_fragments_but_not_real_lines(monkeypatch):
     assert tl.find_lines(None, np.zeros((1000, 1000), np.uint8)) == full
 
 
+def test_two_tight_lines_seen_as_one_are_split_but_a_tall_equation_is_not(monkeypatch):
+    page = np.full((900, 1100), 255, np.uint8)
+    ink = written(900, 60)
+    for y in (50, 150, 250, 350, 450, 516):
+        page[y:y + 60, 100:1000] = ink
+    normal = [line_between((100, y + 30), (1000, y + 30)) for y in (50, 150, 250, 350)]
+    merged = line_between((100, 513), (1000, 513), 126.0)
+    flat = line_between((100, 700), (1000, 700), 12.0)
+    monkeypatch.setattr(tl, "_find_at", lambda m, g, side, t: [] if side < 500 else normal + [merged, flat])
+    lines = tl.find_lines(None, page)
+    assert [round(l.middle[1], -1) for l in lines] == [80, 180, 280, 380, 480, 550]
+    assert all(50 < l.height < 72 for l in lines)
+    page[450:900] = 255
+    cv2.line(page, (100, 513), (1000, 513), 0, 4)                   # 分數：中間是一條橫線
+    page[455:500, 300:500:40] = page[525:570, 300:500:40] = 0
+    assert len(tl.find_lines(None, page)) == 5
+
+
 def test_read_page_uses_the_line_model_and_falls_back_to_rules(monkeypatch):
     page, ends = slanted()
     monkeypatch.setattr(tl, "load", lambda *a, **k: "model")

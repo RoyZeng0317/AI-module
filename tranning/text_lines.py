@@ -604,7 +604,40 @@ def find_lines(model: LineFinder, gray: np.ndarray, threshold: float = 0.5) -> l
         whole = [l for l in inside if l.right - l.left > 0.5 * (big.right - big.left)]
         if len(whole) < 2:                               # 兩行以上完整的小字，不能併成一行大字
             lines = [l for l in lines if l not in inside] + [big]
+    if len(lines) >= 4:                                  # 夠多行才知道這一頁的字通常多高
+        usual = float(np.median([l.height for l in lines]))
+        lines = [part for l in lines if l.height > 0.4 * usual
+                 for part in (_split(gray, l) if l.height > 1.4 * usual else [l])]
     return reading_order(lines)
+
+
+def _split(gray: np.ndarray, line: Line) -> list[Line]:
+    """行距很小時兩行會被當成一行；拉平後中間有一條幾乎沒有筆畫的空隙，就從那裡切開。"""
+    strip, height, _ = _level_strip(gray, line)
+    top = strip.shape[0] // 2 - round(0.75 * height)
+    strip = strip[max(0, top):strip.shape[0] - max(0, top)]
+    if height < 16 or strip.shape[1] < 6 * height:       # 短的多半是分數，不是兩行字
+        return [line]
+    size = round(height) | 1
+    flat = cv2.divide(strip, np.maximum(cv2.morphologyEx(strip, cv2.MORPH_CLOSE, np.ones((size, size), np.uint8)), 1), scale=255)
+    threshold, _ = cv2.threshold(flat, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    ink = flat <= threshold
+    rows = np.convolve(ink.mean(1), np.ones(3) / 3, "same")
+    a, b = round(0.35 * len(rows)), round(0.65 * len(rows))
+    cut = a + int(rows[a:b].argmin())
+    halves = ink[:cut], ink[cut:]
+    # 兩半都要從頭到尾有字；只有一段有字的是上標、分子
+    pieces = 12
+    filled = [np.mean([part.any() for part in np.array_split(half, pieces, axis=1)]) for half in halves]
+    if rows[cut] > 0.3 * min(rows[:cut].max(), rows[cut:].max()) or min(filled) < 0.6:
+        return [line]
+    unit = line.height / height
+    parts = []
+    for half, start in ((halves[0], 0), (halves[1], cut)):
+        used = np.flatnonzero(half.mean(1) > 0.15 * rows.max())
+        middle = start + (used[0] + used[-1]) / 2 - (len(rows) - 1) / 2
+        parts.append(Line(line.xs, line.curve(line.xs) + middle * unit, float(used[-1] - used[0] + 1) * unit))
+    return parts
 
 
 def _find_at(model: LineFinder, gray: np.ndarray, side: int, threshold: float) -> list[Line]:
@@ -689,7 +722,7 @@ def _gutter(lines: list[Line]) -> float | None:
         if min(len(left), len(right)) < 3:
             continue
         # 「apple　蘋果」這種單字表每段都很短，而且左右一一對齊，要一列一列橫著讀，不算兩欄
-        paired = np.mean([any(abs(_level(l, middle) - _level(o, middle)) < 0.3 * l.height for o in right) for l in left])
+        paired = np.mean([any(abs(_level(l, middle) - _level(o, middle)) < 0.4 * l.height for o in right) for l in left])
         short = any(np.median([(l.right - l.left) / l.height for l in side]) < 5 for side in (left, right))
         if not (short and paired > 0.6):
             return middle
@@ -705,8 +738,8 @@ def _by_rows(lines: list[Line], level: dict[int, float]) -> list[Line]:
     return [line for row in rows for line in sorted(row, key=lambda line: line.left)]
 
 
-def crop_line(gray: np.ndarray, line: Line, size: int = 80) -> np.ndarray | None:
-    """沿著中線把一行拉平、去陰影、擦掉別行的筆畫與格線，再裁緊。沒有筆畫時回傳 None。"""
+def _level_strip(gray: np.ndarray, line: Line, size: int = 80) -> tuple[np.ndarray, float, int]:
+    """沿著中線把一行拉平，上下各取 1.1 倍行高。回傳 (影像, 影像裡的行高, 左右各多取了幾個像素)。"""
     unit = max(1.0, line.height / size)                  # 每個輸出像素對應原圖幾個像素
     height = line.height / unit
     reach, around = round(1.1 * height), round(height)
@@ -719,8 +752,12 @@ def crop_line(gray: np.ndarray, line: Line, size: int = 80) -> np.ndarray | None
     offsets = np.arange(-reach, reach + 1)[:, None] * unit
     grid = (t + offsets * normal[0]).astype(np.float32), (ys + offsets * normal[1]).astype(np.float32)
     source = gray if unit < 1.5 else cv2.GaussianBlur(gray, (0, 0), unit * 0.4)      # 縮小前先模糊，細筆畫才不會斷
-    strip = cv2.remap(source, *grid, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    return _clean(strip, height, around)
+    return cv2.remap(source, *grid, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE), height, around
+
+
+def crop_line(gray: np.ndarray, line: Line) -> np.ndarray | None:
+    """把一行拉平、去陰影、擦掉別行的筆畫與格線，再裁緊。沒有筆畫時回傳 None。"""
+    return _clean(*_level_strip(gray, line))
 
 
 def _find_rules(ink: np.ndarray, height: float, around: int) -> np.ndarray:
@@ -806,7 +843,7 @@ def _clean(strip: np.ndarray, height: float, around: int) -> np.ndarray | None:
     others = (stats[:, cv2.CC_STAT_AREA] >= least) & ~keep
     others[0] = False
     near = cv2.dilate(others[labels].astype(np.uint8), np.ones((5, 5), np.uint8))
-    flat[(near > 0) & ~keep[labels]] = 255
+    flat[(near > 0) & ~keep[labels]] = np.median(core)
     kept = stats[keep]
     left, top = kept[:, cv2.CC_STAT_LEFT].min(), kept[:, cv2.CC_STAT_TOP].min()
     right = (kept[:, cv2.CC_STAT_LEFT] + kept[:, cv2.CC_STAT_WIDTH]).max()
