@@ -175,6 +175,7 @@ python -m tranning.imagegen.direct_draw --generate "紅色圓形" --out-dir tran
 python -m tranning.imagegen.round3
 python -m tranning.imagegen.round4   # 第四輪：沿用第三輪的第一階段，只重練第二階段
 python -m tranning.imagegen.round5   # 第五輪：從第四輪繼續練，加強星形、十字、愛心、正方形
+python -m tranning.imagegen.round6   # 第六輪：形狀和顏色分開學（split_color，只適用白底單色圖形）
 
 # 模糊變清晰（只需要一個清晰圖片資料夾，自動合成模糊配對，見 to_do_list.md #32）
 python lib/img.py --train-deblur path/to/sharp_photos/ --epochs 100
