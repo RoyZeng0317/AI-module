@@ -35,6 +35,7 @@ import torch.nn as nn
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset, Sampler
 
+import text_lines
 from OCR import BLANK, _edit_distance
 from swin_detect import warmup_cosine
 from train_utils import GpuLimit, Progress, fraction, limit_cpu, open_image, positive_int, run_cli
@@ -851,7 +852,7 @@ def read_page(image: Path | np.ndarray, out_dir: Path = DEFAULT_OUT_DIR, device:
     gray = load_gray(image) if not isinstance(image, np.ndarray) else image
     result = _read(gray, model, charset, single_line)
     # 行數多得不合理時多半是背景紋路，不值得再花三倍時間
-    if single_line or not 0 < len(result["lines"]) <= 60 or result["confidence"] >= SURE:
+    if single_line or len(result["lines"]) > 60 or result["confidence"] >= SURE:
         return result
     # 信心偏低可能是照片拍倒或拍橫了，其他三個方向也讀讀看，明顯比較好才採用
     size = len(result["text"])
@@ -862,20 +863,30 @@ def read_page(image: Path | np.ndarray, out_dir: Path = DEFAULT_OUT_DIR, device:
     return result
 
 
-def _read(gray: np.ndarray, model, charset: list[str], single_line: bool) -> dict:
+def _crops(gray: np.ndarray, single_line: bool, device: str) -> list[tuple[tuple[int, int, int, int], np.ndarray]]:
+    """整頁 → [(位置, 拉平裁緊的一行)]。優先用學出來的切行模型，沒有模型才用規則。"""
     if single_line:
-        gray, boxes = flatten_background(gray), [(0, 0, gray.shape[1], gray.shape[0])]
-    else:
+        return [((0, 0, gray.shape[1], gray.shape[0]), flatten_background(gray))]
+    finder = text_lines.load(device=device)
+    if finder is None:
         gray, boxes = segment_lines(gray)
+        return [(box, gray[box[1]:box[3], box[0]:box[2]]) for box in boxes]
+    if min(gray.shape) < 8:
+        raise ValueError(f"圖片太小：{gray.shape[1]}x{gray.shape[0]}")
+    crops = ((line.box, text_lines.crop_line(gray, line)) for line in text_lines.find_lines(finder, gray))
+    return [(box, crop) for box, crop in crops if crop is not None]
+
+
+def _read(gray: np.ndarray, model, charset: list[str], single_line: bool) -> dict:
     lines = []
     target = next(model.parameters()).device
-    for x1, y1, x2, y2 in boxes:
-        images, widths = to_batch([normalize_line(gray[y1:y2, x1:x2], READ_MAX_WIDTH)])
+    for box, crop in _crops(gray, single_line, str(target)):
+        images, widths = to_batch([normalize_line(crop, READ_MAX_WIDTH)])
         with torch.no_grad():
             log_probs, _ = model(images.to(target), widths.to(target))
         chars = decode(log_probs[0].cpu(), charset)
         if chars:
-            lines.append({"text": "".join(c["char"] for c in chars), "box": [x1, y1, x2, y2],
+            lines.append({"text": "".join(c["char"] for c in chars), "box": list(box),
                           "confidence": round(sum(c["confidence"] for c in chars) / len(chars), 4), "chars": chars})
     scores = [c["confidence"] for line in lines for c in line["chars"]]
     return {"text": join_lines([l["text"] for l in lines]), "rotation": 0,

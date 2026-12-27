@@ -222,6 +222,7 @@ python tranning/handwriting_data.py --synth 20000 --font C:/Windows/Fonts/kaiu.t
 python tranning/swin_handwriting.py --resume          # 中斷後接續
 # 顯示卡只用約一半顯存、放慢步調降低噪音（--resume 時也要再加）：--gpu-memory 0.5 --gpu-load 0.6；CPU 預設最多用四成核心（--cpu 0.4）
 python tranning/swin_handwriting.py --read page.jpg   # 讀整頁；--json 附每個字的信心與候選字
+python tranning/text_lines.py --show page.jpg --save boxes.png   # 只看文字行找得對不對；這個小模型（約 2MB）附在專案裡
 
 # 影像分類 data leakage 檢查與分層＋分組 k-fold（見 to_do_list.md #52）
 # 路徑請直接寫實際資料夾，不要保留角括號（PowerShell 會把 < 當運算子報錯，見 ErrorLog 2026-11-11）
@@ -372,7 +373,7 @@ AI-module/
 │   ├── shape_vision/               # __init__  camera  gui  pipeline
 │   └── tests/test_pipeline.py
 ├── tranning/                       # sinco 模型訓練
-│   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py   # Swin 骨幹／偵測／手寫辨識／資料（#55）
+│   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py  text_lines.py   # Swin 骨幹／偵測／手寫辨識／資料／找文字行（#55）
 │   ├── chats.py                    # seq2seq 聊天/程式碼模型 + smart_reply()
 │   ├── transformer_chat.py  character_model.py  reward_model.py  embedding_model.py
 │   ├── train_gui.py  train_utils.py  train_grpo.py  prompt_gui.py  bpe_tokenizer.py
