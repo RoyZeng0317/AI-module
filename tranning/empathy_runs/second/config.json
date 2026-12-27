@@ -1,0 +1,10 @@
+{
+  "model": {
+    "dim": 192,
+    "layers": 4,
+    "heads": 4,
+    "dropout": 0.1
+  },
+  "train_rows": 159336,
+  "epochs": 3
+}

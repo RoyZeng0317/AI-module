@@ -263,7 +263,7 @@ python tranning/search_intent_data.py --evaluate           # 列出判斷錯的�
 # 情緒與需求判斷（見 to_do_list.md #67；資料約 185MB，不進版控；需要 pandas pyarrow opencc-python-reimplemented）
 python tranning/empathy_data.py --download
 python tranning/empathy_data.py --pretrain --minutes 50 && python tranning/empathy_data.py --train   # CPU 約 1.5 小時，--threads 限制核心數
-python tranning/empathy_data.py --evaluate --split test    # 盲測題，挑版本只能看 dev
+python tranning/empathy_data.py --evaluate                 # 最後一次盲測題的成績，不要拿來挑版本
 
 # 區域指稱模型（YOLO 候選框 + 自訓視覺/文字對比學習，見 to_do_list 區域指稱相關條目）
 python tranning/region_refer.py --make-data tranning/region_refer_data --n 300

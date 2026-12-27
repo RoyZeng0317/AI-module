@@ -9,7 +9,8 @@
   PsyQA 中文心理求助貼文（MIT；原作者限研究用途）、SMP2020 微博情緒（Apache 2.0）、
   Chinese Multi-Emotion Dialogue 繁中對話（MIT）、EmpatheticDialogues 英文情境（CC BY-NC）、
   GoEmotions（Apache 2.0）、LCCC 閒聊（MIT）、百科問答（Apache 2.0）、data/empathy/authored.txt 自編口語句。
-data/empathy/eval.json 是另一個模型獨立出的題目，永遠不放進訓練。
+data/empathy/labeled.json 是前兩次盲測用過的題目，看過答案後就改當訓練資料；
+data/empathy/eval.json 是最後一次盲測題，永遠不放進訓練，也不拿來挑版本。
 """
 import argparse
 import gzip
@@ -32,6 +33,7 @@ import empathy_model as em  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "empathy" / "raw"
 AUTHORED = ROOT / "data" / "empathy" / "authored.txt"
+LABELED = ROOT / "data" / "empathy" / "labeled.json"
 EVAL = ROOT / "data" / "empathy" / "eval.json"
 _HF = "https://huggingface.co/datasets/"
 SOURCES = {
@@ -151,12 +153,30 @@ def authored(rng: random.Random, copies: int = 14) -> list[tuple[str, dict]]:
     return rows
 
 
+def labeled(copies: int = 10) -> list[tuple[str, dict]]:
+    rows = []
+    for item in json.loads(LABELED.read_text(encoding="utf-8")):
+        near = tuple(k for k in item["also"] if k != "none")
+        if item["emotion"] == "none":
+            marks = only("none", unknown=(*near, "advice"))
+        else:
+            marks = only(item["emotion"], weight=2.0, unknown=(*near, "none") if "none" in item["also"] else near)
+        for need in ("advice", "space"):
+            if item["need"] == need and item["emotion"] != "none":
+                marks[need] = 1.0
+            elif need in item["also_need"]:
+                marks.pop(need, None)
+        marks["crisis"] = float(item["crisis"])
+        rows += [(item["text"], marks)] * copies
+    return rows
+
+
 def build(seed: int = 0) -> list[tuple[str, dict]]:
     import pandas as pd
     from opencc import OpenCC
     rng = random.Random(seed)
     tw = OpenCC("s2twp").convert
-    rows = [r for r in authored(rng)]
+    rows = authored(rng) + labeled()
     # --- 中文求助貼文
     for post in json.loads((RAW / "psyqa.json").read_text(encoding="utf-8")):
         title, body = post["question"].strip(), re.sub(r"\s+", " ", post["description"]).strip()
@@ -169,6 +189,14 @@ def build(seed: int = 0) -> list[tuple[str, dict]]:
         elif crisis:
             marks["crisis"] = 1.0
         rows.append((tw(title), marks))
+        # 求助貼文裡提到不想活的那一段；一半拿掉關鍵字，讓模型也看得懂沒有明說的
+        for piece in re.split(r"[。！？!?]", body):
+            if re.search(_CRISIS, piece) and "我" in piece and not re.search("男友|女友|朋友|妈|爸|孩子|老公|老婆|以前|曾经|不会|没有想", piece):
+                piece = piece[-90:]
+                if rng.random() < 0.5:
+                    piece = re.sub(_CRISIS, "", piece)
+                if len(piece) >= 6:
+                    rows.append((tw(piece), {"crisis": 1.0, "none": 0.0, "happy": 0.0, "weight": 0.6}))
         if found and body:
             sentences = [s for s in re.split(r"[。！？!?,，;；]", body) if len(s) >= 4]
             start = rng.randrange(max(1, len(sentences) - 2)) if sentences else 0
@@ -371,12 +399,24 @@ def train(pretrained: Path | None, out_dir: Path, epochs: int = 3, batch: int = 
             step += 1
         print(f"第 {epoch + 1} 輪 損失 {sum(losses) / len(losses):.4f}（{(time.time() - start) / 60:.1f} 分）", flush=True)
         em.save(model.eval(), vocab, out_dir, {"model": MODEL, "train_rows": len(rows), "epochs": epoch + 1})
-        print("  盲測 dev", measure(_eval()["dev"], out_dir), flush=True)
+        print("  保留資料", measure_held(held, out_dir), flush=True)
         model.train()
 
 
 def _eval() -> dict:
     return json.loads(EVAL.read_text(encoding="utf-8"))
+
+
+def measure_held(rows, out_dir: Path) -> dict:
+    """訓練時沒看過的保留句：每個標籤各自的答對率（該是的、不該是的各算一半）。"""
+    result = {}
+    seen = [(em.scores(t, out_dir), m) for t, m in rows[:1500]]
+    for k in em.LABELS:
+        yes = [s[k] >= 0.5 for s, m in seen if s and m.get(k) == 1.0]
+        no = [s[k] < 0.5 for s, m in seen if s and m.get(k) == 0.0]
+        if yes and no:
+            result[k] = round((sum(yes) / len(yes) + sum(no) / len(no)) / 2, 2)
+    return result
 
 
 def measure(rows, out_dir: Path = em.MODEL_DIR, show: bool = False) -> dict:
@@ -411,7 +451,7 @@ def main() -> None:
     parser.add_argument("--pretrained", type=Path, default=RAW / "pretrained")
     parser.add_argument("--out-dir", type=Path, default=em.MODEL_DIR)
     parser.add_argument("--threads", type=int, default=0, help="最多用幾個 CPU 核心")
-    parser.add_argument("--split", choices=("dev", "test"), default="dev")
+    parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     if args.threads:
         torch.set_num_threads(args.threads)
@@ -420,11 +460,11 @@ def main() -> None:
     if args.pretrain:
         pretrain(args.pretrained, args.minutes)
     if args.train:
-        train(args.pretrained if (args.pretrained / "model.pt").exists() else None, args.out_dir, args.epochs)
+        train(args.pretrained if (args.pretrained / "model.pt").exists() else None, args.out_dir, args.epochs, seed=args.seed)
     if args.evaluate:
         if em.load(args.out_dir) is None:
             raise SystemExit("尚未訓練，請先執行 --download --pretrain --train")
-        print(args.split, measure(_eval()[args.split], args.out_dir, show=True))
+        print(measure(_eval()["test"], args.out_dir, show=True))
 
 
 if __name__ == "__main__":

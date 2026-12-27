@@ -117,6 +117,10 @@ def scores(text: str, out_dir: Path = MODEL_DIR) -> dict[str, float] | None:
     if loaded is None or not tokenize(text):
         return None
     model, vocab = loaded
+    ids = torch.tensor([encode(text, vocab)])
     with torch.inference_mode():
-        out = torch.sigmoid(model(torch.tensor([encode(text, vocab)])))[0].tolist()
-    return dict(zip(LABELS, out))
+        out = torch.sigmoid(model(ids))[0]
+        second = load(out_dir / "second") if (out_dir / "second" / "model.pt").exists() else None
+        if second:  # 兩份不同亂數起點的模型取平均，比單獨一份穩
+            out = (out + torch.sigmoid(second[0](ids))[0]) / 2
+    return dict(zip(LABELS, out.tolist()))
