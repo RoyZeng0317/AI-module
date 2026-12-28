@@ -311,3 +311,19 @@ def test_a_task_or_goodbye_is_not_swallowed_by_the_topic():
     readings, _ = talk("最近一直睡不著", "台北天氣如何")
     assert readings[1].need == "none"
     assert talk("今天好累", "算了，先去洗澡")[0][1].need == "bye"
+
+
+@pytest.mark.parametrize("message", ["我怕她是不是喜歡上別人了", "我不敢問，怕問了就真的結束了", "算了我週末直接去找她好了", "期末考快到了", "熱水燙到手 好痛"])
+def test_relationship_worries_are_not_a_crisis(message):
+    assert empathy.read(message).need not in ("crisis", "check")
+
+
+@pytest.mark.parametrize("message,emotion", [("大家聊得很開心，只有我插不上話", "lonely"), ("醫生說我媽的腫瘤是良性的", "happy"), ("今天報告出來了，是惡性的", "sad"),
+                                             ("欠了五年的學貸今天終於還完了", "happy"), ("我剛吃完一碗超好吃的牛肉麵", "none"), ("哈囉你在幹嘛", "none")])
+def test_situations_found_by_the_third_round(message, emotion):
+    assert empathy.read(message).emotion == emotion
+
+
+def test_what_if_question_is_answered():
+    _, replies = talk("我室友都不洗碗", "我講過兩次他都說好好好", "如果講了他還是不改呢")
+    assert "換一個做法" in replies[2]

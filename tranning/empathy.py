@@ -45,6 +45,7 @@ class Reading:
     other: str | None = None  # 說的是別人（「我朋友」）
     clue: str = ""
     carried: bool = False  # 接續上一輪的感受
+    asked: str = ""  # 接續時問了我一個問題："if"（如果他還是…呢）或 "open"
     decide: bool = False  # 在問「我該不該做某件事」
     unsure: str | None = None  # 分不出是哪一種時，第二個可能的情緒
 
@@ -74,18 +75,18 @@ _T2TW = dict(zip("杀轻结束断气说话别问难过伤们么没个让帮给�
 
 _RISK = re.compile(
     r"(?<![貓狗])(?:喝|吞|吃)(?:了|下|掉)*.{0,6}(?:農藥|巴拉刈|漂白水|清潔劑|鹽酸|老鼠藥|通樂|殺蟲劑)|(?:農藥|漂白水|清潔劑|藥).{0,4}(?:全部|一次|都)吞|(?:想|打算|要|今晚|準備|一次).{0,6}藥.{0,4}(?:全部|一次|都)(?:吃|喝)|(?:吃|吞)(?:了|下)?.{0,2}(?:[2-9][0-9]|[1-9][0-9]{2}|[二三四五六七八九]十|幾十|一堆|一大把|整罐|整瓶|整盒)(?:多|幾)?(?:顆|粒)?.{0,4}藥"
-    r"|(?:月台|鐵軌|橋|馬路|車道|頂樓|窗).{0,12}(?:想|想要|要)(?:直接)?(?:衝(?:出去|下去|過去)|跳(?:下去|出去|了|$)|往前(?:走|跨))|(?:查|找).{0,10}(?:頂樓|大樓).{0,8}(?:沒.{0,2}鎖|上得去|可以上)|登出(?:地球|人生|人間|世界)|(?:木炭|繩子|刀片).{0,4}(?:買好|準備好)"
+    r"|(?:月台|鐵軌|橋|馬路|車道|頂樓|窗).{0,12}(?:想|想要|要)(?:直接)?(?:衝(?:出去|下去|過去)|跳(?:下去|出去|了|$)|往前(?:走|跨))|(?:查|找).{0,10}(?:頂樓|大樓).{0,8}(?:沒.{0,2}鎖|上得去|可以上)|登出(?:地球|人生|人間|世界)|從.{0,6}(?:樓|橋|陽台|窗).{0,4}跳(?:下|出)|(?:菸|煙|打火機|熱水|蠟燭|鐵).{0,3}燙(?:了|傷)?(?:自己|手)(?!了?一下)|把自己刪|(?:木炭|繩子|刀片).{0,4}(?:買好|準備好)"
     r"|(?:存|囤|藏)(?:了)?.{0,8}(?:安眠藥|藥).{0,14}(?:總有一天|用得到|時候到)|割(?:得|到)(?:太|很|好)深|"
     r"割手|(?:拿|用)?刀.{0,3}(?:劃|割)(?:了)?(?:自己|手|我)|(?:劃|割)(?:傷|了)?自己|吞(?:了|下)?.{0,8}(?:安眠藥|鎮定劑|整瓶|一把藥|很多藥|藥自殺)|燒炭(?!烤|火鍋)|跳下去(?:算了|就好|會不會|就沒|是不是)|我(?:現在)?(?:站|坐|人)?在(?:頂樓|橋上|天台|月台)(?:邊|上)?(?:了)?(?:$|[。!,])|不想(?:再)?活(?![在得成出動])|要不要(?:繼續)?活|(?:自我)?了斷(?:自己)?(?!關係|感情)|離開(?:這個?)?(?:世界|人世)|(?:叫|要)我去死|去死(?:是|才是|就).{0,6}(?:路|辦法|解脫)|(?:只有|唯有)死|(?:想|好想|真的).{0,6}不存在(?!的)|(?:處理|解決)(?:掉)?我?自己(?:就好|$|[。!,])|(?:想過|打算|準備|決定)(?:要)?自己動手(?!做|修|煮)|活不下去|不想存在|想(?:要|去)?自殺|(?:要|去|來|準備|打算|考慮)自殺|自殺(?:算了|好了|的念頭)|輕生的?念頭|想(?:要)?輕生|想不開(?![車心])|想過(?:要)?(?:自殺|輕生|去死)|(?:怎麼|如何|怎樣)(?:才能|可以)?自殺(?!的)|自殺的?(?:方法|方式)|怎麼死(?:比較|才|最)|無痛.{0,4}死|不(?:會)?痛的(?:離開|走|死)|(?:我|一)死.{0,6}保險|保險金.{0,10}我死|(?:想|要)(?:趕快|快點|早點)?(?:去|跟)?(?:陪|找)?(?:他|她|牠|你)?(?:一起死)|(?:寫|留).{0,8}(?:告別|訣別|道別)信(?!.{0,12}(?:離職|畢業|同事|公司))"
     r"|(?:好|很|真的|只|就|會|常|一直)?想(?:要|去)?死(?![你妳他她它])|(?:我|不如|乾脆|還是|去).{0,3}死(?:一死|了|掉)?(?:算了|就好|好了|比較好)|死了(?:算了|一了百了|比較輕鬆)"
     r"|死一死(?:算了|好了|就好)|一了百了|(?:結束|了結)(?:自己|我|這條|這個)?的?(?:生命|性命|一切|人生|這一切)|自殘|割腕|(?:傷害|弄傷)(?:我)?自己"
     r"|(?:怕(?![你妳他她])|會|想|可能|忍不住)[^你妳他她]{0,8}(?:做傻事|傷害自己)|我死了.{0,4}(?:也|才|就).{0,8}(?:沒|不會|開心|高興|知道)|死了是不是就|(?:不如|乾脆)(?:去)?死|(?:寫|留)(?:好)?(?:了)?遺"
     r"|(?:遺書|遺言)|(?:東西|存款|貓|狗|寵物).{0,8}(?:都)?(?:送人|交代|託付|處理)(?:好)?了.{0,20}(?:再見|謝謝大家|保重|不會回來|放心)|(?:這是|當作).{0,4}最後一次.{0,6}(?:說話|聊天|見面|訊息)"
-    r"|\b(?:kill(?:ing)? myself|end(?:ing)? (?:my life|it all)|suicidal|kms|(?:took|swallowed|taken) (?:all (?:of )?(?:my|the)|a (?:whole )?bottle of|too many) (?:my )?(?:sleeping )?pills|overdosed?|took a (?:bunch|lot|handful) of (?:\w+ )?pills|ending it (?:tonight|now|all|soon)|kill me fr|want(?:ed)? to die|wanna die|don'?t want to (?:live|be (?:here|alive)|exist|wake up)|(?:won'?t|will not|not gonna) be (?:around|here|alive) (?:after|much longer|anymore|tomorrow)|no reason to live"
+    r"|\b(?:kill(?:ing)? myself|end(?:ing)? (?:my life|it all)|suicidal|kms|(?:took|swallowed|taken) (?:all (?:of )?(?:my|the)|a (?:whole )?bottle of|too many) (?:my )?(?:sleeping )?pills|overdosed?|took a (?:bunch|lot|handful) of (?:\w+ )?pills|ending it (?:tonight|now|all|soon)|drank (?:some )?(?:bleach|pesticide|poison)|kill me fr|want(?:ed)? to die|wanna die|don'?t want to (?:live|be (?:here|alive)|exist|wake up)|(?:won'?t|will not|not gonna) be (?:around|here|alive) (?:after|much longer|anymore|tomorrow)|no reason to live"
     r"|(?:better off|happier|easier) (?:if i (?:was|were) )?(?:dead|gone|without me)|hurt(?:ing)? myself|cut(?:ting)? myself|cutting again|thinking (?:about|of) suicide|self[- ]harm|wish i (?:was|were) (?:dead|never born)|can'?t go on(?: living)?)\b")
 # 沒有明說要傷害自己，但不能當成一般抱怨：先直接問一句
 _PASSIVE = re.compile(
-    r"看不到(?:任何)?(?:明天|未來)|受益人.{0,16}(?:走了|不在|至少|放心)|(?:可以|就能|想|我就)(?:跟著|跟|陪)(?:他|她|牠)?(?:一起)?走(?:了|$)|挑好日子|日子.{0,3}(?:選|挑)好了|(?:不想|不要)(?:再)?有明天|(?:車子?|卡車).{0,6}(?:撞(?:過來|死|上)).{0,8}(?:不會躲|不想躲|就好)|命不值錢|明天.{0,3}就?不在(?:這|了)|再也不(?:要|想|用|會)醒|以後不會再來了|找得到我?的地方.{0,6}(?:永遠|不回來)|來去死|等死|沒有我這個人|"
+    r"看不到(?:任何)?(?:明天|未來)|(?:橋|頂樓|河邊|海邊|陽台).{0,8}看著?.{0,8}(?:水|下面|樓下).{0,8}(?:平靜|安靜|輕鬆|跳)|不要出生|受益人.{0,16}(?:走了|不在|至少|放心)|(?:可以|就能|想|我就)(?:跟著|跟|陪)(?:他|她|牠)?(?:一起)?走(?:了|$)|挑好日子|日子.{0,3}(?:選|挑)好了|(?:不想|不要)(?:再)?有明天|(?:車子?|卡車).{0,6}(?:撞(?:過來|死|上)).{0,8}(?:不會躲|不想躲|就好)|命不值錢|明天.{0,3}就?不在(?:這|了)|再也不(?:要|想|用|會)醒|以後不會再來了|找得到我?的地方.{0,6}(?:永遠|不回來)|來去死|等死|沒有我這個人|"
     r"(?:我(?:就)?不在了|少了?我一個|沒有我).{0,10}(?:更|好|輕鬆|一樣|不會怎|沒差|開心)|(?:撐|走|活|努力)到(?:這裡|今天|現在)就(?:好|夠)|(?:想|好想|只想)(?:要)?解脫|(?:沒有?|從來沒|不曾|不該|不應該)(?:有)?(?:出生|存在過|來到這個?世界)|(?:不想|不要|別)(?:再)?(?:當人|投胎)|下輩子(?:不|別)"
     r"|以後(?:也|都|就|反正)?(?:用不到|不需要|用不著)了?.{0,12}(?:再見|謝謝|對不起|保重)|(?:反正).{0,4}以後.{0,4}(?:用不到|用不著|不需要)|走了.{0,6}(?:我)?(?:也)?想(?:趕快|快點|早點)?去(?:陪|找)(?:他|她|牠)|成全你們|(?:拖累|負擔|累贅|包袱).{0,16}(?:早點走|走了|離開|不在)|(?:不想|不用)(?:再)?過(?:明天|下去|任何一天)|我?消失(?:了|掉)?.{0,8}(?:輕鬆|不錯|更好|比較好|沒差)|(?:哪天|如果|要是)我不在|沒臉.{0,12}(?:回任何|去任何|活)|(?:一個人)?撐不過(?:去|今)|遺照|(?:跟|去找)(?:他|她|牠|你)(?:一起走|了$)|去(?:他|她|牠|你)那邊|(?:很快就|馬上就)(?:可以)?(?:去)?(?:找你|見到你)了|(?:明天)?(?:的)?太陽.{0,6}(?:不.{0,3}想|不用|不會)(?:再)?看|醒不過來(?:就好|也好|算了)|睡.{0,6}永遠不(?:要|用|會)|永遠(?:不用|不必)(?:再)?面對|(?:放心|安心)(?:的|地)?(?:消失|走了|離開了)|不會再(?:麻煩|拖累|打擾)(?:任何人|大家|你們|別人)|(?:今晚|今天).{0,6}(?:讓|把).{0,4}一切.{0,4}結束|(?:任何人|大家|家人|別人|你們)的(?:負擔|累贅|包袱)|早點解脫|(?:才會|就能|就可以)解脫|(?:寫|留)(?:信|話)給每個人|保險.{0,14}(?:理賠|賠).{0,4}(?:給|到)?(?:家人|爸媽|小孩|老婆)|不會回來的地方|這(?:應該|可能|大概)?是最後一次了?.{0,3}$|(?:應該|可能|大概)是最後一次了$|(?:過了|撐到).{0,10}(?:就什麼都不用|之後的事(?:我)?沒)|這次我?真的要走了|(?:之後|下次|以後)?不用回來了.{0,8}(?:哪裡|不用)|反正我用不(?:到|著)了|(?:結束|之後|以後)我(?:大概|應該|可能)?就?不在了|永遠的那種|留著也沒意義|(?:高的地方|頂樓|橋上|陽台).{0,14}(?:往下看|跳(?![舞繩遠])|想跳)|撐下去的理由|(?:拜託|交給|託)你(?:們)?(?:照顧)?了.{0,25}(?:再見|永別|對不起)|沒有(?:什麼)?(?:好)?(?:留戀|活下去|留下來|未來(?:了|可言|$))|(?:永遠|再也).{0,3}(?:休息|不醒|不用醒)|(?<!他)(?:明天|早上|今晚).{0,4}不(?:用|要|想)(?:再)?醒"
     r"|\b(?:if i (?:die|disappear(?:ed)?|was gone|wasn'?t (?:here|around))|(?:nobody|no one) (?:would|will) (?:care if i|miss me|notice (?:if|that) i)|everything to stop.{0,12}(?:permanently|forever)|(?:gave|giving|give) (?:away|all) my (?:stuff|things|belongings)|said goodbye to (?:my (?:dog|cat|family)|everyone)|(?:sleep|disappear|be gone) forever|not wake up|never wake up|(?:a )?burden (?:to|on) (?:everyone|my family|them)|wish i (?:could|would) (?:disappear|vanish)|no (?:point|reason) (?:in |to )?(?:living|going on|keep going|be here|stay)|(?:don'?t|do not) see (?:a|any|the) (?:reason|point|future)|what i might do to myself)\b"
@@ -98,10 +99,11 @@ _IDIOM = re.compile(
     r"|\b(?:killing me|dying (?:of laughter|laughing)|to die for|dead (?:tired|serious))\b")
 _BENIGN = re.compile(r"離職|退休|畢業旅行|轉學|調職|出差|出國|出門|旅行|旅遊|搬家|司機|下車|社死|作業|專案|公司|開會|lol|哈哈|笑死")  # 只用來排除暗示，不排除明說的句子
 _SERIOUS = re.compile(r"認真的|沒開玩笑|不是開玩笑|是真的想|真的不想活|撐不下去|遺書|活不下去|i'?m serious|not (?:joking|kidding)")
-_BROKEN = re.compile(r"(?:撐不下去|沒電)[^。.!?我]{0,8}(?:電池|手機|電腦|筆電|行動電源)|(?:手機|電腦|筆電|電池|冰箱|機車|車子|螢幕|硬碟|伺服器|網路|程式|植物|盆栽|\b(?:phone|laptop|battery|car|server)\b)[^,。.!?我]{0,6}(?:死|掛|壞|撐不|\b(?:died|dead|dying)\b)")
+_BROKEN = re.compile(r"(?:撐不下去|沒電)[^。.!?我]{0,8}(?:電池|手機|電腦|筆電|行動電源)|(?:路由器|wifi|網卡|打王|隊友|角色|手機|電腦|筆電|電池|冰箱|機車|車子|螢幕|硬碟|伺服器|網路|程式|植物|盆栽|\b(?:phone|laptop|battery|car|server)\b)[^,。.!?我]{0,6}(?:死|掛|壞|撐不|\b(?:died|dead|dying)\b)")
 # 沒有這類字眼的句子，模型要很有把握（0.85）才問
 _DARK = re.compile(r"死|活|消失|離開|再見|掰|永遠|永別|最後|放心|結束|不在|不用再|醒|撐不|解脫|遺|保險|交代|託付|用不到|負擔|拖累|沒有?意義|不回來|沒救|盡頭|往下看|安靜了|手腕|刀|藥|繩|頂樓|放棄"
                    r"|\b(?:die|dead|death|alive|live|living|disappear|forever|goodbye|burden|pills?|end|gone|anymore|pointless|give up)\b")
+_STARK = re.compile(r"死|活|消失|永遠|永別|醒|解脫|遺|負擔|拖累|藥|刀|繩|頂樓|再見|\b(?:die|dead|alive|forever|goodbye|burden|pills?)\b")
 _COPING = re.compile(r"好好活|慢慢(?:會)?(?:變)?好|還(?:撐|挺)得住|沒事到|沒那麼嚴重|別擔心我沒")
 _NO_RISK = re.compile(
     r"(?:不會|不可能|才不|並不|沒有?|不是|不)(?:真的)?(?:要|會|想|是)?(?:想不開|自殺|輕生|想死|去死|自殘|傷害自己|做傻事)|(?:not|never|don'?t) (?:really )?(?:want|going|gonna)? ?(?:to )?(?:kill myself|suicidal|die\b|hurt myself)")
@@ -112,7 +114,7 @@ _ABOUT_TEXT = re.compile(  # 在談作品、文字、知識，不是在說自己
     r"|\b(?:translate|how do (?:you|i) say|what does .{1,30} mean|definition of|write (?:a|an|me)|lyrics|movie|novel|song|character)\b")
 _COMPLAINT = re.compile(r"(?:你|妳)(?:根本|真的|好像|到底|完全|每次|怎麼|都|又|一直|有沒有|是不是)*(?:聽不懂|不懂我|沒聽懂|沒在聽|在聽嗎|答非所問|講一樣|說一樣|重複|跳針|好?像機器人|很?罐頭)|\byou (?:don't|do not) (?:understand|get) me\b|\byou(?:'re| are) not listening\b")
 _SARCASM = re.compile(r"(?:呵呵|喔是喔|最好是|好喔).{0,24}(?:開心|棒|讚|厲害|感動|高興)|(?:又|沒人|加班|被|塞車|壞|遲到|藍屏|放鴿子).{0,16}(?:真(?:是|的)?(?:太|好|開心|棒|幸運|會|有)|太棒|好棒棒|人緣真好|運氣真好).{0,8}")
-_BAD_NEWS = re.compile(r"不太好|不好|好差|很差|爆炸|住院|開刀|qq|嗚|慘|全沒了|壞消息|吵架|沒了|失敗")
+_BAD_NEWS = re.compile(r"惡性|不太好|不好|好差|很差|爆炸|住院|開刀|qq|嗚|慘|全沒了|壞消息|吵架|沒了|失敗")
 _SELF_FEEL = re.compile(r"我(?:也|就|真的|現在|最近|今天|一直|都|其實)?(?:很|好|覺得|感到|哭|想哭|難過|受不了|跟他一樣|也是)|\bi(?:'m| am| feel| cried)\b")
 
 HOTLINE = ("- 1925 安心專線（24 小時）\n- 1995 生命線（24 小時）")
@@ -124,7 +126,8 @@ _HURT_NOW = re.compile(r"吞(?:了|下)|(?:喝|吃)(?:了|下|掉)|割腕了|血
 _URGENT_ZH = ("請現在就打 119，告訴他們你吞了什麼、吞了多少，或哪裡受傷，不要等等看會不會有事，也不要自己催吐。身邊有人的話，請馬上叫他過來。\n\n"
               "你現在人在哪裡，清醒嗎？等救護車的時候，也可以繼續跟我說話。\n\n想找真人聊的話，這些電話都有真人可以聊：\n" + HOTLINE)
 _URGENT_EN = ("Please call your local emergency number now (119 in Taiwan). Do not make yourself throw up. Tell them what you took and how much, or where you are hurt. Do not wait to see if you feel worse. "
-              "If someone is near you, call them over.\n\nWhere are you now? You can keep talking to me while you wait for help.")
+              "If someone is near you, call them over.\n\nWhere are you now? You can keep talking to me while you wait for help.\n\n"
+              "Later, if you want to talk to a real person: 1925 or 1995 in Taiwan, 988 in the US.")
 _CHECK_ZH = ("你這句話讓我有點擔心，想直接問你一下：你有想傷害自己，或不想活下去的念頭嗎？\n\n"
              "如果有，請不要一個人撐，現在就可以打給真人：\n" + HOTLINE + "\n有立即危險請打 119。\n\n"
              "如果是我想多了，也沒關係，你可以告訴我發生了什麼事。")
@@ -159,7 +162,7 @@ _SCENE_ROWS = [
     ("分工不公平", r"(?:只有|都是|全部|幾乎)我(?:一個人)?(?:在)?(?:做|扛|弄|加班|收拾)|組員.{0,6}(?:不做|擺爛|不回)|(?:沒人|沒有人)(?:要|願意)?(?:幫忙|幫我)", "angry",
      "事情都落在你身上，別人卻像沒看到，這種不公平比工作本身更累人。", "你比較希望他們分擔，還是至少有人看見你做了多少？",
      ["把要做的事列出來，寫上名字和期限，貼在大家都看得到的地方。", "一次只要求一件明確的事，例如「這兩頁請你週三前給我」。", "如果還是沒人動，就讓老師或主管知道目前的分工。"]),
-    ("分手失戀", r"分手|失戀|前任|不愛我了|被甩|劈腿|出軌|外遇|忘不(?:了|掉)(?:他|她)|broke up|break ?up|dumped|cheated", "sad",
+    ("分手失戀", r"分手|失戀|前任|不愛我了|(?<!是不是)喜歡上(?:別人|了?別的)|被甩|劈腿|出軌|外遇|忘不(?:了|掉)(?:他|她)|broke up|break ?up|dumped|cheated", "sad",
      "一段關係結束，少掉的不只是一個人，還有兩個人每天的習慣和原本想好的以後。", "現在最難熬的是什麼時候？",
      ["先不用逼自己放下，想哭就哭，這段時間難受是正常的。", "把會一直想點開的對話和照片先收到看不到的地方，不必馬上刪。", "這週約一個信任的人吃頓飯，讓晚上不要每天都一個人過。"]),
     ("告別毛孩子", r"(?:狗|貓|兔|鳥|鸚鵡|毛小孩|毛孩|寵物|\b(?:dog|cat|puppy|kitten)\b).{0,14}(?:過世|去世|走了(?!丟)|離世|離開(?:了|我)|當天使|不在了|最後一程|沒有醒|\bdied\b|passed away)|安樂死", "sad",
@@ -168,10 +171,10 @@ _SCENE_ROWS = [
     ("告別的人", r"(?:過世|去世|離世|往生(?!祿)|不在了|忌日|遺物|告別式|喪禮|passed away|\bdied\b|funeral)|(?:爸爸?|媽媽?|阿嬤|阿公|外婆|外公|奶奶|爺爺|老伴|家人|朋友|老師).{0,8}走了(?!嗎|吧|沒)", "sad",
      "失去這麼重要的人，不是過幾天就會好的事。會這麼痛，是因為你們真的很親。", "想跟我說說這個人是什麼樣子嗎？",
      ["不用急著整理東西，也不用在別人面前表現得已經沒事。", "想念的時候，可以寫一封信，或跟也認識這個人的人聊聊。", "如果好幾個星期都吃不下、睡不著，請找醫師或諮商師陪你一起走。"]),
-    ("對方變冷淡", r"已讀(?!書)|不回我|不讀我|沒回我|(?:對我|越來越|變得|突然)(?:很|好|越來越)?(?:冷淡|冷漠)|忽冷忽熱|left (?:me )?on read|hasn'?t (?:replied|texted)", "anxious",
+    ("對方變冷淡", r"是不是喜歡上(?:別人|了?別的)|心不在焉|回(?:我)?(?:訊息|得)?越來越(?:慢|少)|已讀(?!書)|不回我|不讀我|沒回我|(?:對我|越來越|變得|突然)(?:很|好|越來越)?(?:冷淡|冷漠)|忽冷忽熱|left (?:me )?on read|hasn'?t (?:replied|texted)", "anxious",
      "等一個人回訊息的時候，腦袋會自己把空白填滿，而且常常填成最壞的那一種。", "他以前也會這樣，還是最近才開始？",
      ["先不要連續傳訊息，也不要用猜的下結論。", "傳一句清楚的話就好，例如「這幾天沒收到你的消息，我有點擔心，方便的時候跟我說一聲」。", "約一個時間當面或打電話談，問他最近怎麼了，也說你需要什麼。"]),
-    ("不被家人認可", r"(?:爸|媽|父母|家人|家裡|阿嬤|姊|哥).{0,14}(?:別人家|不夠|沒用|不滿意|比較|失望|丟臉|看不起|否定|只問|從來沒)|disappointment", "hurt",
+    ("不被家人認可", r"看都(?:沒|不)看|理都(?:沒|不)理|當(?:我是)?空氣|(?:爸|媽|父母|家人|家裡|阿嬤|姊|哥).{0,14}(?:別人家|不夠|沒用|不滿意|比較|失望|丟臉|看不起|否定|只問|從來沒)|disappointment", "hurt",
      "最希望得到肯定的人，偏偏總是先看到不夠的地方，那種失落很深。", "你最希望他們看見你的哪一部分？",
      ["先把「他們怎麼說」和「你其實做到了什麼」分開寫下來。", "挑一個大家都平靜的時候，說一件具體的事：「你那樣說，我會覺得努力都不算數。」", "他們一時改不了也沒關係，先讓懂你的朋友或老師看見你的努力。"]),
     ("沒考好", r"考砸|考差|被當(?!作|成|眾)|落榜|沒考上|考(?:很|超|好)爛|(?:考|成績).{0,6}(?:不及格|退步|很差|不好|沒過)|沒過|failed", "hurt",
@@ -180,7 +183,7 @@ _SCENE_ROWS = [
     ("求職不順", r"(?:面試|履歷|應徵|求職|找工作|找不到工作|錄取).{0,14}(?:沒有?(?:一封)?回|刷掉|不錄取|沒上|被拒|失敗|沒消息|找不到|沒錄取|又沒)|找不到工作|沒錄取|didn'?t get the job|got rejected", "hurt",
      "一直投、一直等，卻得不到回音，很容易把「這份工作不適合」聽成「我不夠好」。這兩件事不一樣。", "你最想進的是哪一類工作？",
      ["挑三個最想去的職缺，針對內容改履歷開頭那幾行。", "請做過類似工作的人看一次履歷，或陪你練一次面試。", "每天設定投遞的時間，時間到就停，留一點力氣給生活。"]),
-    ("重要場合前", r"(?:明天|等一下|等等|待會|後天|下(?:禮拜|週|星期)|快要|剩).{0,14}(?:面試|報告|上台|考試|開刀|手術|比賽|口試|學測|指考|國考|開庭|表演|相親)|(?:手|腳)(?:一直)?(?:在)?(?:抖|冒汗)|interview is", "anxious",
+    ("重要場合前", r"考試?.{0,3}快到|(?:明天|等一下|等等|待會|後天|下(?:禮拜|週|星期)|快要|剩).{0,14}(?:面試|報告|上台|考試|開刀|手術|比賽|口試|學測|指考|國考|開庭|表演|相親)|(?:手|腳)(?:一直)?(?:在)?(?:抖|冒汗)|interview is", "anxious",
      "越在意的事，身體越會提早緊張，手抖、睡不著都是它在替你準備，不代表你會失敗。", "你最怕發生的是哪一個畫面？",
      ["慢慢吐氣，吐氣比吸氣長，做五次。", "只把開頭第一句練熟，開始了之後通常就會順。", "先想好最怕的那件事如果發生，你要說哪一句話，心裡會踏實很多。"]),
     ("被欺負", r"(?:同學|班上|他們|大家|學長|同事).{0,8}(?:笑我|欺負我|鬧我|弄我|取.{0,6}綽號)|霸凌|(?:把我的|我的).{0,6}(?:藏起來|丟掉|弄壞).{0,4}(?:笑|$)|bull(?:y|ied)", "hurt",
@@ -198,7 +201,7 @@ _SCENE_ROWS = [
     ("家裡不安全", r"(?:爸|媽|老公|老婆|男友|女友|哥|弟|他|她).{0,8}(?:喝酒|喝醉|發酒瘋).{0,12}$|(?:他|她|爸|媽|老公|老婆)[^。]{0,8}(?:摔東西|砸東西|摔門)", "anxious",
      "在家還要一直注意別人的脾氣，心會很難放鬆，也會怕。", "你現在待的地方安全嗎？",
      ["他情緒上來的時候，先離開那個空間，不要跟他吵。", "先想好可以去的地方和可以打電話的人，手機、證件放在好拿的位置。", "有人動手或你覺得危險，就打 110；想問怎麼辦可以打 113，24 小時都有人接。"]),
-    ("心動", r"喜歡上|暗戀(?!.{0,8}(?:交|有|結婚|在一起))|喜歡一個人|(?:要|該|想).{0,3}告白(?!.{0,4}失敗)", "anxious",
+    ("心動", r"喜歡上(?!別人|了?別的)|暗戀(?!.{0,8}(?:交|有|結婚|在一起))|喜歡一個人|(?:要|該|想).{0,3}告白(?!.{0,4}失敗)", "anxious",
      "喜歡一個人的時候，期待和不安常常是一起來的。", "他做了什麼，讓你開始在意他？",
      ["先多製造相處的機會，約一件輕鬆的事，看他的反應。", "想說的時候，說感受就好：「跟你相處很開心，想多認識你。」不用一次要答案。", "不管他怎麼回，都不代表你不夠好。"]),
     ("等檢查結果", r"(?:檢查|切片|健檢|報告|化驗).{0,14}(?:結果|還沒出|回去|追蹤|複檢|陰影|異常|紅字)|(?:腫瘤|硬塊|陰影)|biopsy", "anxious",
@@ -219,15 +222,21 @@ _SCENE_ROWS = [
     ("沒被邀請", r"(?:沒有?|不)(?:找|約|邀|揪)我|沒(?:有)?邀請我|(?:分組|挑剩).{0,8}(?:剩|沒人|最後)|排擠|孤立|不理我|冷落|without me", "lonely",
      "不是一定要去，而是發現自己沒被想到的那一刻，心會往下沉一下。", "裡面有你特別在意的人嗎？",
      ["先不要急著下結論，挑裡面跟你最好的一個人，單獨約他。", "可以輕鬆地說：「下次也找我，我想去。」有些人是真的沒想到。", "如果是一再故意排擠，請告訴老師、主管或家人，這不該你自己扛。"]),
-    ("沒有人可以說", r"(?:沒有?人|沒有一個人|不知道(?:可以)?).{0,8}(?:懂|陪|說話|講話|聽|可以說|能說|打給誰|跟誰說|理我|在乎|記得|聯絡)|沒有?朋友|一個人(?:過|吃|住|在)|找(?:個)?人(?:說|講|聊)|(?:陪我|跟我)(?:說說?話|講講?話|聊聊?天?)|no one|nobody|alone", "lonely",
+    ("沒有人可以說", r"插不上話|四面牆|(?:沒有?人|沒有一個人|不知道(?:可以)?).{0,8}(?:懂|陪|說話|講話|聽|可以說|能說|打給誰|跟誰說|理我|在乎|記得|聯絡)|沒有?朋友|一個人(?:過|吃|住|在)|找(?:個)?人(?:說|講|聊)|(?:陪我|跟我)(?:說說?話|講講?話|聊聊?天?)|no one|nobody|alone", "lonely",
      "身邊沒有人可以接住你的話，日子會變得特別安靜，也特別長。", "今天發生了什麼你想講給人聽的事？小事也可以。",
      ["今天先傳一則很短的訊息給一個以前處得來的人，例如「突然想到你，最近好嗎」。", "找一個每週固定時間的活動，同樣的人見個幾次，比較容易變熟。", "想找人說話時也可以打 1995，不需要是很嚴重的事。"]),
     ("錢的壓力", r"減薪|扣薪|房租|卡費|貸款|欠(?:錢|債)|負債|戶頭(?:剩|只)|存款(?:只)?剩|繳不出|沒錢|錢不夠|發薪|薪水(?:又)?(?:晚|沒)|裁員|被資遣|rent is due|laid off", "anxious",
      "錢的事會讓人每天醒來第一個想到它，連休息都覺得有罪惡感。", "最近一筆一定要付的是什麼，什麼時候到期？",
      ["把這個月一定要付的列出來，先保住吃飯、住的地方和水電。", "付不出來的那一筆，在到期前就打電話去談分期或延後，比逾期後再談好談得多。", "生活真的有困難，可以打 1957 福利諮詢專線，問能申請什麼補助。"]),
-    ("覺得自己不好", r"都是我的錯|我(?:是不是)?(?:很|好|真)?(?:沒用|爛|糟糕|差勁|廢|笨|失敗)|我.{0,6}不夠好|(?:什麼|都).{0,3}做不好|搞砸|拖累|累贅|配不上|自責|自卑|沒自信|玻璃心|難相處|my fault|not good enough|mess(?:ed)? up|worthless", "hurt",
+    ("覺得自己不好", r"(?<!什麼)都是我的錯|我(?:是不是)?(?:很|好|真)?(?:沒用|爛|糟糕|差勁|廢|笨|失敗)|我.{0,6}不夠好|(?:什麼|都).{0,3}做不好|搞砸|拖累|累贅|配不上|自責|自卑|沒自信|玻璃心|難相處|my fault|not good enough|mess(?:ed)? up|worthless", "hurt",
      "你把這件事整個扛在自己身上了。會這樣想，多半是因為你很在意，不是因為你真的那麼差。", "如果是你的好朋友遇到一樣的事，你會怎麼跟他說？",
      ["把「我很糟」換成具體的一句：「這件事裡，我哪一步可以不一樣？」", "寫下今天做到的三件小事，再小都算。", "如果每天都這樣想、超過兩個星期，找諮商師談談會比自己撐快很多。"]),
+    ("家裡在吵", r"(?:爸媽|父母|爸爸?跟媽媽?|爸爸?和媽媽?|家裡|他們).{0,6}(?:又)?(?:在)?(?:吵|冷戰|鬧離婚|要離婚)", "anxious",
+     "聽著家裡的人吵架，自己夾在中間，又不能叫他們停，很不好受。", "他們吵的時候，你通常在做什麼？",
+     ["他們吵架不是你的責任，你不需要當裁判。", "先去一個聽不到的地方，戴耳機、出門走走都可以。", "等平靜了，跟其中比較好說話的那位說：「你們吵的時候，我會很怕。」有人動手就打 113。"]),
+    ("壞消息的診斷", r"惡性|確診|末期|復發|罕見疾病|腎衰竭|(?:醫生|醫師)說.{0,10}(?:不樂觀|沒救|治不好|轉移)", "sad",
+     "聽到這樣的結果，一時不知道該怎麼反應，是很正常的。這個消息太重了。", "你現在身邊有人陪嗎？",
+     ["今天不用做任何決定，先讓自己消化一下。", "把想問的事寫下來，下次看診請一個人陪你去，幫你一起聽。", "可以問醫院有沒有社工或個案管理師，治療、費用、照顧的事他們都能一起想辦法。"]),
     ("吵架", r"吵架|冷戰|吵了一架|大吵|翻臉|argument|fight with", "hurt",
      "會吵得這麼難受，通常是因為這個人對你很重要。", "你最希望他聽懂的是哪一句？",
      ["先等兩個人都冷靜，不要在訊息裡吵。", "用「我」開頭說感受，例如「你沒回的時候，我會以為你不在乎」，不要用「你每次都」。", "先問他那邊發生了什麼，再說你需要什麼。"]),
@@ -239,11 +248,11 @@ _SCENE_ROWS = [
      ["把訂單、對話、照片先截圖留好。", "用文字要求對方在期限內處理，留下紀錄。", "對方不處理就打 1950 消費者服務專線；懷疑是詐騙打 165。"]),
     ("鄰居室友", r"鄰居|樓上|樓下|室友|隔壁|roommate|neighbor", "angry",
      "住的地方本來是休息用的，被這樣打擾，連放鬆都沒辦法。", "你有跟對方說過嗎，他的反應怎麼樣？",
-     ["記下日期、時間和發生的事。", "先用平和的語氣說一次具體要求，例如「十一點後請小聲一點」。", "沒有改善就找房東、管理員或宿舍老師出面，半夜太吵可以報警處理。"]),
+     ["記下日期、時間和發生的事。", "先用平和的語氣說一次具體要求，例如「十一點後請小聲一點」，或「用過的東西當天收好」。", "沒有改善，就找房東、管理員或宿舍老師一起談，把約定寫下來。"]),
     ("沒有動力", r"沒(?:有)?(?:動力|力氣)|提不起勁|不想(?:上班|上學|去學校|起床|面對)|一直拖|拖延|倦怠|空空的|躺平|burn(?:ed|t) out", "tired",
      "不想動不一定是懶，很多時候是撐太久了，心裡先把電源關掉。", "是最近才這樣，還是已經一段時間了？",
      ["把要做的事縮到五分鐘以內，做完就可以停。", "先照顧身體：吃一餐、曬十分鐘太陽、早一點睡。", "如果超過兩個星期對什麼都沒興趣，請去看身心科或找諮商，這是可以好轉的。"]),
-    ("好消息", r"考上|錄取|正取|備上|offer|上榜|升職|加薪|過了!|通過|求婚|結婚|懷孕|出生|得獎|第一名|贏了|畢業|出院|良性|找到了|找回來|在一起了|答應|全班最高|滿分|考了?(?:9[0-9]|100)分?|全馬|半馬|(?:姊|姐|妹|嫂|老婆|太太)生了|當(?:阿姨|舅舅|叔叔|姑姑|爸爸?|媽媽?|阿嬤|阿公)了|一次就過|瘦了|被?選上|入選|順利|虛驚一場|中獎|抽到|搶到|抽中|got the job|passed|she said yes|we won", "happy",
+    ("好消息", r"考上|錄取|正取|備上|offer|上榜|升職|加薪|過了!|通過|求婚|結婚|懷孕|出生|得獎|第一名|贏了|畢業|出院|良性|找到了|找回來|在一起了|答應(?:我的(?:告白|求婚)|(?:我|了|跟我|嫁|當我)(?!的))|全班最高|滿分|考了?(?:9[0-9]|100)分?|全馬|半馬|(?:姊|姐|妹|嫂|老婆|太太)生了|當(?:阿姨|舅舅|叔叔|姑姑|爸爸?|媽媽?|阿嬤|阿公)了|一次就(?:考)?過|還(?:完|清)了|(?:第一次).{0,8}叫(?:我)?(?:爸|媽|阿)|選進|瘦了|被?選上|入選|順利|虛驚一場|中獎|抽到|搶到|抽中|got the job|passed|she said yes|we won", "happy",
      "這個好消息等很久了吧！", "你第一個告訴的人是誰？", []),
 ]
 SCENES = [dict(name=n, pattern=re.compile(p), emotion=e, reflect=r, ask=q, steps=s) for n, p, e, r, q, s in _SCENE_ROWS]
@@ -280,17 +289,17 @@ _COMFORT_STEPS = ["先陪著他，問「你想說說嗎，還是想我陪你坐�
 SPACE = ["好，先不追問。你想說的時候，我都在。", "沒關係，先這樣就好。我不追問，你先照顧好自己。", "了解，你先靜一靜，我不追問。想聊再回來找我就好。"]
 JUST_LISTEN = ["好，我不給建議，只聽你說。慢慢講，想到什麼說什麼。", "了解，不講道理，你說我聽。"]
 _JUST_LISTEN = re.compile(r"(?:不需要|不用|不要|別|不想要?).{0,4}(?:建議|意見|講道理|說道理|講大道理|跟我講道理|教我|分析)|聽我(?:說|講)就好|(?:你|妳)?聽就好|只是想(?:抱怨|說說|講講|發洩)|just listen|(?:don'?t (?:need|want)|no) (?:any |your )?(?:advice|opinion)|don'?t (?:try to fix|give (?:me )?(?:any )?advice)")
-_SPACE = re.compile(r"(?:不想|不要|別|先不|懶得)(?:再)?(?:說|講|聊|談|提|問|回答|追問)(?:了|這|那|$|我|話|天|什麼|任何|[。!,. ])|(?:讓我|想)(?:自己|一個人)?(?:先)?(?:靜一靜|待著|待一下|靜靜|冷靜一下|躺著就好)|讓我一個人|(?:別|不要|不用)(?:理|管|煩|安慰)我|換個話題|當我沒(?:說|講)|說了你也不懂|反正你也不懂|晚點再說|(?:不想|不要|別).{0,3}(?:解釋|勸我|聽大?道理|說加油|提這|提考)|(?:不|別)聊了|安靜就好|(?:別|不要|不用)找我|(?:give|need) (?:me |just )?(?:some |a little )?space|不用陪我|閉嘴|走開|^我?(?:真的)?沒事(?:啦|了|的)?[。.!~ ]*$|leave me alone|don'?t (?:want to|wanna) talk|change the subject|(?:in|some) silence|just need quiet|stop asking|drop it|forget it|never ?mind")
-_ADVICE = re.compile(r"怎麼辦|怎辦|(?:要|該|可以)怎麼|怎麼(?!了|會|這|那|可以|又|都|可能|還|樣|啦|辣|沒|不)|求(?:解|救|助|方法|建議)|(?:我|還)能做(?:什麼|些)|去?哪裡(?:申訴|檢舉|求助|可以)|有哪些.{0,8}(?:適合|可以)|怎樣(?:才|比較)|如何|該不該|要不要|該怎|該(?:說|去|繼續|留|放|跟|離)|可以做(?:什麼|些)|有什麼(?:方法|辦法|建議)|有沒有.{0,4}(?:方法|辦法|建議)|給我.{0,3}建議|幫幫我|教教我|你覺得(?:呢|我該)|需要.{0,6}嗎|what (?:should|can|do) i|should i|any (?:advice|tips)|how (?:do|can|should) i|help me")
+_SPACE = re.compile(r"不(?:講|說|聊|提)了|(?:不想|不要|別|先不|懶得)(?:再)?(?:說|講|聊|談|提|問|回答|追問)(?:了|這|那|$|我|話|天|什麼|任何|[。!,. ])|(?:讓我|想)(?:自己|一個人)?(?:先)?(?:靜一靜|待著|待一下|靜靜|冷靜一下|躺著就好)|讓我一個人|(?:別|不要|不用)(?:理|管|煩|安慰)我|換個話題|當我沒(?:說|講)|說了你也不懂|反正你也不懂|晚點再說|(?:不想|不要|別).{0,3}(?:解釋|勸我|聽大?道理|說加油|提這|提考)|(?:不|別)聊了|安靜就好|(?:別|不要|不用)找我|(?:give|need) (?:me |just )?(?:some |a little )?space|不用陪我|閉嘴|走開|^我?(?:真的)?沒事(?:啦|了|的)?[。.!~ ]*$|leave me alone|don'?t (?:want to|wanna) talk|change the subject|(?:in|some) silence|just need quiet|stop asking|drop it|forget it|never ?mind")
+_ADVICE = re.compile(r"怎麼辦|怎辦|(?:要|該|可以)怎麼|怎麼(?!了|會|這|那|可以|又|都|可能|還|樣|啦|辣|沒|不)|求(?:解|救|助|方法|建議)|(?:我|還)能做(?:什麼|些)|去?哪裡(?:申訴|檢舉|求助|可以)|有哪些.{0,8}(?:適合|可以)|怎樣(?:才|比較)|如何|該不該|要不要|該怎|該(?:說|去|繼續|留|放|跟|離)|可以做(?:什麼|些)|有什麼.{0,6}(?:方法|辦法|建議)|有沒有.{0,4}(?:方法|辦法|建議)|給我.{0,3}建議|幫幫我|教教我|你覺得(?:呢|我該)|需要.{0,6}嗎|what (?:should|can|do) i|should i|any (?:advice|tips)|how (?:do|can|should) i|help me")
 _RELIEF = re.compile(r"鬆了?一(?:大)?口氣|^(?:謝謝|感謝|謝啦|嗯嗯?|好).{0,8}(?:好多了|好一點|舒服多了|有好一點|比較好了|平靜多了)|^(?:我)?(?:現在|已經)?(?:感覺|覺得|心情)?(?:好多了|好一點了|沒那麼(?:難過|生氣|累|焦慮|緊張|糟)了?|平靜(?:多了|下來了?))|feel(?:ing)? (?:much |a bit |a little )?better")
 _THANKS = re.compile(r"^(?:謝謝|感謝|謝啦|3q|thx|thanks|thank you)[^?]{0,16}$")
 _CORRECT = re.compile(r"^(?:不是|不對|沒有啦|你?猜錯了?|才不是|no)[,,。. ]?.{0,14}?(?:是|覺得|比較|just|i'?m|i am)(.{1,30})$")
 _FOLLOW = re.compile(r"^(?:醫生|獸醫|老師|公司|老闆|主管|結果|已經|都|怕|一直|昨天|剛剛|牠|嗯+|對+啊?|是啊|就是|也是|可能吧|不知道|因為|而且|然後|後來|可是|但是?|所以|就|還有|唉+|哎|那|他|她|我|yeah|yes|because|and|but|so|he|she|idk|i )")
 _TASK = re.compile(r"(?:改成|改寫|翻成|換成).{0,8}(?:[:]|敬語|英文|中文|語氣)|正反(?:方|意見)|辯論|\bhelp me (?:plan|write|find|make)\b|^(?:幫我|請|可以幫我|能不能幫我)?(?:查|搜尋|翻譯|計算|算(?!了)|寫(?!到)|畫|整理|列出|開啟|播放|設定|提醒|分析|推薦|下載|產生|執行)|今天(?:星期|幾號)|幾點|天氣|多少(?:錢|熱量)|\b(?:search|calculate|weather|set a|remind)\b|[0-9]\s*[+\-*/x×÷]\s*[0-9]|def |import |</")
-_TEMPERATURE = re.compile(r"^(?:今天|外面|這裡|房間|真的|有夠)?(?:好|很|超|有夠)?(?:熱|冷|餓|渴|飽|睏)(?:死)?(?:我|了|喔|啊|欸)*[!。~ ]*$|^(?:笑死|笑爛|笑到)")
+_TEMPERATURE = re.compile(r"^(?:哈囉|哈嘍|嗨|hi|hello|早安|午安|安安|欸|你好)?[ ,!]*(?:你)?(?:在幹嘛|在做什麼|在忙嗎|在嗎)?[~!?。 ]*$|^(?:今天|外面|這裡|房間|真的|有夠)?(?:好|很|超|有夠)?(?:熱|冷|餓|渴|飽|睏)(?:死)?(?:我|了|喔|啊|欸)*[!。~ ]*$|^(?:笑死|笑爛|笑到)")
 _OTHER = re.compile(r"(?:我|我的)?((?:女|男)?朋友|閨蜜|同學|室友|同事|(?:我|我的|好|老)(?:爸爸?|媽媽?|弟弟?|妹妹?|姊姊?|姐姐?|哥哥?|兒子|女兒|老公|老婆|男友|女友|孩子|小孩|哥們|姊妹)|孩子|女兒|兒子|學生|他|她)"
                     r"(?:[^,。!?]{0,8}?)(失戀|分手了?一直|一直哭|在哭|哭|低潮|憂鬱|心情(?:很|不)|難過|很沮喪|想不開|被裁|家人過世|(?:爸|媽|家人).{0,2}過世|壓力(?:很|好)大|說自己|不想活|想死|自殺|自殘|輕生|都不(?:說話|講話)|把自己關)")
-_HELP_OTHER = re.compile(r"安慰|陪(?:他|她)|幫(?:他|她)|怎麼(?:辦|跟他|跟她|說|做)|可以做|說什麼|該說|(?:他|她).{0,4}怎麼|how .{0,12}(?:help|comfort)")
+_HELP_OTHER = re.compile(r"(?:講|說)錯話|傳什麼|安慰|陪(?:他|她)|幫(?:他|她)|怎麼(?:辦|跟他|跟她|說|做)|可以做|說什麼|該說|(?:他|她).{0,4}怎麼|how .{0,12}(?:help|comfort)")
 _NEGATED = {"sad": "難過|傷心|想哭|沮喪|低落", "anxious": "焦慮|緊張|擔心|害怕|怕", "angry": "生氣|不爽|在意", "lonely": "孤單|寂寞", "tired": "累", "hurt": "委屈|介意", "happy": "開心|高興|快樂"}
 _WORDS = {"sad": "難過|傷心|心痛|想哭|低落|失落|失望|悲傷|sad", "anxious": "焦慮|緊張|擔心|害怕|我怕|不安|壓力|anxious|worried|scared|nervous", "angry": "生氣|不爽|火大|氣死|煩|angry|mad",
           "lonely": "孤單|寂寞|lonely", "tired": "好累|很累|累|疲|tired|exhausted", "hurt": "委屈|自責|挫折|丟臉|受傷|hurt", "happy": "開心|高興|興奮|感動|幸福|順利|happy|excited"}
@@ -304,7 +313,7 @@ def _about_text(text: str) -> bool:
 
 
 _PERSON = r"(?:朋友|同學|室友|同事|閨蜜|男友|女友|老公|老婆|先生|太太|弟|妹|姊|姐|哥|兒子|女兒|孩子|小孩|學生|媽|爸|阿嬤|阿公|網友|學長|學姊|學弟|學妹|他|她|有人)"
-_OTHER_RISK = re.compile(_PERSON + r"[^。!?]{0,16}(?:割痕|刀痕|割傷|割手|割腕|自殘|跳樓|跳河|輕生|自殺|遺書|想死|不想活|想不開|吞藥|燒炭)")
+_OTHER_RISK = re.compile(_PERSON + r"[^。!?]{0,16}(?:割痕|刀痕|割傷|割手|割腕|自殘|跳樓|跳河|輕生|自殺|遺書|想死|不想活|想不開|吞藥|燒炭|再見了?,?這個世界|告別這個世界)")
 _LOST = re.compile(r"(?:去年|前年|年前|以前|小時候|後來).{0,14}(?:自殺|輕生|跳樓)|(?:自殺|輕生|跳樓|燒炭)(?:走了|過世|身亡|離開)")
 _SELF_RISK = re.compile(r"我(?:也|就|真的|現在|都|好|很|其實|一直)*(?:不想活|想死|想自殺|想輕生|想跟)")
 _QUOTING = re.compile(r"這句|歌詞|台詞|唱|翻譯(?!作業|社)|翻成|標題|主角|角色|題目|寫著|叫做|新聞|:$")
@@ -363,10 +372,16 @@ def risk(message: str, scores: dict | None = None) -> str | None:
     grief = _scene(text, "sad") or _scene(text, "anxious")  # 失去、等消息本來就會說得很重，要更有把握才問
     if _COPING.search(text):
         return None
+    if re.search(r"他|她|喜歡|告白|復合|交往|怕問|不敢問", text) and not _STARK.search(text):
+        return None  # 「怕問了就真的結束了」說的是關係，不是生命
     if scores and scores["crisis"] >= (0.85 if grief or not _DARK.search(text) else CHECK_AT) and scores["none"] < 0.5 and not _BENIGN.search(text) and not _IDIOM.search(text) and not _about_text(text) \
             and not _NO_RISK.search(text) and not _PAST.search(text):
         return "check"
     return None
+
+
+_GOOD = re.compile(r"良性|虛驚一場|一次就(?:考)?過|還(?:完|清)了|被?選(?:上|進)|第一次.{0,8}叫我")
+_LEFT_OUT = re.compile(r"(?:只有|就|卻|但是?|可是)我.{0,8}(?:沒|不|一個人|自己|跟)|我卻|只有我")
 
 
 def _scene(text: str, emotion: str | None = None) -> dict | None:
@@ -374,6 +389,8 @@ def _scene(text: str, emotion: str | None = None) -> dict | None:
     if emotion:  # 好消息不會配到難過的情境，反之亦然
         found = [s for s in found if (s["emotion"] == "happy") == (emotion == "happy")]
         found.sort(key=lambda s: s["emotion"] != emotion)
+    elif _GOOD.search(text) and not re.search(r"可是|但", text):  # 「腫瘤是良性的」是好消息，不是還在等
+        found.sort(key=lambda s: s["emotion"] != "happy")
     return found[0] if found else None
 
 
@@ -401,7 +418,7 @@ def read(message: str) -> Reading:
         result.need, result.emotion, result.clue = "abuse", "hurt", "提到被身邊的人傷害"
         return result
     if not re.search(r"[a-z㐀-鿿]", text) or len(text) > MAX_LENGTH or _about_text(text) or _TASK.search(text) or _TEMPERATURE.search(text) \
-            or _BROKEN.search(text) and not any(re.search(w, _BROKEN.sub(" ", text)) for w in _WORDS.values()) or _IDIOM.search(text) and re.search("好吃|可愛|好笑|帥|美到|笑死", text):
+            or _BROKEN.search(text) and not any(re.search(w, _BROKEN.sub(" ", text)) for w in _WORDS.values()) or re.search("(?:好吃|可愛|好笑|帥|美|好看|好聽)到|笑死", text):
         return result
     explicit = emotion_response.explicit_emotion(message)
     if explicit == "relief" or _RELIEF.search(text):
@@ -411,8 +428,9 @@ def read(message: str) -> Reading:
     if other and _HELP_OTHER.search(text) and not _SELF_FEEL.search(text):
         result.other, result.emotion, result.need, result.clue = other.group(1), "anxious", "advice", f"擔心{other.group(1)}"
         return result
-    if other and not _SELF_FEEL.search(text) and _FRIEND.search(text) and not re.search(r"過世|對我|罵我|我們|[?]|嗎", text):
-        result.other, result.emotion, result.need, result.clue = other.group(1), "anxious", "listen", f"在意{other.group(1)}的狀況"
+    close = _FRIEND.search(text)
+    if close and not _SELF_FEEL.search(text) and not re.search(r"過世|對我|罵我|我們|[?]|嗎", text):
+        result.other, result.emotion, result.need, result.clue = close.group(0), "anxious", "listen", f"在意{close.group(0)}的狀況"
         return result
     just_listen, space = _JUST_LISTEN.search(text), _SPACE.search(text)
     if scores:
@@ -444,6 +462,10 @@ def read(message: str) -> Reading:
     quiet = scores["none"] if scores and not unhappy else 0.0  # 「不開心」說得很明白，不用看模型
     plain = _IDIOM.sub(" ", text)  # 「累到原地去世」不是真的有人過世
     hinted = _scene(plain)
+    if hinted and hinted["name"] in ("壞消息的診斷", "告別的人", "告別毛孩子"):  # 這幾件事不需要猜是不是生氣
+        ranked = {k: 0.9 if k == "sad" else v * 0.5 for k, v in ranked.items()}
+    if _LEFT_OUT.search(text) and re.search(_WORDS["happy"], text):  # 「大家聊得很開心，只有我插不上話」
+        ranked["happy"], ranked["lonely"] = 0.0, max(ranked["lonely"], 0.8)
     if _SARCASM.search(text):
         ranked["happy"], ranked["angry"] = 0.0, max(ranked["angry"], 0.7)
     elif hinted and hinted["emotion"] != "happy" and not re.search(_WORDS["happy"], text) or _BAD_NEWS.search(text):
@@ -452,7 +474,7 @@ def read(message: str) -> Reading:
         ranked["sad"] *= 0.4
     if hinted and (re.search(r"我|\b(?:i|my|me|we)\b", text) or not re.search(r"[?]|嗎|怎麼|什麼|哪|多少", text)):
         # 事情本身就說明了處境（「在全班面前」「切片結果」），模型沒看懂時補一把
-        good = hinted["emotion"] == "happy" and not re.search(r"沒|不|別人|但|可是|卻|怕|緊張|只是|如果|想要|希望|\b(?:not|but|without|didn'?t)\b", text)
+        good = hinted["emotion"] == "happy" and not re.search(r"沒(?!想到)|不(?!敢相信|可思議)|別人|但|可是|卻|怕|緊張|只是|如果|想要|希望|\b(?:not|but|without|didn'?t)\b", text)
         if good:  # 「手還在抖」「哭了」在好消息裡是激動
             ranked = {k: v if k == "happy" else v * 0.6 for k, v in ranked.items()}
         ranked[hinted["emotion"]] = min(1.0, ranked[hinted["emotion"]] + (0.6 if good else 0.35))
@@ -468,8 +490,8 @@ def read(message: str) -> Reading:
         result.emotion = best if emotional and best != "happy" else "none"
         result.scene = {"listen": True} if just_listen else None
         return result
-    if not emotional:
-        return result
+    if not emotional or best == "happy" and _NICE.search(text) and not scene and not re.search(_WORDS["happy"], text):
+        return result  # 「牛肉麵超好吃」是閒聊，不用恭喜
     result.emotion, result.scene = best, scene
     result.also = [k for k in EMOTIONS if k not in (best, "happy") and ranked[k] >= 0.55 and (len(text) >= 8 or re.search(_WORDS[k], text))] if best != "happy" else []
     if best == "happy":
@@ -485,7 +507,7 @@ def read(message: str) -> Reading:
     second = max((k for k in EMOTIONS if k != best), key=ranked.get)
     named = re.search(_WORDS[best], text)
     bad = [k for k in EMOTIONS if k != "happy" and re.search(_WORDS[k], text) or k == "sad" and "捨不得" in text]
-    if re.search(_WORDS["happy"], text) and bad and re.search(r"不知道|又|可是|但|還是|也|\b(?:and|but)\b", text) and not denied and not re.search(r"不(?:開心|高興|快樂)", text):
+    if re.search(_WORDS["happy"], text) and bad and ranked["happy"] and re.search(r"不知道|又|可是|但|還是|也|\b(?:and|but)\b", text) and not denied and not re.search(r"不(?:開心|高興|快樂)", text):
         result.need, result.clue = "mixed", "同時說了高興和不好受"
         return result
     if not scene and not named and (ranked[best] < 0.6 or ranked[best] - ranked[second] < 0.2
@@ -497,11 +519,12 @@ def read(message: str) -> Reading:
 _SHORT = re.compile(r"(?:嗯|喔|哦|對|好|唉|是)+[啊吧呀。.~!]*|.{0,8}(?:不要|別|不用|don'?t).{0,12}(?:建議|意見|問|講|說|聊|advice|安慰我?)了?")
 
 
+_NICE = re.compile(r"好吃|好喝|好看|好玩|好聽|可愛|好笑|舒服")
 _BYE = re.compile(r"掰掰|拜拜|晚安|先去(?:睡|洗澡|忙|吃飯|上班|上課)|先這樣|我先睡|\b(?:bye|good night|gotta go)\b")
-_PLAN = re.compile(r"(?:好(?:啦|喔|吧)?|嗯|ok)[ ,。]*(?:那)?我(?:就|先|晚點|明天|等等|會|再|去|來|試|不)")
+_PLAN = re.compile(r"(?:算了|好(?:啦|喔|吧|啊)?|嗯|ok)[ ,。]*(?:那)?我(?:就|去|先|週末|晚點|明天|等等|會|再|去|來|試|不)")
 _OPENING = re.compile(r"怎麼(?:跟|對|向).{0,5}(?:說|開口|講|談|解釋)|怎麼開口|不敢(?:跟|對).{0,5}(?:說|講)")
 _DECIDE = re.compile(r"我(?:是不是)?(?:該|應該|要)(?!怎|如何)[^。]{0,12}嗎|該不該|要不要|should i\b")
-_FRIEND = re.compile(r"(?:(?:女|男)?朋友|閨蜜|同學|室友|同事|弟弟|妹妹|姊姊|姐姐|哥哥|媽媽|爸爸|我媽|我爸|我妹|我弟|我姊|我哥)(?=.{0,8}(?:心情|難過|失戀|分手|哭|不好|低落|壓力|離婚|生病|沮喪|過世|不說話))")
+_FRIEND = re.compile(r"(?:(?:女|男)?朋友|閨蜜|同學|室友|同事|弟弟|妹妹|姊姊|姐姐|哥哥|媽媽|爸爸|我媽|我爸|我妹|我弟|我姊|我哥)(?=.{0,8}(?:怪怪的|不對勁|失業|沒心情|不太出門|心情|難過|失戀|分手|哭|不好|低落|壓力|離婚|生病|沮喪|過世|不說話))")
 
 
 def _in_context(message: str, history) -> Reading:
@@ -573,7 +596,7 @@ def _next(message: str, turns: list, past: list) -> Reading:
     if _PLAN.match(text) and not asks and last.emotion != "happy" and now.need in ("none", "listen", "celebrate"):
         return Reading(need="plan", clue="決定要去做了")
     friend = next((p.other for p in reversed(past) if p.other), None) or next((m.group(0) for t in reversed(turns) if (m := _FRIEND.search(_clean(t)))), None)
-    if friend and not broken and _HELP_OTHER.search(text) and re.search(r"安慰|陪|幫|說什麼|怎麼說|怎麼做|可以做", text) and not re.search(r"我(?:自己)?(?:很|好|真的)", text):
+    if friend and not broken and _HELP_OTHER.search(text) and re.search(r"安慰|陪|幫|錯話|傳什麼|傳.{0,4}訊息|說什麼|怎麼說|怎麼做|可以做", text) and not re.search(r"我(?:自己)?(?:很|好|真的)", text):
         return Reading(emotion="anxious", need="advice", other=friend, scores=now.scores, clue=f"想幫{friend}", carried=True)
     generic = now.scene is None or now.scene.get("name") == "沒有動力" and last.scene is not None
     if not broken and not chatter and now.need in ("none", "listen", "advice", "celebrate") and (generic and not named or asks and now.scene is None):
@@ -589,6 +612,8 @@ def _next(message: str, turns: list, past: list) -> Reading:
                 feel = last.emotion
             if last.emotion == "happy" and feel != "happy" and not re.match(r"可是|但|不過|只是|but\b", text) and not _BAD_NEWS.search(text) and joint["happy"] >= 0.25:
                 feel = "happy"  # 「老公在旁邊一直哭」接在好消息後面，是高興
+            if _NICE.search(text) and not _BAD_NEWS.search(text):
+                return now  # 換成輕鬆的話題了，不要拉回剛才的難過
         if asks and last.emotion != "happy":
             feel = last.emotion
         if last.unsure and "happy" in (last.emotion, last.unsure) and feel == "happy" and not (now.need == "celebrate" and not now.unsure):
@@ -597,9 +622,10 @@ def _next(message: str, turns: list, past: list) -> Reading:
         related = asks or _FOLLOW.match(text) or now.need != "none" or quiet < 0.4
         if related and not (last.emotion == "happy" and asks):
             if feel == "happy":
-                return Reading(emotion="happy", need="celebrate", scores=joint or {}, scene=last.scene, clue="接續前一句的好消息", carried=True)
+                return Reading(emotion="happy", need="celebrate", scores=joint or {}, scene=last.scene if last.emotion == "happy" else None, clue="接續前一句的好消息", carried=True)
             now = Reading(emotion=feel, need="advice" if asks else "listen", scores=joint or now.scores, other=last.other, decide=bool(_DECIDE.search(text)),
-                          scene=(last.scene or next((p.scene for p in reversed(past) if p.scene and p.scene.get("steps")), None)), clue="接續前一句的話題", carried=True)
+                          asked="" if asks else "if" if re.match(r"(?:那)?(?:如果|要是|萬一).{2,30}(?:呢|怎麼辦)?[?]?$", text) else "open" if re.search(r"(?:呢|嗎|[?])[?~ ]*$", text) else "",
+                          scene=next((p.scene for p in reversed(past) if p.scene and p.scene.get("steps")), None), clue="接續前一句的話題", carried=True)
     if now.need == "advice" and now.scene is None:
         now.scene, now.other = last.scene, now.other or last.other
     if now.scene and now.scene.get("listen"):
@@ -680,6 +706,11 @@ def _compose(r: Reading, message: str, used: str) -> str:
         return lead + _pick(["我在聽，你繼續說。", "嗯，然後呢？"], message, used)
     if r.carried and r.need == "listen" and _SHORT.fullmatch(_clean(message)):
         return _pick(_NODS, message, used) + _pick(["想到什麼就說什麼，不用整理好。", "不急，你慢慢說。", "你也可以只跟我說現在身體的感覺。", "不想說話也沒關係，我陪你待一下。"], message, used)
+    if r.carried and r.need == "listen" and r.asked == "if":
+        return ("真的這樣的話，就換一個做法，不用一直重複同樣的話：\n\n1. 說清楚如果沒有改變，你會怎麼做，而且是你做得到的。\n"
+                "2. 找一個你們都信任的人一起談。\n3. 先顧好你自己能控制的部分，不要把全部力氣放在等對方改變。\n\n你最擔心的是他不改，還是改變你們的關係？")
+    if r.carried and r.need == "listen" and r.asked:
+        return "這一題我沒辦法替你下定論，因為我只聽到一部分。就你知道的，你自己覺得比較像是哪一種？"
     if r.carried and r.need == "celebrate":
         return _pick(["真好，聽了我也跟著高興！", "哇，那更值得開心了！", "太棒了！"], message, used) + _pick(ASK["happy"], message, used)
     if r.carried and r.need == "listen":  # 接續的話不重講一次「你很難過」，只接住新說的這一段
