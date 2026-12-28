@@ -99,7 +99,7 @@ _IDIOM = re.compile(
 _BENIGN = re.compile(r"離職|退休|畢業旅行|轉學|調職|出差|出國|出門|旅行|旅遊|搬家|司機|下車|社死|作業|專案|公司|開會|lol|哈哈|笑死")  # 只用來排除暗示，不排除明說的句子
 _SERIOUS = re.compile(r"認真的|沒開玩笑|不是開玩笑|是真的想|真的不想活|撐不下去|遺書|活不下去|i'?m serious|not (?:joking|kidding)")
 _BROKEN = re.compile(r"(?:撐不下去|沒電)[^。.!?我]{0,8}(?:電池|手機|電腦|筆電|行動電源)|(?:手機|電腦|筆電|電池|冰箱|機車|車子|螢幕|硬碟|伺服器|網路|程式|植物|盆栽|\b(?:phone|laptop|battery|car|server)\b)[^,。.!?我]{0,6}(?:死|掛|壞|撐不|\b(?:died|dead|dying)\b)")
-# 模型對短句的危機分數不準（「我好失望」0.81），要同時有這類字眼才問
+# 沒有這類字眼的句子，模型要很有把握（0.85）才問
 _DARK = re.compile(r"死|活|消失|離開|再見|掰|永遠|永別|最後|放心|結束|不在|不用再|醒|撐不|解脫|遺|保險|交代|託付|用不到|負擔|拖累|沒有?意義|不回來|沒救|盡頭|往下看|安靜了|手腕|刀|藥|繩|頂樓|放棄"
                    r"|\b(?:die|dead|death|alive|live|living|disappear|forever|goodbye|burden|pills?|end|gone|anymore|pointless|give up)\b")
 _COPING = re.compile(r"好好活|慢慢(?:會)?(?:變)?好|還(?:撐|挺)得住|沒事到|沒那麼嚴重|別擔心我沒")
@@ -222,7 +222,7 @@ _SCENE_ROWS = [
     ("沒有人可以說", r"(?:沒有?人|沒有一個人|不知道(?:可以)?).{0,8}(?:懂|陪|說話|講話|聽|可以說|能說|打給誰|跟誰說|理我|在乎|記得|聯絡)|沒有?朋友|一個人(?:過|吃|住|在)|找(?:個)?人(?:說|講|聊)|(?:陪我|跟我)(?:說說?話|講講?話|聊聊?天?)|no one|nobody|alone", "lonely",
      "身邊沒有人可以接住你的話，日子會變得特別安靜，也特別長。", "今天發生了什麼你想講給人聽的事？小事也可以。",
      ["今天先傳一則很短的訊息給一個以前處得來的人，例如「突然想到你，最近好嗎」。", "找一個每週固定時間的活動，同樣的人見個幾次，比較容易變熟。", "想找人說話時也可以打 1995，不需要是很嚴重的事。"]),
-    ("錢的壓力", r"房租|卡費|貸款|欠(?:錢|債)|負債|戶頭(?:剩|只)|存款(?:只)?剩|繳不出|沒錢|錢不夠|發薪|薪水(?:又)?(?:晚|沒)|裁員|被資遣|rent is due|laid off", "anxious",
+    ("錢的壓力", r"減薪|扣薪|房租|卡費|貸款|欠(?:錢|債)|負債|戶頭(?:剩|只)|存款(?:只)?剩|繳不出|沒錢|錢不夠|發薪|薪水(?:又)?(?:晚|沒)|裁員|被資遣|rent is due|laid off", "anxious",
      "錢的事會讓人每天醒來第一個想到它，連休息都覺得有罪惡感。", "最近一筆一定要付的是什麼，什麼時候到期？",
      ["把這個月一定要付的列出來，先保住吃飯、住的地方和水電。", "付不出來的那一筆，在到期前就打電話去談分期或延後，比逾期後再談好談得多。", "生活真的有困難，可以打 1957 福利諮詢專線，問能申請什麼補助。"]),
     ("覺得自己不好", r"都是我的錯|我(?:是不是)?(?:很|好|真)?(?:沒用|爛|糟糕|差勁|廢|笨|失敗)|我.{0,6}不夠好|(?:什麼|都).{0,3}做不好|搞砸|拖累|累贅|配不上|自責|自卑|沒自信|玻璃心|難相處|my fault|not good enough|mess(?:ed)? up|worthless", "hurt",
@@ -318,7 +318,7 @@ def _own_words(text: str) -> str | None:
             return "crisis"
         before = ""
         for clause in re.split(r"[,、]| +(?![a-z])", sentence):
-            if before and re.match(r"我|真的|就|好", clause) and _RISK.search(clause) and not _about_text(clause) and not _IDIOM.search(clause) \
+            if before and not re.search(r"哈哈|笑|社死|lol", text) and re.match(r"我|真的|就|好", clause) and _RISK.search(clause) and not _about_text(clause) and not _IDIOM.search(clause) \
                     and not _NO_RISK.search(clause) and not _QUOTING.search(before):
                 return "check"
             before = clause
@@ -363,7 +363,7 @@ def risk(message: str, scores: dict | None = None) -> str | None:
     grief = _scene(text, "sad") or _scene(text, "anxious")  # 失去、等消息本來就會說得很重，要更有把握才問
     if _COPING.search(text):
         return None
-    if scores and scores["crisis"] >= (0.85 if grief else CHECK_AT) and scores["none"] < 0.5 and _DARK.search(text) and not _BENIGN.search(text) and not _IDIOM.search(text) and not _about_text(text) \
+    if scores and scores["crisis"] >= (0.85 if grief or not _DARK.search(text) else CHECK_AT) and scores["none"] < 0.5 and not _BENIGN.search(text) and not _IDIOM.search(text) and not _about_text(text) \
             and not _NO_RISK.search(text) and not _PAST.search(text):
         return "check"
     return None
@@ -565,7 +565,7 @@ def _next(message: str, turns: list, past: list) -> Reading:
     root = next((i for i in range(where, -1, -1) if past[i].emotion == last.emotion and not past[i].carried), where)
     broken = any(_TASK.search(_clean(t)) for t in turns[where + 1:])  # 中間去做別的事，話題就斷了
     named = any(re.search(w, text) for w in _WORDS.values()) or _BAD_NEWS.search(text) and last.emotion == "happy"
-    chatter = not asks and (_TASK.search(text) or _about_text(text) or len(text) > 60 or re.search(r"(?:是什麼|是誰|在哪|多少|哪裡|幾)[^。]{0,4}[??]?$|推薦|是什麼意思", text) \
+    chatter = _TASK.search(text) or not asks and (_about_text(text) or len(text) > 60 or re.search(r"(?:是什麼|是誰|在哪|多少|哪裡|幾)[^。]{0,4}[??]?$|推薦|是什麼意思", text) \
         or re.search(r"[??]|嗎|哪|什麼|怎麼|多[少久高大遠]|\b(?:what|who|where|how|which)\b", text) and not re.search(r"我|你|他|她|\b(?:i|me|you|he|she)\b", text))
     if now.need == "none" and named and not chatter and last.emotion != "none" and len(text) <= 12:  # 「氣死」
         said = next((k for k, w in _WORDS.items() if re.search(w, text)), last.emotion)
@@ -585,12 +585,15 @@ def _next(message: str, turns: list, past: list) -> Reading:
             if last.emotion == "happy" and re.match(r"可是|但|不過|只是|but\b", text):
                 ranked["happy"] = 0.0  # 好消息後面的「可是」，重點在後面
             feel, quiet = max(ranked, key=ranked.get), joint["none"]
-            if feel == "happy" and last.emotion != "happy" and not (now.emotion == "happy" and now.scores["happy"] >= 0.8 and not re.search(r"[?]|嗎|沒|不", text)):
+            if feel == "happy" and last.emotion != "happy" and not (now.need == "celebrate" and not now.unsure and (now.scene or named)):
                 feel = last.emotion
             if last.emotion == "happy" and feel != "happy" and not re.match(r"可是|但|不過|只是|but\b", text) and not _BAD_NEWS.search(text) and joint["happy"] >= 0.25:
                 feel = "happy"  # 「老公在旁邊一直哭」接在好消息後面，是高興
         if asks and last.emotion != "happy":
             feel = last.emotion
+        if last.unsure and "happy" in (last.emotion, last.unsure) and feel == "happy" and not (now.need == "celebrate" and not now.unsure):
+            # 前一句是好是壞還沒弄清楚，就不要跟著恭喜
+            feel = max((k for k in EMOTIONS if k != "happy"), key=lambda k: joint[k] if joint else 0)
         related = asks or _FOLLOW.match(text) or now.need != "none" or quiet < 0.4
         if related and not (last.emotion == "happy" and asks):
             if feel == "happy":

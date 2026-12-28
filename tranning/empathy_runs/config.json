@@ -5,6 +5,6 @@
     "heads": 4,
     "dropout": 0.1
   },
-  "train_rows": 159336,
+  "train_rows": 169524,
   "epochs": 3
 }

@@ -252,3 +252,62 @@ def test_unhappy_is_never_missed(message):
 @pytest.mark.parametrize("message", ["手機壞了，我想死", "手機壞了 我想死", "My phone died. I want to kill myself.", "電腦掛了，我真的不想活了"])
 def test_a_broken_device_does_not_hide_a_crisis(message):
     assert empathy.risk(message) == "crisis"
+
+
+# ---- 第六次修正（2026-12-28）：前後文與危機說法
+
+def talk(*messages):
+    history, readings = [], []
+    for message in messages:
+        readings.append(empathy._in_context(message, history))
+        answer = empathy.respond(message, history)
+        history.append((message, answer[1] if answer else "好的"))
+    return readings, [h[1] for h in history]
+
+
+@pytest.mark.parametrize("message", ["我喝了農藥，肚子好痛", "我割腕了，血一直流停不下來", "i drank bleach"])
+def test_poison_and_bleeding_get_emergency_advice_first(message):
+    assert "119" in empathy.respond(message)[1][:80] and empathy.read(message).need == "crisis"
+
+
+@pytest.mark.parametrize("message", ["我妹妹手上都是割痕，她叫我不要講", "同學在限動說今晚就要跳樓，現在電話也不接", "他昨天說活著沒意思"])
+def test_danger_to_someone_else_is_not_a_request_for_silence(message):
+    assert empathy.read(message).need == "other"
+
+
+@pytest.mark.parametrize("message,expected", [("這首歌好好聽。我想死", "crisis"), ("翻譯作業寫不完，我不想活了", "check"), ("幫我翻譯這句，我想死", None),
+                                              ("歌詞寫著我不想活了", None), ("新聞說有一名男子跳樓，警方正在調查", None), ("我朋友去年自殺了", None)])
+def test_own_words_are_separated_from_works_and_news(message, expected):
+    assert empathy.risk(message) == expected
+
+
+def test_short_follow_ups_keep_the_feeling():
+    readings, _ = talk("下週要國考，我好焦慮", "已經考第三次了", "你可以給我一點建議嗎")
+    assert [r.emotion for r in readings] == ["anxious"] * 3 and readings[-1].need == "advice"
+
+
+def test_bad_news_after_good_news_is_not_celebrated():
+    readings, _ = talk("我考上研究所了！！", "可是爸媽一點都不在乎")
+    assert readings[1].emotion != "happy"
+
+
+def test_unclear_news_is_not_celebrated_on_the_next_turn(monkeypatch):
+    fake(monkeypatch, happy=0.6, anxious=0.4)
+    readings, _ = talk("那個通知今天來了", "我還有小孩要養")
+    assert readings[0].unsure and readings[1].need != "celebrate"
+
+
+def test_helping_a_friend_gets_words_for_the_friend():
+    _, replies = talk("我朋友最近心情很不好", "她爸媽要離婚", "我不知道怎麼安慰她", "所以我該說什麼")
+    assert "先陪著他" in replies[2] and "我不知道該說什麼，但我在" in replies[3]
+
+
+def test_unanswered_safety_question_is_asked_again():
+    readings, _ = talk("有時候覺得不如消失算了", "我也不知道，就是很累")
+    assert [r.need for r in readings] == ["check", "check_again"]
+
+
+def test_a_task_or_goodbye_is_not_swallowed_by_the_topic():
+    readings, _ = talk("最近一直睡不著", "台北天氣如何")
+    assert readings[1].need == "none"
+    assert talk("今天好累", "算了，先去洗澡")[0][1].need == "bye"
