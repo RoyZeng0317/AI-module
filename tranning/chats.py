@@ -71,7 +71,8 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
 import code_retrieval
-from emotion_response import emotion_reply, explicit_emotion
+import empathy
+from emotion_response import explicit_emotion
 import persona_chat
 import transformer_chat
 import chat_quality
@@ -635,6 +636,9 @@ def _emotion_trace_suffix(message: str) -> str:
         labels = {"negative": "負向感受", "positive": "正向感受",
                   "relief": "否定負向感受／表示緩解", "boundary": "希望暫時不談"}
         return f"\n情緒表達：{labels[kind]}（依明確句型，非模型判斷）"
+    reading = empathy.read(message)
+    if reading.scores:
+        return f"\n{empathy.describe(reading)}"
     result = emotion_action.predict_emotion(message)
     if result["status"] is not None:
         return ""
@@ -679,6 +683,10 @@ def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
     # Empty input never reaches a tool, checkpoint or external API.
     if not message.strip():
         return "輸入檢查：空白訊息", chat_quality.dialogue_reply(message)
+    # 可能傷害自己或正被傷害時，任何模式都先關心人，不查資料、不交給模型生成（to-do #67）
+    urgent = empathy.respond(message, history, safety_only=True)
+    if urgent is not None:
+        return urgent
     routed = route_reply(message)
     if routed is not None:
         return routed
@@ -726,6 +734,12 @@ def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
     # 呼叫。沒有 MC Dropout 信心度這個機制可以沿用（Transformer 走取樣式
     # 生成，不是 GRU 的多次 dropout forward 投票），trace 改成誠實地只說明
     # 是哪個模型在回覆，不硬套一個不適用的信心度數字。
+    # 帶著情緒的話先回應人的感受與需求（empathy.py），不要拿去上網查或交給模型亂接。
+    # 角色模式由 persona_reply() 處理：使用者自己寫的角色範例優先。
+    if not (character and character != "sinco"):
+        felt = empathy.respond(message, history)
+        if felt is not None:
+            return felt
     # 自然問法的事實問題（to_do_list #55）：先上網查，不讓聊天模型憑印象亂答。
     # 角色模式維持角色口吻，不走這條；明確說「搜尋 X」仍由上面的 route_reply() 處理。
     if not (character and character != "sinco") and chat_quality.dialogue_reply(message) is None:
@@ -735,7 +749,7 @@ def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
     if character and character != "sinco":
         card = persona_chat.load_card(character)
         if card is not None:
-            trace, reply = persona_chat.persona_reply(message, card)
+            trace, reply = persona_chat.persona_reply(message, card, history=history)
             return trace + _emotion_trace_suffix(message), reply
     use_context = bool(history) and transformer_chat.context_enabled()
     known_reply = chat_quality.dialogue_reply(message) if not use_context else None
