@@ -12,7 +12,7 @@
     python tranning/swin_handwriting.py \
         --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json \
         --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
-    # 預設是 CNN 前段＋Swin（--stem deep）；原版 Swin 是 --stem patch，資料少時學不起來
+    # 預設是 CNN 前段（含 ResNet、DenseNet 層）＋Swin（--stem resdense）；原版 Swin 是 --stem patch，資料少時學不起來
     python tranning/swin_handwriting.py --resume            # 中斷後接續
     python tranning/swin_handwriting.py --evaluate data/handwriting/iam/test.json
     python tranning/swin_handwriting.py --read page.jpg     # 讀整頁；--json 輸出候選字
@@ -58,11 +58,11 @@ DEEP_PRESETS = {
     "small": dict(embed_dim=256, depths=(6,), num_heads=(8,)),
 }
 DEEP_LAYOUT = dict(in_channels=1, windows=((4, 16),), merges=())
-STEMS = ("deep", "patch", "conv")
+STEMS = ("deep", "resdense", "patch", "conv")
 
 
 def model_config(preset: str, stem: str, **options) -> SwinConfig:
-    if stem == "deep":
+    if stem in ("deep", "resdense"):
         return SwinConfig(**DEEP_PRESETS[preset], **DEEP_LAYOUT, stem=stem, **options)
     return SwinConfig(**PRESETS[preset], **LINE_LAYOUT, stem=stem, **options)
 
@@ -500,7 +500,7 @@ def _save(path: Path, data: dict) -> None:
 def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path = DEFAULT_OUT_DIR,
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
-          init_from: Path | None = None, device: str | None = None, stem: str = "deep",
+          init_from: Path | None = None, device: str | None = None, stem: str = "resdense",
           overwrite: bool = False, gpu_memory: float = 1.0, gpu_load: float = 1.0,
           save_every: float = 300.0) -> list[dict]:
     """每 save_every 秒存檔一次；大資料集一輪要半小時以上，電腦隨時關機也只損失幾分鐘。"""
@@ -633,7 +633,9 @@ def load_partial(model: SwinLineRecognizer, charset: list[str], checkpoint: Path
     """從另一個自己訓練的 checkpoint 起步（例如先練合成字、再練真實手寫），字表可以不同。"""
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
     # grad_checkpoint 只影響顯存用量，不影響權重
-    if replace(SwinConfig(**saved["config"]), grad_checkpoint=False) != replace(model.backbone.cfg, grad_checkpoint=False):
+    source, target = (replace(c, grad_checkpoint=False) for c in (SwinConfig(**saved["config"]), model.backbone.cfg))
+    grows = (source.stem, target.stem) == ("deep", "resdense")      # 只是多了幾層，其他完全相同
+    if (replace(source, stem="resdense") if grows else source) != target:
         raise ValueError(f"{checkpoint} 的模型架構不同（--preset 或 --stem），不能拿來起步")
     state, own = saved["model"], model.state_dict()
     old = {c: i + 1 for i, c in enumerate(saved["charset"])}
@@ -643,6 +645,8 @@ def load_partial(model: SwinLineRecognizer, charset: list[str], checkpoint: Path
         merged = own[key].cpu().clone()
         merged[new_rows] = state[key][old_rows]
         state[key] = merged
+    if grows:
+        state = {**{k: v for k, v in own.items() if ".residual." in k or ".dense." in k}, **state}
     model.load_state_dict(state)
     print(f"沿用 {checkpoint}，{len(pairs) - 1}/{len(charset)} 個字已學過")
 
@@ -908,8 +912,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="輸出每個字的信心與候選字")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="small")
-    parser.add_argument("--stem", choices=STEMS, default="deep",
-                        help="deep = 完整 CNN 前段＋Swin（預設）；patch = 原版 Swin；conv = 淺層卷積＋Swin")
+    parser.add_argument("--stem", choices=STEMS, default="resdense",
+                        help="resdense = 完整 CNN 前段（含 ResNet 與 DenseNet 層）＋Swin（預設）；deep = 不含這兩種層；patch = 原版 Swin；conv = 淺層卷積＋Swin")
     parser.add_argument("--epochs", type=positive_int, default=60)
     parser.add_argument("--batch-size", type=positive_int, default=32)
     parser.add_argument("--budget", type=positive_int, default=16000, help="每批像素總寬上限；顯存不足就調小")

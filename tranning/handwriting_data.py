@@ -11,13 +11,14 @@ manifest 跟 OCR.py 同格式，多一個 source 欄位（驗證時分開統計�
 | casia | 簡體中文手寫行，約 5.2 萬行 | --download casia（huggingface.co/datasets/Teklia/CASIA-HWDB2-line） |
 | tc    | 繁體單字圖，約 1.3 萬字、68 萬張 | --download tc（github.com/chenkenanalytic/handwritting_data_all，約 1.1GB，需要 git） |
 | hwdb1 | 單字圖 .gnt，約 290 人、含標點與英數 | --download hwdb1（huggingface.co/datasets/OrkaZeta/HWDB1，約 2.4GB） |
+| mathwriting | 單行算式（真人手寫筆跡），含 α μ Ω √ = | --download mathwriting（Google MathWriting 2024，約 3.1GB） |
 
 目前找不到公開的繁體手寫「整行」資料，所以繁體的行是用 --synth 把單字圖拼起來的。
 同一作者另有 50x50 的常用字版（AI-FREE-Team/Traditional-Chinese-Handwriting-Dataset），
 縮得太小，筆畫多的字常糊成一團，所以不用。hwdb1 標註是簡體，但繁簡同形的字（我、的、是…）約有一半，拿來補真實掃描的筆跡。
 
 授權：IAM、CASIA（casia、hwdb1）限非商業研究使用，Hugging Face 頁面標示不同時以原始
-資料庫為準；tc 為 CC BY-NC-SA 4.0，由 AI . FREE Team 改作自 STUST EECS_Chinese MNIST。
+資料庫為準；mathwriting 為 CC BY-NC-SA 4.0；tc 為 CC BY-NC-SA 4.0，由 AI . FREE Team 改作自 STUST EECS_Chinese MNIST。
 本專案為私人非商業使用。
 
 用法：
@@ -38,11 +39,13 @@ import re
 import shutil
 import struct
 import subprocess
+import tarfile
 import tempfile
 import unicodedata
 import urllib.request
 import zipfile
 import zlib
+import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -57,6 +60,8 @@ TC_REPO = "https://github.com/chenkenanalytic/handwritting_data_all"
 HWDB1_URL = "https://huggingface.co/datasets/OrkaZeta/HWDB1/resolve/main/{}.zip"
 # HWDB1 跟 casia（HWDB2）是同一批人寫的。照官方的分法，訓練的人只用來訓練、測試的人只用來驗證與測試，
 # 兩種資料一起訓練時，同一個人才不會兩邊都出現
+MATH_URL = "https://storage.googleapis.com/mathwriting_data/mathwriting-2024.tgz"
+MATH_SPLITS = {"train": "train", "valid": "val", "test": "test"}      # synthetic/ 是拼的、symbols/ 是從 train 剪的，都不用
 HWDB1_PARTS = {"Gnt1.0TrainPart1": "train", "Gnt1.1TrainPart1": "train", "Gnt1.1Test": "test"}
 SPLITS = {"train": "train", "validation": "val", "test": "test"}
 STORE_HEIGHT = 96
@@ -186,6 +191,141 @@ def download_hwdb1(out: Path) -> None:
                 path = target / group / Path(info.filename).name
                 if path.suffix == ".gnt" and not (path.exists() and path.stat().st_size == info.file_size):
                     path.write_bytes(z.read(info))
+
+
+# ---------------------------------------------------------------- 算式（MathWriting）
+# 只收讀得成一行字的符號；沒列在這裡的（分數、矩陣、戴帽子的字母…）整行不要，不能只拿掉那個符號，否則圖文不符
+MATH_SYMBOLS = dict(zip(
+    r"""\alpha \beta \gamma \delta \epsilon \varepsilon \theta \lambda \mu \pi \rho \sigma \tau \phi \varphi \omega
+    \eta \psi \Delta \Omega \Phi \Sigma \times \div \pm \cdot \le \ge \leq \geq \ne \neq \approx \equiv \rightarrow
+    \longrightarrow \to \Rightarrow \infty \partial \int \sum \in \prime \{ \} \% \# \& \| \circ \angle \sim""".split(),
+    "α β γ δ ε ε θ λ μ π ρ σ τ φ φ ω η ψ Δ Ω Φ Σ × ÷ ± · ≤ ≥ ≤ ≥ ≠ ≠ ≈ ≡ → → → ⇒ ∞ ∂ ∫ ∑ ∈ ' { } % # & | ° ∠ ~".split()))
+MATH_PLAIN = set("0123456789+-=<>()[]/|,.;:!*' abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+MATH_LIMITS = re.compile(r"(\\sum|\\int|lim|max|min|sup|inf)[_^]")          # 上下限寫在符號的上面或下面，不是一行
+
+
+def linear_math(latex: str) -> str | None:
+    """單行算式的 LaTeX 轉成一般文字，例如 \\alpha=\\sqrt{LC} -> α=√(LC)、10^{4} -> 10^4；不是單行就回傳 None。
+
+    次方與下標用 ^、_ 標出來：直接接在後面的話，10 的 4 次方會變成 104，意思就錯了。
+    """
+    if MATH_LIMITS.search(latex):
+        return None
+    tokens = re.findall(r"\\[A-Za-z]+|\\.|\S", latex)
+    at = 0
+
+    def group() -> str | None:
+        """一個 {...} 或單獨一個符號。"""
+        nonlocal at
+        if at >= len(tokens) or tokens[at] != "{":
+            return sequence(1)
+        at += 1
+        inner = sequence()
+        if at >= len(tokens) or inner is None:
+            return None
+        at += 1
+        return inner
+
+    def sequence(count: int | None = None) -> str | None:
+        nonlocal at
+        out = ""
+        while at < len(tokens) and tokens[at] != "}" and count != 0:
+            token = tokens[at]
+            at += 1
+            if token in ("^", "_", "\\sqrt"):
+                if token == "\\sqrt" and at < len(tokens) and tokens[at] == "[":
+                    return None                                    # 開三次方以上，小數字寫在根號左上角
+                inner = group()
+                if not inner or (token != "\\sqrt" and (re.search(r"[\^_√]", inner) or len(inner) > 6)):
+                    return None                                    # 次方裡還有次方，或次方太長
+                if token == "^" and set(inner) == {"'"}:
+                    out += inner
+                else:
+                    simple = len(inner) == 1 or re.fullmatch(r"[\d.]+", inner)
+                    out += {"\\sqrt": "√"}.get(token, token) + (inner if simple else f"({inner})")
+            elif token in MATH_SYMBOLS:
+                out += MATH_SYMBOLS[token]
+            elif token in MATH_PLAIN:
+                out += token
+            elif token == "{":
+                at -= 1
+                inner = group()
+                if inner is None or re.search(r"[\^_]", inner):    # {2^{7}}^{9} 會變成分不出層次的 2^7^9
+                    return None
+                out += inner
+            else:
+                return None
+            count = None if count is None else count - 1
+        return out
+
+    text = sequence()
+    return None if not text or at < len(tokens) else text.replace("···", "...")
+
+
+def render_ink(strokes: list[np.ndarray], rng: random.Random) -> np.ndarray | None:
+    """把筆跡座標畫成跟掃描文字行一樣的灰階圖：高 96、白底深色筆畫，四周留一點空白。"""
+    points = np.concatenate(strokes)
+    low, size = points.min(0), np.ptp(points, 0)
+    if size.max() <= 0:
+        return None
+    margin = rng.randint(4, 12)
+    # 很扁的算式（例如 a--b）不要放大到筆畫塞滿整行
+    scale = (STORE_HEIGHT - 2 * margin) / max(size[1], size[0] / 20, 1e-6)
+    width = max(8, round(size[0] * scale) + 2 * margin)
+    top = (STORE_HEIGHT - size[1] * scale) / 2
+    canvas = np.full((STORE_HEIGHT, width), 255, np.uint8)
+    pen, ink = rng.randint(2, 5), rng.randint(0, 90)
+    for stroke in strokes:
+        path = np.round(((stroke - low) * scale + (margin, top)) * 16).astype(np.int32)
+        cv2.polylines(canvas, [path.reshape(-1, 1, 2)], False, ink, pen, cv2.LINE_AA, shift=4)
+    return canvas
+
+
+def _read_ink(data: bytes) -> tuple[str | None, list[np.ndarray]]:
+    """回傳（文字, 筆跡）；不是單行算式時文字是 None，筆跡也不用讀。"""
+    root, name = ET.fromstring(data), "{http://www.w3.org/2003/InkML}"
+    latex = next((a.text for a in root.iter(f"{name}annotation") if a.get("type") == "normalizedLabel"), None)
+    text = linear_math(latex or "")
+    if text is None:
+        return None, []
+    return text, [np.array([p.split()[:2] for p in t.text.split(",")], np.float64)
+                  for t in root.iter(f"{name}trace") if t.text and t.text.strip()]
+
+
+def import_mathwriting(archive: Path, out: Path, limit: int | None = None) -> None:
+    """直接從 .tgz 逐筆讀，不解壓成 65 萬個小檔。沿用官方分法，同一條算式不會同時在訓練與測試。"""
+    records, total = {split: [] for split in MATH_SPLITS.values()}, Counter()
+    with tarfile.open(archive, "r|gz") as tar:
+        for item in tar:
+            split = MATH_SPLITS.get(Path(item.name).parent.name)
+            if split is None or not item.name.endswith(".inkml") or (limit and len(records[split]) >= limit):
+                continue
+            total[split] += 1
+            text, strokes = _read_ink(tar.extractfile(item).read())
+            if not text or len(text) < 2 or not strokes:
+                continue
+            image = render_ink(strokes, random.Random(Path(item.name).stem))
+            if image is None:
+                continue
+            name = f"{split}/{len(records[split]):06d}.png"
+            (out / split).mkdir(parents=True, exist_ok=True)
+            Image.fromarray(image).save(out / name, compress_level=1)
+            records[split].append({"image": name, "text": text, "source": "math"})
+    held = {r["text"] for split in ("val", "test") for r in records[split]}
+    # 官方是用 LaTeX 分的，轉成一般文字後可能變成同一條，再比一次
+    kept = [r for r in records["train"] if r["text"] not in held]
+    print(f"移除 {len(records['train']) - len(kept)} 條跟驗證／測試相同的訓練算式")
+    records["train"] = kept
+    for split, rows in records.items():
+        if not rows:
+            raise ValueError(f"{archive} 的 {split} 沒有任何單行算式，檔案可能不完整")
+        print(f"{split}：{total[split]} 條算式裡，{len(rows)} 條是單行")
+        write_manifest(out / f"{split}.json", rows)
+
+
+def download_mathwriting(out: Path, limit: int | None = None) -> None:
+    print("下載 MathWriting（約 3.1GB）", flush=True)
+    import_mathwriting(_fetch(MATH_URL, out / "mathwriting" / "raw" / "mathwriting-2024.tgz"), out / "mathwriting", limit)
 
 
 # ---------------------------------------------------------------- 單字圖來源
@@ -512,7 +652,7 @@ def synthesize(bank, corpora: list[Path], out: Path, count: int, source: str, se
 
 def main():
     parser = argparse.ArgumentParser(description="下載／合成手寫辨識訓練資料")
-    parser.add_argument("--download", nargs="+", choices=[*HF_DATASETS, "tc", "hwdb1"])
+    parser.add_argument("--download", nargs="+", choices=[*HF_DATASETS, "tc", "hwdb1", "mathwriting"])
     parser.add_argument("--limit", type=positive_int, help="每個 split 最多匯入幾行（先小量試跑用）")
     parser.add_argument("--synth", type=positive_int, metavar="N", help="合成 N 行訓練資料（另加 10%% 驗證、10%% 測試）")
     parser.add_argument("--chars-dir", type=Path, help="單字圖資料夾，裡面可以是圖檔或 zip")
@@ -530,6 +670,8 @@ def main():
     for name in args.download or []:
         if name in HF_DATASETS:
             download(name, args.out, args.limit)
+        elif name == "mathwriting":
+            download_mathwriting(args.out, args.limit)
         else:
             {"tc": download_tc, "hwdb1": download_hwdb1}[name](args.out)
     if args.synth:

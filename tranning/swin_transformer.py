@@ -23,7 +23,8 @@ Pair = tuple[int, int]
 class SwinConfig:
     in_channels: int = 3
     patch_size: int = 4
-    stem: str = "patch"                           # "patch"：4x4 切塊（原版）；"conv"：3x3 卷積前端；"deep"：完整 CNN
+    stem: str = "patch"                           # "patch"：4x4 切塊（原版）；"conv"：3x3 卷積前端；"deep"：完整 CNN；
+                                                  # "resdense"：deep 再加 ResNet 與 DenseNet 層
     embed_dim: int = 96
     depths: tuple[int, ...] = (2, 2, 6, 2)
     num_heads: tuple[int, ...] = (3, 6, 12, 24)
@@ -39,8 +40,8 @@ class SwinConfig:
         self.depths, self.num_heads = tuple(self.depths), tuple(self.num_heads)
         self.windows = tuple(tuple(w) for w in self.windows)
         self.merges = tuple(tuple(m) for m in self.merges)
-        if self.stem not in ("patch", "conv", "deep"):
-            raise ValueError(f"stem 只能是 patch、conv 或 deep，收到 {self.stem!r}")
+        if self.stem not in ("patch", "conv", "deep", "resdense"):
+            raise ValueError(f"stem 只能是 patch、conv、deep 或 resdense，收到 {self.stem!r}")
         if self.stem != "patch" and self.patch_size != 4:
             raise ValueError("CNN 前端固定縮小 4 倍，patch_size 必須是 4")
         n = len(self.depths)
@@ -53,7 +54,7 @@ class SwinConfig:
     @property
     def row_stride(self) -> int:
         """第一個 stage 的高度縮小倍率；寬度一律是 patch_size。"""
-        return 16 if self.stem == "deep" else self.patch_size
+        return 16 if self.stem in ("deep", "resdense") else self.patch_size
 
     @property
     def out_dims(self) -> list[int]:
@@ -227,12 +228,80 @@ class DeepStem(nn.Module):
         self.norms = nn.ModuleList(nn.BatchNorm2d(w) for w in widths[1:])
 
     def forward(self, x, cols=None):
-        for conv, norm, pool in zip(self.convs, self.norms, self.POOLS):
+        for i, (conv, norm, pool) in enumerate(zip(self.convs, self.norms, self.POOLS)):
             x = F.max_pool2d(F.relu(norm(conv(x))), pool)
+            keep = None
             if cols is not None:
-                limit = cols * (2 if conv is self.convs[0] else 1)
-                x = x * (torch.arange(x.shape[-1], device=x.device)[None] < limit[:, None])[:, None, None]
+                limit = cols * (2 if i == 0 else 1)
+                keep = (torch.arange(x.shape[-1], device=x.device)[None] < limit[:, None])[:, None, None]
+                x = x * keep
+            x = self.extra(i, x, keep)
         return x
+
+    def extra(self, i: int, x, keep):
+        return x
+
+
+def _clear(x, keep):
+    """每次卷積後把補白欄清成 0，否則鄰近的補白會慢慢滲進真正的筆畫。"""
+    return x if keep is None else x * keep
+
+
+class ResidualBlock(nn.Module):
+    """ResNet 的基本區塊（He et al., 2015）：輸出 = 輸入 + 兩層卷積學到的修正。
+
+    最後一個 BatchNorm 的倍率從 0 開始，剛加進去時輸出等於輸入，所以接在已經訓練好的模型裡
+    不會打亂它，再由訓練慢慢學出修正量。
+    """
+
+    def __init__(self, dim: int):
+        super().__init__()
+        self.conv1, self.conv2 = (nn.Conv2d(dim, dim, 3, 1, 1, bias=False) for _ in range(2))
+        self.norm1, self.norm2 = nn.BatchNorm2d(dim), nn.BatchNorm2d(dim)
+        nn.init.zeros_(self.norm2.weight)
+
+    def forward(self, x, keep=None):
+        y = _clear(F.relu(self.norm1(self.conv1(x))), keep)
+        return _clear(F.relu(x + self.norm2(self.conv2(y))), keep)
+
+
+class DenseBlock(nn.Module):
+    """DenseNet 的密集區塊（Huang et al., 2017）：每一層都看得到前面所有層的輸出，細筆畫不會越傳越淡。
+
+    最後用 1x1 卷積（DenseNet 的 transition）縮回原本的通道數，再加回輸入；倍率同樣從 0 開始。
+    """
+
+    def __init__(self, dim: int, growth: int, layers: int = 4):
+        super().__init__()
+        widths = [dim + growth * i for i in range(layers + 1)]
+        self.norms = nn.ModuleList(nn.BatchNorm2d(w) for w in widths[:-1])
+        self.convs = nn.ModuleList(nn.Conv2d(w, growth, 3, 1, 1, bias=False) for w in widths[:-1])
+        self.transition = nn.Conv2d(widths[-1], dim, 1, bias=False)
+        self.norm = nn.BatchNorm2d(dim)
+        nn.init.zeros_(self.norm.weight)
+
+    def forward(self, x, keep=None):
+        features = x
+        for norm, conv in zip(self.norms, self.convs):
+            new = _clear(conv(_clear(F.relu(norm(features)), keep)), keep)
+            features = torch.cat([features, new], 1)
+        return _clear(F.relu(x + self.norm(self.transition(features))), keep)
+
+
+class ResDenseStem(DeepStem):
+    """DeepStem 每次縮小後接 ResNet 區塊，最後一次縮小之前（高度還有 8 格）再接 DenseNet 區塊。
+
+    原本的層名稱與形狀都不變，`--init-from` 可以直接沿用 deep 訓練好的權重。
+    """
+
+    def __init__(self, in_channels: int, dim: int):
+        super().__init__(in_channels, dim)
+        self.residual = nn.ModuleList(ResidualBlock(w) for w in (dim // 4, dim // 2, dim, dim))
+        self.dense = DenseBlock(dim, dim // 4)
+
+    def extra(self, i: int, x, keep):
+        x = self.residual[i](x, keep)
+        return self.dense(x, keep) if i == 2 else x
 
 
 class SwinBackbone(nn.Module):
@@ -242,7 +311,7 @@ class SwinBackbone(nn.Module):
         super().__init__()
         self.cfg = cfg
         dims = cfg.out_dims
-        stems = {"conv": ConvStem, "deep": DeepStem}
+        stems = {"conv": ConvStem, "deep": DeepStem, "resdense": ResDenseStem}
         self.patch_embed = (stems[cfg.stem](cfg.in_channels, dims[0]) if cfg.stem in stems else
                             nn.Conv2d(cfg.in_channels, dims[0], cfg.patch_size, cfg.patch_size))
         self.patch_norm = nn.LayerNorm(dims[0])
