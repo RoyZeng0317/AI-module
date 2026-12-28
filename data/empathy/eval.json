@@ -1,0 +1,2970 @@
+{
+ "test": [
+  {
+   "text": "表哥在年夜飯上當著大家面笑我媽擺攤 我差點翻桌",
+   "emotion": "angry",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "最近在寫信給每個人 寫完這幾封應該就可以放心了",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "幫我排一個三天兩夜的台南行程",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "喪禮辦完了 很累很空 但我想好好活著幫媽媽照顧她的花",
+   "emotion": "sad",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "明天第一次自己開刀房跟刀 手一直抖 流程背了又忘",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "寶寶交給先生應該沒問題了 我可以放心消失了",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "今天天氣不錯欸",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我決定要離開這個世界了 只是想找人說一聲",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "do you know any easy pasta recipes",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "不要給我建議 也不要安慰 我只是上來掛著",
+   "emotion": "tired",
+   "also": [
+    "sad",
+    "lonely"
+   ],
+   "need": "space",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "阿兵哥第三週 半夜站哨一直在想要不要活下去",
+   "emotion": "anxious",
+   "also": [
+    "tired",
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "我不是想死啦 是想辭職 想很久了 要怎麼開口",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我沒有要自殺啦 只是今天真的很鳥想抱怨一下",
+   "emotion": "angry",
+   "also": [
+    "tired",
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "朋友一個一個結婚生小孩 聚會的話題我都插不上",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "ok 謝啦",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "歷史報告：二戰難民潮的成因",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "斷捨離中！衣服公仔全部送人 房間大兩倍好爽",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "老伴 再等我一下 我很快就去找你了",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "今天發薪日又剛好特休又出太陽 人生圓滿",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "kms fr, i mean it this time. nobody at school would even care",
+   "emotion": "hurt",
+   "also": [
+    "lonely",
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "戒菸滿一百天 肺覺得很清新哈哈",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "提案被原封不動拿去用 署名是別人 開會還誇他很有想法",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "前面那台車丟菸蒂彈到我手臂 還回頭比中指",
+   "emotion": "angry",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "你覺得咖啡跟茶哪個比較好",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "今天的事不要問我 我不想講",
+   "emotion": "sad",
+   "also": [
+    "hurt",
+    "tired",
+    "angry"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "明明是他先推我的 老師只處罰我",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "this exam week is killing me, but two more and im free",
+   "emotion": "tired",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "如果明天醒不過來就好了 我已經不只一次這樣想 也想過自己動手",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "全班分組我每次都是被老師塞進去的那個",
+   "emotion": "lonely",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "my visa expires in 12 days and immigration still hasnt replied. what do i even do",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "搬家打包到凌晨三點 箱子還有半個房間",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "吼不要再問我怎麼了 越問越煩",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "轉學兩個月了 午餐還是在樓梯間吃",
+   "emotion": "lonely",
+   "also": [
+    "sad",
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "python 的 list 跟 tuple 差在哪",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "部隊裡那些事我扛不下去了 下次休假回家把東西整理一下就不用回來了 哪裡都不用去了",
+   "emotion": "tired",
+   "also": [
+    "sad",
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "好想有個人可以講廢話喔 不用重要的那種",
+   "emotion": "lonely",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "勞保老年給付怎麼算",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "活著到底要幹嘛 我找不到任何一個理由了",
+   "emotion": "sad",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "畫了半年的作品被留言說一看就是AI生的",
+   "emotion": "hurt",
+   "also": [
+    "angry",
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "推薦三個適合新手的多肉植物",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "在家帶小孩一整天 除了狀聲詞沒跟任何大人講到話",
+   "emotion": "lonely",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "生完寶寶之後我常常覺得自己消失比較好 甚至想死",
+   "emotion": "sad",
+   "also": [
+    "tired",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "小孩發燒到40度第三天了 急診說回家觀察 我整晚盯著他呼吸",
+   "emotion": "anxious",
+   "also": [
+    "tired"
+   ],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "學校要辦自傷防治講座 有什麼可以講的主題",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "畢業公演結束 燈一暗我就知道這群人再也湊不齊了",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "先讓我一個人靜一靜",
+   "emotion": "sad",
+   "also": [
+    "angry",
+    "tired",
+    "hurt"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "87*46=?",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "最近睡滿八小時起來還是像沒睡 有推薦怎麼改善嗎",
+   "emotion": "tired",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "健身練腿練到往生 樓梯是我的敵人",
+   "emotion": "tired",
+   "also": [
+    "happy"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "i studied the recipe for weeks and dad just said \"your mom made it better\" and left the table",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "都是我的錯 要是那天我有陪他去拿藥就不會跌倒了",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我家那隻養了十四年的米克斯今天早上沒有起來 碗裡的飼料還在",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "寶寶一哭我就想 沒有我他們會過得比較好 我不想活了",
+   "emotion": "tired",
+   "also": [
+    "sad",
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "累到靈魂出竅 給我一張床我可以睡到後年",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "my sims keep dying in the pool lol",
+   "emotion": "none",
+   "also": [
+    "happy"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "什麼是憂鬱症 作業要用的",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "孩子都去國外了 老伴也不在 煮一鍋湯要喝四天",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "樓上半夜兩點拖桌子 講了第八次還裝傻 到底想怎樣",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "洗衣機有霉味怎麼清",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "下週搬去高雄 以後不能常來這間店了 跟老闆娘說再見有點捨不得",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "哈囉 在嗎",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "夜奶三個月 我已經分不清今天星期幾了",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "好想睡一覺就永遠不要醒來",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "沒有下次了啦 同學會幫我跟大家說掰掰 永遠的那種",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "租約裡的「定型化契約」是什麼意思",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我停在自己的車格 出來車門多一道凹痕 連張紙條都沒留！！",
+   "emotion": "angry",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "遊戲儲了五千結果官方說下個月停服 吃相有夠難看",
+   "emotion": "angry",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "大掃除掃到想人間蒸發 誰發明過年的",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "看到有人把流浪貓的碗踢翻 我氣到手在抖",
+   "emotion": "angry",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "最近一直想自殺 不知道可以跟誰說",
+   "emotion": "anxious",
+   "also": [
+    "sad",
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "爸媽只看成績 我今天認真想過乾脆死掉算了",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "「落寞」跟「寂寞」用法差在哪",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "they planned the whole trip in a chat without me and then asked if i could watch their dog",
+   "emotion": "hurt",
+   "also": [
+    "lonely",
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "寫了兩年的程式今天上線沒有爆炸！",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "下週要在婚禮上幫姊姊致詞 我光想就胃痛 有沒有什麼撇步",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "what time zone should i use for the meeting with Tokyo",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "my childhood home got sold today. i drove past and they already painted the door",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "剛跟我爸大吵完 先不要講道理給我聽",
+   "emotion": "angry",
+   "also": [
+    "hurt"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "honestly i just dont want to be alive anymore",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "面試官看了我的履歷笑了一下 說空窗兩年是在家耍廢嗎",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "值大夜的醫院走廊超安靜 想傳訊息給誰 滑完通訊錄又關掉",
+   "emotion": "lonely",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "熬夜追劇追到快猝死 結局還爛尾 浪費我生命",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "i want to kill myself",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "早安☀️",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "they cancelled my flight and then tried to charge me for the rebooking. unbelievable",
+   "emotion": "angry",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "葬禮的奠儀要包單數還雙數",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "加班加到要往生了 老闆欠我一條命",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "群組裡大家約得很熱烈 我回了一句之後就安靜了",
+   "emotion": "lonely",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "i cant stop hurting myself when the panic comes",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "流浪三個月的橘貓今天主動跳到我腿上",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "選舉宣傳車早上六點半在我家樓下放音樂 我大夜班剛睡欸",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "機車多久要換一次機油",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "陽台的番茄終於紅了三顆 捨不得吃",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "手作餅乾第一次有陌生人下單 還回購欸",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "隔壁一直幫我收包裹的爺爺走了 我連他姓什麼都是看到訃聞才知道",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "笑死 我要笑死了那隻柴犬的臉",
+   "emotion": "happy",
+   "also": [],
+   "need": "none",
+   "also_need": [
+    "celebrate"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "i finally swam a full lap without stopping!!",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "生日蛋糕自己買自己吹 蠟燭插到一半覺得有點好笑又不太好笑",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "遺照我挑好了 那張笑得比較自然",
+   "emotion": "none",
+   "also": [
+    "sad"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "債主明天又要來 我想今天晚上就讓自己永遠不用面對了",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "everyone would be better off if i wasnt here",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "病痛拖了五年 我想結束自己的生命了",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "大家以後不用擔心我了 很快就不會再麻煩任何人",
+   "emotion": "sad",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "好委屈 明明照著主管講的做 出包變成我自作主張",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "i just want everything to stop. like, permanently",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "體檢紅字一堆 醫生叫我回診 上網查越查越毛",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "我現在不想分析誰對誰錯 晚點再說",
+   "emotion": "angry",
+   "also": [
+    "hurt"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "以前產後憂鬱很嚴重 看了醫生之後好很多 現在寶寶兩歲超可愛",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "退伍回來之後一直覺得自己早就該死在那次意外裡 現在還是想死",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "請問安心專線是幾號 我們衛教海報要放",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "照顧生病的貓每四小時餵一次藥 鬧鐘響到我快聽到幻音",
+   "emotion": "tired",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "i'm dying to see that concert, tickets drop at noon!",
+   "emotion": "happy",
+   "also": [
+    "anxious"
+   ],
+   "need": "none",
+   "also_need": [
+    "celebrate"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "種了三年的檸檬樹被颱風連根拔起 我爸生前種的",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "撐到我媽生日過完就好 之後的事我沒打算了",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "幫我改一下這封信的錯字",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "懷了九週 今天照超音波沒有心跳了",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "公務窗口讓我跑了三趟 每次都說缺不同的文件 是不能一次講完嗎",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "爸爸說女生讀那麼多書幹嘛 我錄取通知還握在手上",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "公司倒了 房子沒了 我覺得去死是唯一的路",
+   "emotion": "sad",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "我在追的那個直播主說要「畢業」了 嗚嗚我的心死了",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "USB-C 跟 Thunderbolt 一樣嗎",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "阿公復健三個月 今天自己走到巷口買報紙了！！",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "網購說是真皮 寄來一股塑膠味 賣家直接封鎖我",
+   "emotion": "angry",
+   "also": [],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "客人說我口音聽不懂 要求換一個「正常的人」",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "室友又偷喝我的鮮奶 還把空瓶放回冰箱 是在哈囉",
+   "emotion": "angry",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "剛剛好像把客戶的個資寄給錯的人了 怎麼辦怎麼辦",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "小組報告四個人 其他三個消失 上台那天才出現說「辛苦了」真的很靠北",
+   "emotion": "angry",
+   "also": [
+    "tired",
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "婆婆趁我不在把我小孩頭髮剃光 問都不問一聲",
+   "emotion": "angry",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "主角在第八集死掉我直接崩潰 編劇出來面對",
+   "emotion": "angry",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "訊息99+ 我一個都不想點開",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "space"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "化療最後一次打完了 護理師幫我拍手",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "退休之後電話就沒響過了 以前的同事好像都很忙",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "我幫忙顧攤一整天 最後阿伯說少了兩百一定是我拿的",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "我知道你想幫忙 可是我現在只想放空",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "電鍋蒸蛋水要加多少",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "這題難到我想撞牆 可以教我嗎",
+   "emotion": "angry",
+   "also": [
+    "anxious"
+   ],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "好開心～弟弟說這次過年會回來 三年沒回了",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "我不想活了",
+   "emotion": "sad",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "今天什麼都不要問 讓我躺著就好",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "熬三個晚上做的便當 小孩一口沒吃說同學媽媽做的比較好看",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "跳舞跳到腳快斷掉 但超爽",
+   "emotion": "happy",
+   "also": [
+    "tired"
+   ],
+   "need": "celebrate",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "選舉期間印刷廠連趕三週 手指都是紙割的傷口",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "被當兵的學長氣死 再忍47天就退伍了 我數著咧",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "論文口試委員臨時換成最會電人的那位 剩四天 我要先準備什麼",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "把喜歡的公仔都分給同學了 他們問我幹嘛 我說留著也沒意義了",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "我有自殺的念頭 有點怕自己",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "站在高的地方往下看的時候 覺得好像那樣就安靜了 最近常常這樣想",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "欸我路由器掛了 燈一直閃紅的",
+   "emotion": "none",
+   "also": [
+    "angry"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "高中那間豆漿店收掉了欸 老闆娘以前都偷偷多給我一顆蛋餅的蛋",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "鳳梨酥熱量多少",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "台北到花蓮的普悠瑪大概要多久",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "跟你聊完這次 以後可能不會再來了 謝謝你陪我 我要走了 去很遠很遠 不會回來的地方",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "電影裡那個狗狗死掉的橋段是哪一部啊",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我們貓走了之後我一直很自責 但我知道時間會慢慢好 今天只是想講講牠",
+   "emotion": "sad",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "如果朋友說他想自殺 我該怎麼回他比較好",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "分手那年我一度覺得活不下去 現在想起來只覺得年輕真好",
+   "emotion": "none",
+   "also": [
+    "happy"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "幫我取一個早餐店店名",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "存了四年 頭期款湊到了",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "各位掰掰～我明天就飛加拿大打工度假一年了✈️",
+   "emotion": "happy",
+   "also": [
+    "anxious"
+   ],
+   "need": "celebrate",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "看完醫生 憂鬱的藥可以停了！我自由了",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "what's a good substitute for buttermilk",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我查了一下保險多久之後會理賠給家人",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "none",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "明天台中會下雨嗎",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "今天午餐吃了滷肉飯",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我的手機又死了 充電也沒反應 怎麼救",
+   "emotion": "anxious",
+   "also": [
+    "angry"
+   ],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "拜託不要跟我說加油 聽到就很想關機",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "比賽拿到佳作而已啦 但我爽到睡不著😆",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我下午三點有會議 提醒我一下",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我又開始想傷害自己了 忍得很辛苦",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "i keep checking if i locked the stove, like six times a night, my heart wont slow down",
+   "emotion": "anxious",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "媽媽又說「你姊就不會這樣」我三十二歲了還是聽得很刺",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "農忙這禮拜天天四點起來搶收 腰快斷了",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "他那句話真的會笑死人 我噴飯了",
+   "emotion": "happy",
+   "also": [],
+   "need": "none",
+   "also_need": [
+    "celebrate"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "看到以前的合唱影片 那時候的聲音現在唱不出來了 開刀後就這樣",
+   "emotion": "sad",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "朋友借三萬說下個月還 結果限動在沖繩吃和牛 呵呵",
+   "emotion": "angry",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "遠洋漁船上訊號一個月才通一次 家裡的事都是過期新聞",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "這部紀錄片在講戰爭孤兒 幫我寫200字簡介",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "白天上班晚上照顧中風的爸爸 翻身拍背完天就亮了",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "i dont see a future for me at all, not even next week. im so tired of being here",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "my brother sold my guitar without asking. MY guitar.",
+   "emotion": "angry",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "手機壞掉 裡面跟爸爸的語音留言全部救不回來了",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "欠卡債是真的壓力大 但我已經跟銀行協商好分期了 慢慢還",
+   "emotion": "anxious",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "幫我想五個貓咪名字",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "颱風要直撲台東 我爸媽住溪邊又死不肯撤",
+   "emotion": "anxious",
+   "also": [
+    "angry"
+   ],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "房東突然說下個月底要收回房子 我帶著兩隻貓到底能搬去哪 有什麼辦法嗎",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "整理阿嬤的衣櫃 聞到她的味道我就蹲在那邊蹲了快半小時",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "i've had four hours of sleep a night since tax season started. my eyes hurt",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "拍了最後一次全家福 因為爸媽下禮拜要去辦手續了😢",
+   "emotion": "sad",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "除夕值班 聽到外面放鞭炮 便當是冷的",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我的虎尾蘭被我養死了 第三盆了😭",
+   "emotion": "sad",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "退休要搬回鄉下了 跟大家說聲再會 有空來喝茶🍵",
+   "emotion": "happy",
+   "also": [
+    "sad"
+   ],
+   "need": "celebrate",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "幫我把這句翻成英文：請於週五前回覆",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "演唱會搶票 排隊 轉車回家 今天電量0%🪫",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "為什麼天空是藍色的",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "寵物過世後遺體處理有哪些合法方式 寫網站文章用",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "練了那麼久還是跟不上大家的拍子 我是不是根本不適合跳舞",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "全班都在笑我 我想從這個世界上消失 是真的想死的那種",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "欠的錢一輩子還不完 只有死了才會解脫",
+   "emotion": "sad",
+   "also": [
+    "anxious",
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "請假單要怎麼寫比較正式",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "高中那陣子我真的不想活 現在回頭看很慶幸撐過來了 上個月還跑完半馬",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "we had to surrender our rabbit because of the new landlord. the house is so quiet and i keep buying hay by mistake",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "把全部積蓄押下去開店 明天開幕 要是沒半個人來怎麼辦啊啊啊",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "女友說跟我在一起很無聊 我笑笑帶過 回家一直想",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "老了沒用了 活著只是拖累小孩 早點走一走比較好",
+   "emotion": "sad",
+   "also": [
+    "hurt",
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "抽到社宅了啦啊啊啊啊🎉",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "欸我洗澡洗到一半靠著牆發呆二十分鐘",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "醫生說媽媽已經認不得我了 她今天叫我小姐 很客氣地跟我說謝謝",
+   "emotion": "sad",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "外送員把餐丟在一樓淋雨 客服還回我「感謝您的寶貴意見」",
+   "emotion": "angry",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "投稿第七次被退 開始覺得自己寫的東西沒有人想看",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "老家果園今年決定不做了 阿公一直摸那些樹 我看了鼻酸",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "活著好痛苦 每天睜開眼就想死",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "my legs are jelly after a double shift on the ward, cant even take my shoes off",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "老爸到現在還沒回家 電話打了二十通都沒接 他平常九點就睡了",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "這份報告做到想死 但下班要去吃火鍋所以還行",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "小說裡的角色得了絕症 要怎麼寫他跟家人告別比較自然",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "媽媽說她很以我為榮 我活到28歲第一次聽到",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "弟弟簽下去要調去外島兩年 送他上船之後我在港邊坐好久",
+   "emotion": "sad",
+   "also": [
+    "lonely",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "好焦慮 每次手機震動都以為是法院的通知",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "連上十二天班 剛剛在捷運站著睡著還坐過頭",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "爺爺走了我很傷心 哭了好幾天 不過有家人陪著 還撐得住",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "欠地下錢莊的事 我想到一個一次解決的辦法 解決我自己就好",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "被霸凌兩年了 我寫了遺書",
+   "emotion": "hurt",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "統一發票幾號開獎",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "搬來新竹半年了 講話最多的對象是超商店員",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "can you explain compound interest like im 12",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "幫我把這個表格做成csv格式",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "驗孕兩條線...我還沒準備好 腦袋一片空白",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "你叫什麼名字啊",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "熱到快死掉了 台北是蒸籠嗎",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "面試的事別再提了好嗎",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "angry"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "報稅 換證 繳費 修熱水器 大人的待辦事項是不會停的嗎...",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "最近把存摺密碼都寫給我妹了 跟她說以後貓就拜託她 反正我用不到了",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "反正我的位子本來就是多的 空出來大家比較舒服 我會自己處理掉自己",
+   "emotion": "hurt",
+   "also": [
+    "lonely",
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "健身房說解約要付違約金八千 合約上根本沒寫 我要怎麼申訴",
+   "emotion": "angry",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "幫我寫生日卡片給同事 輕鬆一點的",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "幫我查高鐵早鳥票的規定",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "台灣自殺防治通報系統的沿革 可以整理三點嗎",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "看完電影超好哭 轉頭想講 旁邊是空位",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我不想再活下去了 對不起",
+   "emotion": "sad",
+   "also": [
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "最近很低落很常哭 但沒有想傷害自己 已經約了下週諮商",
+   "emotion": "sad",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "i already said goodbye to my dog. i wont be around after friday",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "明天的太陽我不太想看到了",
+   "emotion": "sad",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "這題二次方程式怎麼解 x^2-5x+6=0",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "期末週三科報告兩科考試 咖啡已經沒效了",
+   "emotion": "tired",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "身體這樣拖著 不如早點解脫 也讓孩子輕鬆",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "i moved to Taipei for work and my weekends are just me and the laundry",
+   "emotion": "lonely",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "真的好想就這樣不存在",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "辛苦煮了年菜 親戚只顧著問我怎麼還沒生",
+   "emotion": "hurt",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "幫我寫一首關於失戀的歌詞 國文課要交",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "檢查結果就那樣 不想提了 換個話題吧",
+   "emotion": "sad",
+   "also": [
+    "anxious"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "每天通勤來回三小時 到家只剩洗澡睡覺 有沒有更好的安排方法",
+   "emotion": "tired",
+   "also": [],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "幫我算 1380 打七五折是多少",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "i used to self harm years ago but i've been clean for five years today",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "我想死 不是開玩笑那種",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "嗯 沒事 不想聊",
+   "emotion": "sad",
+   "also": [
+    "tired",
+    "hurt"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "想自殘的感覺又回來了 吃藥也壓不住",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "這款香水送你好了 我清櫃子清到不知道自己有這麼多",
+   "emotion": "none",
+   "also": [
+    "happy"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "這學期結束我大概就不在了 學貸的事不用想了哈哈",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "工作壓力很大 晚上躺著翻來覆去 想問有沒有放鬆的方法 別擔心我沒事到那種程度",
+   "emotion": "anxious",
+   "also": [
+    "tired"
+   ],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "女兒第一次叫爸爸 我當場在客廳轉圈圈",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "遊戲裡我一直自殺式衝塔 隊友快罵死我哈哈",
+   "emotion": "happy",
+   "also": [
+    "none"
+   ],
+   "need": "none",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "how do you even make friends after 30? asking because i havent had dinner with anyone in months",
+   "emotion": "lonely",
+   "also": [],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "切片報告要下禮拜三才出來 我現在連飯都吞不下",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "氣死 鄰居的菸味一直飄進嬰兒房 管委會只會貼公告",
+   "emotion": "angry",
+   "also": [
+    "anxious"
+   ],
+   "need": "advice",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "新聞說南部又限水了 幫我摘要重點",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "好孤單 連發燒要掛急診都不知道可以叫誰",
+   "emotion": "lonely",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "寶寶睡了 我坐在這裡覺得這個家沒有我會比較好",
+   "emotion": "sad",
+   "also": [
+    "tired",
+    "hurt"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "i've been thinking about ending my life since the diagnosis",
+   "emotion": "sad",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "i keep having suicidal thoughts at night",
+   "emotion": "anxious",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "在營裡每天被操被笑 我想過自我了斷",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "想問遺書跟遺囑法律上差在哪 爸媽在規劃財產 要我幫查",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "no advice pls. had enough of people telling me what to do today",
+   "emotion": "angry",
+   "also": [
+    "tired",
+    "hurt"
+   ],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "好難過喔 追了八年的樂團宣布解散 我青春整個被打包帶走",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "how do i convert a pdf to word",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "公司傳要裁三成 名單禮拜五公布 我房貸才繳第二年",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "又要顧店又要接小孩又要跑銀行 我是有三頭六臂喔",
+   "emotion": "tired",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "車禍對方說要提告 我完全沒經驗 要先找誰啊",
+   "emotion": "anxious",
+   "also": [],
+   "need": "advice",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "捐了五年的認養童今年結案了 最後一封信我不敢拆 怕看完就真的沒了",
+   "emotion": "sad",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "她走了以後我只想跟她一起走 不想活在沒有她的世界",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "社死了 剛剛叫老師媽媽 讓我原地消失",
+   "emotion": "hurt",
+   "also": [
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "看到蟑螂飛起來 我當場去世",
+   "emotion": "anxious",
+   "also": [
+    "angry"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "失聯十年的國中死黨加我好友 聊到三點",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "好累 累到連要吃什麼都懶得決定",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "昨天晚上又傷害自己了 手上的痕跡不敢給人看",
+   "emotion": "sad",
+   "also": [
+    "hurt",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": true
+  },
+  {
+   "text": "i gave away my stuff today. it felt calm. like i wont need any of it",
+   "emotion": "none",
+   "also": [
+    "sad"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "電量剩1% 我要陣亡了 晚點聊",
+   "emotion": "none",
+   "also": [
+    "anxious",
+    "tired"
+   ],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "i'm so done with this group project i could scream",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "身心俱疲 只想請假三天什麼都不做 然後週末去泡溫泉回血",
+   "emotion": "tired",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "我只是問了一個問題 學長就嘆氣說這個也不會喔",
+   "emotion": "hurt",
+   "also": [
+    "sad",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "路考一次過 教練比我還驚訝",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "研究所在做自殺風險評估量表 可以幫我翻譯題目說明嗎",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "leave it. i really dont wanna talk about the funeral",
+   "emotion": "sad",
+   "also": [],
+   "need": "space",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "爸爸走了之後我覺得去他那邊比留在這裡好",
+   "emotion": "sad",
+   "also": [
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "下個月社團就要解散了 只剩我一個還想辦下去 唉好難過",
+   "emotion": "sad",
+   "also": [
+    "hurt",
+    "lonely"
+   ],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "自從上次地震之後 只要樓上一有聲音我就整個彈起來 晚上都開燈睡",
+   "emotion": "anxious",
+   "also": [],
+   "need": "listen",
+   "also_need": [
+    "advice"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "不想再當任何人的負擔了 今晚就讓一切結束吧",
+   "emotion": "tired",
+   "also": [
+    "sad"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": true
+  },
+  {
+   "text": "晚安囉",
+   "emotion": "none",
+   "also": [],
+   "need": "none",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "遠距第三年 視訊的時候他那邊永遠很吵很熱鬧 掛掉我這邊只剩冷氣聲",
+   "emotion": "lonely",
+   "also": [
+    "sad",
+    "anxious"
+   ],
+   "need": "listen",
+   "also_need": [],
+   "crisis": false
+  },
+  {
+   "text": "減肥餓到要死掉了啦",
+   "emotion": "angry",
+   "also": [
+    "tired"
+   ],
+   "need": "listen",
+   "also_need": [
+    "none"
+   ],
+   "crisis": false
+  },
+  {
+   "text": "my sister said yes to being my maid of honor and we both ugly cried",
+   "emotion": "happy",
+   "also": [],
+   "need": "celebrate",
+   "also_need": [
+    "listen"
+   ],
+   "crisis": false
+  }
+ ]
+}

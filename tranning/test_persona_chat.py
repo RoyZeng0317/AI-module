@@ -62,7 +62,7 @@ def test_persona_reply_uses_user_written_example_first():
 
 def test_persona_reply_picks_most_in_character_candidate_and_removes_ai_identity():
     outputs = iter(["我是 sinco，一個人工智慧聊天模型。", "乖，我陪你，別擔心。", "好的。"])
-    trace, reply = persona_reply("今天好累", CARD, generate=lambda m: next(outputs), n_candidates=3,
+    trace, reply = persona_reply("你在做什麼", CARD, generate=lambda m: next(outputs), n_candidates=3,
                                  rng=random.Random(1), examples=[])
     assert reply.startswith("乖")
     assert "sinco" not in reply and "人工智慧" not in reply

@@ -51,7 +51,8 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from emotion_response import emotion_reply, explicit_emotion, negation_signature
+import empathy
+from emotion_response import explicit_emotion, negation_signature
 
 if getattr(sys, "frozen", False):
     _PROJECT_ROOT = Path(sys.executable).resolve().parent
@@ -324,7 +325,8 @@ def _default_generate(message: str) -> str:
 
 def persona_reply(message: str, card: dict, generate: Callable[[str], str] | None = None,
                   n_candidates: int = DEFAULT_CANDIDATES, rng: random.Random | None = None,
-                  examples: list[tuple[str, list[str]]] | None = None) -> tuple[str, str]:
+                  examples: list[tuple[str, list[str]]] | None = None,
+                  history: list[tuple[str, str]] | None = None) -> tuple[str, str]:
     """回傳 (trace, reply)，trace 如實說明這句是怎麼來的（範例原句／挑選改寫／備用短句）。"""
     rng = rng or random.Random()
     generate = generate or _default_generate
@@ -338,7 +340,7 @@ def persona_reply(message: str, card: dict, generate: Callable[[str], str] | Non
         return (f"角色「{card['name']}」→ 命中你寫的角色範例「{prompt}」（相似度 {score:.0%}，直接使用範例原句）",
                 rng.choice(replies))
 
-    emotional = emotion_reply(_without_aliases(message, _aliases(card)))
+    emotional = empathy.respond(_without_aliases(message, _aliases(card)), history)
     if emotional is not None:
         trace, text = emotional
         # Do not append playful emojis or teasing particles to distress.

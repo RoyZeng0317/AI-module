@@ -239,3 +239,4 @@ data/pcb_split/
 /yolo26m.pt
 /yolo26m-cls.pt
 /yolov8m-oiv7.pt
+data/empathy/raw/
