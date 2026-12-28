@@ -12,7 +12,7 @@
     python tranning/swin_handwriting.py \
         --train data/handwriting/iam/train.json data/handwriting/casia/train.json data/handwriting/tc/train.json \
         --val data/handwriting/iam/val.json data/handwriting/casia/val.json data/handwriting/tc/val.json
-    # 預設是 CNN 前段＋Swin（--stem deep）；原版 Swin 是 --stem patch，資料少時學不起來
+    # 預設是 CNN 前段（含 ResNet、DenseNet 層）＋Swin（--stem resdense）；原版 Swin 是 --stem patch，資料少時學不起來
     python tranning/swin_handwriting.py --resume            # 中斷後接續
     python tranning/swin_handwriting.py --evaluate data/handwriting/iam/test.json
     python tranning/swin_handwriting.py --read page.jpg     # 讀整頁；--json 輸出候選字
@@ -500,7 +500,7 @@ def _save(path: Path, data: dict) -> None:
 def train(train_manifests: list[Path], val_manifests: list[Path], out_dir: Path = DEFAULT_OUT_DIR,
           preset: str = "small", epochs: int = 60, batch_size: int = 32, budget: int = 16000, lr: float = 5e-4,
           mix: float = 0.2, workers: int = 0, grad_checkpoint: bool = False, resume: bool = False,
-          init_from: Path | None = None, device: str | None = None, stem: str = "deep",
+          init_from: Path | None = None, device: str | None = None, stem: str = "resdense",
           overwrite: bool = False, gpu_memory: float = 1.0, gpu_load: float = 1.0,
           save_every: float = 300.0) -> list[dict]:
     """每 save_every 秒存檔一次；大資料集一輪要半小時以上，電腦隨時關機也只損失幾分鐘。"""
@@ -912,8 +912,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="輸出每個字的信心與候選字")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--preset", choices=PRESETS, default="small")
-    parser.add_argument("--stem", choices=STEMS, default="deep",
-                        help="deep = 完整 CNN 前段＋Swin（預設）；resdense = deep 再加 ResNet 與 DenseNet 層；patch = 原版 Swin；conv = 淺層卷積＋Swin")
+    parser.add_argument("--stem", choices=STEMS, default="resdense",
+                        help="resdense = 完整 CNN 前段（含 ResNet 與 DenseNet 層）＋Swin（預設）；deep = 不含這兩種層；patch = 原版 Swin；conv = 淺層卷積＋Swin")
     parser.add_argument("--epochs", type=positive_int, default=60)
     parser.add_argument("--batch-size", type=positive_int, default=32)
     parser.add_argument("--budget", type=positive_int, default=16000, help="每批像素總寬上限；顯存不足就調小")
