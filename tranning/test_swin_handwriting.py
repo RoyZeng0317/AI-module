@@ -1,6 +1,7 @@
 """手寫辨識：切行、CTC 解碼、訓練／接續流程（合成圖，不代表手寫準確度）。"""
 
 import json
+from dataclasses import asdict
 
 import cv2
 import numpy as np
@@ -122,7 +123,22 @@ def manifest(tmp_path):
 OPTIONS = dict(preset="tiny", batch_size=4, budget=4000, device="cpu")
 
 
-@pytest.mark.parametrize("stem", ["patch", "conv", "deep"])
+def test_resdense_starts_from_a_deep_model_without_losing_anything(manifest, tmp_path):
+    first, val = manifest("zh", ["你好", "我們"]), manifest("en", ["ab"])
+    sh.train([first], [val], tmp_path / "deep", epochs=1, stem="deep", **OPTIONS)
+    old, charset = sh.load(tmp_path / "deep", "cpu")[:2]
+    new = sh.SwinLineRecognizer(len(charset) + 1, sh.model_config("tiny", "resdense"))
+    sh.load_partial(new, [*charset, "Ω"], tmp_path / "deep" / "best_model.pt")
+    x, widths = torch.rand(1, 1, 64, 120), torch.tensor([120])
+    old_logits, new_logits = (m.eval().head(m.neck(m.backbone(x, widths)[-1].flatten(1, 2).transpose(1, 2)))
+                              for m in (old, new))
+    assert torch.allclose(old_logits, new_logits[..., :-1], atol=1e-5)
+    with pytest.raises(ValueError, match="架構不同"):        # 反過來會丟掉學過的層
+        torch.save({**torch.load(tmp_path / "deep" / "best_model.pt"), "config": asdict(new.backbone.cfg)}, tmp_path / "r.pt")
+        sh.load_partial(old, charset, tmp_path / "r.pt")
+
+
+@pytest.mark.parametrize("stem", ["patch", "conv", "deep", "resdense"])
 def test_train_resume_init_and_read(manifest, tmp_path, monkeypatch, stem):
     first, val = manifest("zh", ["你好", "我們", "你們"]), manifest("en", ["ab", "你x"])
     out = tmp_path / "out"

@@ -33,10 +33,19 @@ def test_padding_never_changes_the_result(width, stem):
     assert torch.allclose(batched, alone, atol=1e-5)
 
 
+def line_model(stem):
+    return SwinBackbone(SwinConfig(in_channels=1, stem=stem, embed_dim=16, depths=(2,), num_heads=(2,),
+                                   windows=((4, 8),), merges=()))
+
+
+@pytest.mark.parametrize("stem", ["deep", "resdense"])
 @pytest.mark.parametrize("width", [1, 5, 33, 130, 200])
-def test_deep_stem_shrinks_height_and_ignores_padding(width):
-    model = SwinBackbone(SwinConfig(in_channels=1, stem="deep", embed_dim=16, depths=(2,), num_heads=(2,),
-                                    windows=((4, 8),), merges=())).eval()
+def test_deep_stem_shrinks_height_and_ignores_padding(width, stem):
+    model = line_model(stem)
+    for m in model.modules():        # 新加的層從 0 開始，不打開就測不到它們會不會讓補白滲進來
+        if isinstance(m, torch.nn.BatchNorm2d):
+            torch.nn.init.ones_(m.weight)
+    model.eval()
     x = torch.zeros(2, 1, 64, 200)
     x[1, :, :, :width] = torch.rand(1, 64, width)
     steps = -(-width // 4)
@@ -44,6 +53,24 @@ def test_deep_stem_shrinks_height_and_ignores_padding(width):
     assert batched.shape == (2, 16, 4, 50)
     alone = model(x[1:, :, :, :width], torch.tensor([width]))[-1]
     assert torch.allclose(batched[1:, :, :, :steps], alone, atol=1e-5)
+
+
+def test_residual_and_dense_layers_start_as_identity_and_then_learn():
+    deep, grown = line_model("deep"), line_model("resdense")
+    missing = grown.load_state_dict(deep.state_dict(), strict=False)
+    assert not missing.unexpected_keys
+    assert {k.split(".")[1] for k in missing.missing_keys} == {"residual", "dense"}
+    x = torch.rand(2, 1, 64, 80)
+    assert torch.allclose(deep.eval()(x)[-1], grown.eval()(x)[-1], atol=1e-6)
+
+    grown.train()
+    optimizer = torch.optim.SGD(grown.parameters(), lr=0.1)
+    for _ in range(2):              # 第一步先打開倍率，第二步起裡面的卷積才有梯度
+        optimizer.zero_grad()
+        grown(x)[-1].square().mean().backward()
+        optimizer.step()
+    for name, p in grown.patch_embed.named_parameters():
+        assert p.grad is not None and p.grad.abs().sum() > 0, name
 
 
 def test_shift_connects_neighbouring_windows_but_not_opposite_edges():

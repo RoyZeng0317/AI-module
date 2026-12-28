@@ -4,6 +4,7 @@ import io
 import json
 import random
 import struct
+import tarfile
 import zipfile
 
 import numpy as np
@@ -249,3 +250,50 @@ def test_command_accepts_either_source_and_explains_broken_files(tmp_path, monke
         hd.corpus_lines(tmp_path / "big5.txt")
     with pytest.raises(ValueError, match="一行都沒有"):
         hd.synthesize(lambda *args: None, [corpus], tmp_path / "none", 5, "chars")
+
+
+# ---------------------------------------------------------------- 算式
+@pytest.mark.parametrize("latex, text", [
+    (r"\alpha=\sqrt{LC}", "α=√(LC)"), (r"10^{4}", "10^4"), (r"x^{-1}", "x^(-1)"), (r"\sqrt{2}", "√2"),
+    (r"\omega_{0}\le5\mu F", "ω_0≤5μF"), (r"R=200\Omega", "R=200Ω"), (r"f^{\prime}(x)", "f'(x)"),
+    (r"1,\cdot\cdot\cdot,n", "1,...,n"), (r"{a}+b", "a+b"), (r"x^2y", "x^2y"),
+])
+def test_single_row_math_becomes_plain_text(latex, text):
+    assert hd.linear_math(latex) == text
+
+
+@pytest.mark.parametrize("latex", [
+    r"\frac{1}{2}", r"\sum_{i}x", r"lim_{x}y", r"\hat{x}", r"e^{x^{2}}", r"{2^{7}}^{9}", r"\sqrt[3]{x}", r"a\unknown", "", "x^", "x^{2",
+    r"\sqrt", "{a", "a}b", r"x_{abcdefgh}", r"\begin{matrix}a\end{matrix}",
+])
+def test_math_that_is_not_one_row_is_dropped(latex):
+    assert hd.linear_math(latex) is None
+
+
+def ink(latex, *strokes):
+    traces = "".join(f"<trace>{s}</trace>" for s in strokes)
+    label = latex.replace("&", "&amp;").replace("<", "&lt;")
+    return (f'<ink xmlns="http://www.w3.org/2003/InkML"><annotation type="label">?</annotation>'
+            f'<annotation type="normalizedLabel">{label}</annotation>{traces}</ink>').encode()
+
+
+def test_mathwriting_is_split_drawn_and_kept_apart(tmp_path):
+    line, dot = "0 0 0,50 40 1,100 0 2", "120 20 5"
+    files = {"train/a": ink("x=1", line, dot), "train/b": ink(r"\le2", line), "train/c": ink(r"\frac{1}{2}", line),
+             "train/d": ink(r"y\rightarrow z", line), "train/e": ink("a<b", dot), "valid/f": ink(r"y\to z", line),
+             "test/g": ink("a<b", line), "symbols/h": ink("ab", line), "synthetic/i": ink("ab", line)}
+    with tarfile.open(tmp_path / "m.tgz", "w:gz") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(f"mathwriting-2024/{name}.inkml")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    hd.import_mathwriting(tmp_path / "m.tgz", tmp_path / "out")
+    texts = {}
+    for split in ("train", "val", "test"):
+        rows = json.loads((tmp_path / "out" / f"{split}.json").read_text(encoding="utf-8"))
+        texts[split] = [r["text"] for r in rows]
+        for r in rows:
+            image = np.array(Image.open(tmp_path / "out" / r["image"]))
+            assert image.shape[0] == 96 and image.min() < 100 and (image[:, [0, -1]] == 255).all()
+    # d 跟驗證集是同一條（寫法不同的箭頭），e 只有一個點畫不出字
+    assert texts == {"train": ["x=1", "≤2"], "val": ["y→z"], "test": ["a<b"]}
