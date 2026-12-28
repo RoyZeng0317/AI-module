@@ -208,6 +208,7 @@ class GpuLimit:
     load=0.6 表示大約六成時間在運算，訓練時間會變成約 1/0.6 倍。
     """
 
+    MAX_REST = 2.0        # 電腦睡眠的時間也會被算成運算時間，不設上限的話，醒來後會照比例再停很久
     CONTEXT_GB = 0.5      # CUDA 本身的占用，不算在 PyTorch 的上限裡，先扣掉
 
     def __init__(self, device: str, memory: float = 1.0, load: float = 1.0):
@@ -225,7 +226,7 @@ class GpuLimit:
         if self.load < 1:
             if self.cuda:
                 torch.cuda.synchronize()      # 等顯示卡真的算完，量到的時間才對
-            time.sleep((time.monotonic() - self.started) * (1 / self.load - 1))
+            time.sleep(min(self.MAX_REST, (time.monotonic() - self.started) * (1 / self.load - 1)))
         self.started = time.monotonic()
 
 

@@ -6,9 +6,11 @@ training run — that's already covered by each script's own smoke test).
 
 import json
 
+import pytest
 import torch
 import torch.nn as nn
 
+import train_utils
 from train_utils import (
     EarlyStopper,
     accuracy_gap_warning,
@@ -83,3 +85,15 @@ def test_accuracy_gap_warning_overfitting_and_underfitting():
     assert "--unfreeze-backbone" in underfit
 
     assert accuracy_gap_warning(train_acc=0.8, val_acc=0.75, epoch=5, epochs=10) == ""
+
+
+def test_gpu_limit_does_not_rest_for_the_time_the_computer_was_asleep(monkeypatch):
+    clock, slept = [0.0], []
+    monkeypatch.setattr(train_utils.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(train_utils.time, "sleep", slept.append)
+    limit = train_utils.GpuLimit("cpu", load=0.5)
+    clock[0] += 0.3
+    limit.rest()
+    clock[0] += 68 * 60
+    limit.rest()
+    assert slept == [pytest.approx(0.3), limit.MAX_REST]
