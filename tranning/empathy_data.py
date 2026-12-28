@@ -28,6 +28,7 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import empathy
 import empathy_model as em  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -153,6 +154,33 @@ def authored(rng: random.Random, copies: int = 14) -> list[tuple[str, dict]]:
     return rows
 
 
+def follow_ups(rng: random.Random, count: int = 6000) -> list[tuple[str, dict]]:
+    """前一句＋接續的短句：短句本身看不出情緒，要跟著前文；好消息出現時才改變。"""
+    vague = ["嗯", "對啊", "就這樣", "我也不知道", "已經第三次了", "我準備了兩個禮拜耶", "都兩年了", "每次都這樣", "他們都這樣說", "我不敢跟別人講", "然後我就回家了",
+             "後來他也沒說什麼", "昨天的事", "我一直在想", "不知道為什麼", "你還在嗎", "真的", "算了", "我也沒說話", "yeah", "i don't know", "it's been two years"]
+    groups = {}
+    for text, marks in authored(rng, 1):
+        kind = next((k for k in em.EMOTIONS if marks.get(k) == 1.0 and marks.get("crisis") == 0.0), None)
+        if kind and not marks.get("advice"):
+            groups.setdefault(kind, []).append((text, marks))
+    rows = []
+    for _ in range(count):
+        kind = rng.choice(list(groups))
+        first, marks = rng.choice(groups[kind])
+        pick = rng.random()
+        if pick < 0.6:
+            text = f"{first}。{rng.choice(vague)}"
+        elif pick < 0.8:
+            text = f"{first}。{rng.choice(groups[kind])[0]}"
+        else:  # 話題變了：以後面那句為準
+            other = rng.choice([k for k in groups if (k == "happy") != (kind == "happy")])
+            second, marks = rng.choice(groups[other])
+            marks = {k: v for k, v in marks.items() if k != kind}
+            text = f"{first}。{second}"
+        rows.append((text, marks))
+    return rows
+
+
 def labeled(copies: int = 10) -> list[tuple[str, dict]]:
     rows = []
     for item in json.loads(LABELED.read_text(encoding="utf-8")):
@@ -247,6 +275,11 @@ def build(seed: int = 0) -> list[tuple[str, dict]]:
     rows += [(r["text"], only("none", unknown=("advice",))) for part in ("dev", "test") for r in routing[part] if r["label"] == "search"]
     context = json.loads((ROOT / "data/context_dialogues_v2/train.json").read_text(encoding="utf-8"))
     rows += [(r["prompt"], only("none", weight=0.5, unknown=("advice",))) for r in rng.sample(context, min(3000, len(context)))]
+    # 這些來源沒有標危機。沒有危機字眼的一律當「不是」，否則短句的危機分數沒有依據（「我好失望」曾有 0.81）
+    for text, marks in rows:
+        if "crisis" not in marks and empathy.risk(text) is None and not re.search(_CRISIS, text):
+            marks["crisis"] = 0.0
+    rows += follow_ups(rng)
     # 簡體也要看得懂
     cn = OpenCC("t2s").convert
     rows += [(cn(t), m) for t, m in rows if rng.random() < 0.15 and re.search(r"[一-鿿]", t)]
