@@ -67,9 +67,14 @@ def run(arch: str, vocab: int, train_ids, val_ids, args) -> dict:
     seconds = time.monotonic() - start
     # 產生速度：新式有 KV cache，每多一個字只算一個位置
     prompt = val_ids[:32][None].to(args.device)
-    t = time.monotonic()
-    model.generate(prompt, 64, top_k=None, top_p=None, repetition_penalty=1.0)
-    gen = time.monotonic() - t
+    import transformer_chat
+    eos, transformer_chat.EOS = transformer_chat.EOS, -1      # 不讓 EOS 提早停，兩邊都剛好產生 64 個
+    try:
+        t = time.monotonic()
+        model.generate(prompt, 64, top_k=None, top_p=None, repetition_penalty=1.0)
+        gen = time.monotonic() - t
+    finally:
+        transformer_chat.EOS = eos
     return {"arch": arch, "params": params, "final_val": curve[-1]["val"], "ppl": math.exp(curve[-1]["val"]),
             "train_seconds": round(seconds, 1), "generate_64_tokens_seconds": round(gen, 3), "curve": curve}
 
