@@ -193,7 +193,7 @@ def make_table(code, data, us, market, tsmc, asia=None, target=None):
         gap = pd.Series(logs[name].to_numpy()[latest[1:]] - np.log(local.to_numpy()))
         x[f"{name}價差"] = (gap - gap.rolling(20).mean()).to_numpy()
     moves = morning_moves(asia, dates, days[1:]) if asia is not None else {}
-    has_morning = np.isfinite(moves["早^KS11"]) if moves else np.zeros(len(target_day), dtype=bool)   # 日韓的幫助大多來自韓國
+    has_morning = np.isfinite(moves["早^KS11"]) if moves else np.zeros(len(dates), dtype=bool)   # 日韓的幫助大多來自韓國
     for name in MORNING:   # 日韓休市的日子當作沒有變化
         x[name] = np.nan_to_num(moves[name]) if moves else 0.0
     following = change.shift(-1)
