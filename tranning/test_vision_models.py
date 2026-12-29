@@ -89,11 +89,11 @@ def test_classifier_strong_recipe_end_to_end(tmp_path, arch):
     _two_class_split(tmp_path / "data")
     out = tmp_path / arch
     clf._loaded_models.clear()
-    _, classes, history = clf.train(tmp_path / "data", out, 2, 4, 1e-3, 5, 32, False, 0.3, 0.05,
+    _, classes, history = clf.train(tmp_path / "data", out, 4, 4, 1e-3, 5, 32, False, 0.3, 0.05,
                                     device="cpu", check_leakage=False, architecture=arch, recipe="strong", seed=0)
     config = json.loads((out / "config.json").read_text())
     assert config["architecture"] == arch and config["recipe"] == "strong"
-    assert len(history) == 2 and all(np.isfinite(h["val_loss"]) for h in history)
+    assert len(history) == 4 and all(np.isfinite(h["val_loss"]) for h in history)
     sample = next((tmp_path / "data" / "val" / "dark").glob("*.png"))
     label, confidence, entropy = clf.classify_image(sample, out, mc_samples=3, tta=True)
     assert label in classes and 0 <= confidence <= 1 and entropy >= 0
