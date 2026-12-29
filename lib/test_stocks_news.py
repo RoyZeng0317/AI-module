@@ -35,6 +35,7 @@ def read(*items, word="彩晶"):
     ("彩晶股東會下周登場", 0), ("彩晶漲停", 0),
     ("彩晶失去蘋果大單", -1), ("外資不看好彩晶", -1), ("彩晶勝訴無望", 0), ("彩晶漲價破局", 0), ("彩晶虧損大減", 1),
     ("外資連4買！狂掃群創、砍彩晶", 0), ("彩晶終結三年虧損", 0),
+    ("彩晶營收並未衰退", 0), ("彩晶營收不會成長", 0), ("彩晶獲利不如預期大減", -1),
 ])
 def test_direction_of_a_headline(title, side):
     assert sn.leaning(sn.judge(title, "彩晶", ["群創"])) == side
@@ -135,6 +136,13 @@ def test_offline_news_and_broken_model_do_not_crash(folder, monkeypatch, error):
     monkeypatch.setattr(sn.stocks_predict, "report", fail)
     text = sn.answer("2330會漲嗎", folder)
     assert "查不到" in text and "無法預測" in text
+
+
+def test_five_links_when_all_news_points_one_way(monkeypatch):
+    titles = ("彩晶營收創新高", "面板缺貨 彩晶受惠", "大摩調升彩晶目標價", "外資買超彩晶", "彩晶專利官司勝訴")
+    monkeypatch.setattr(sn, "fetch", lambda *_: read(*map(story, titles)))
+    lines = sn.news_lines("6116", {"6116": "彩晶"})
+    assert sum("https://" in line for line in lines) == 5 and not any("不足" in line for line in lines)
 
 
 def test_no_news_at_all(monkeypatch):

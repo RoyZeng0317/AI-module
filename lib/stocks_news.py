@@ -62,6 +62,7 @@ RULES = [(kind, side, re.compile(pattern, re.I)) for kind, side, pattern in RULE
 _DENIED = re.compile(r"(?:不會|不是|不怕|不認為|沒有|並未|並非|未見|未(?=[^來])|別怕|免驚|無(?=[^線])|非|止|否認|不再|難以|澄清)[^，。！？!?]{0,4}$|不$")
 _LOST = re.compile(r"失去|痛失|流失|抽走|不看好|未獲")          # 好消息的字眼前後有這些，其實是壞消息
 _LOST_BEFORE = re.compile(r"(?:失去|痛失|流失|抽走|未獲)[^，。！？!?]{0,6}$")
+_DENIED_INSIDE = re.compile(r"不會|並未|沒有|並非|未見|不再|難以|無法|未(?![來達如])")   # 「營收並未衰退」
 _ENDED_BEFORE = re.compile(r"(?:終結|擺脫|告別|結束)[^，。！？!?]{0,5}$")
 _ENDED_AFTER = re.compile(r"^[^，。！？!?]{0,5}?(?:無望|破局|落空|結束|緩解|收斂|縮小|趨緩)")   # 已經不成立，不算
 _CLAUSE = re.compile(r"(?:[^，,。！!；;：:？?》|｜\s]|(?<=\d),(?=\d)|(?<=[\d%])\s+(?=[\d億萬元倍%])|(?<=[增減])\s+(?=\d))+(?:[？?]|(?=[，,。！!；;：:》|｜\s]|$))")
@@ -148,7 +149,7 @@ def judge(title, word="", others=()):
                 if _DENIED.search(clause[:hit.start()]) or any(a < hit.end() and hit.start() < b for a, b in taken):
                     continue
                 taken.append(hit.span())
-                if _ENDED_BEFORE.search(clause[:hit.start()]) or _ENDED_AFTER.search(clause[hit.end():]):
+                if (_DENIED_INSIDE.search(hit.group()) and not _LOST.search(hit.group())) or _ENDED_BEFORE.search(clause[:hit.start()]) or _ENDED_AFTER.search(clause[hit.end():]):
                     continue
                 lost = side > 0 and (_LOST.search(hit.group()) or _LOST_BEFORE.search(clause[:hit.start()]))
                 signals[kind] = signals.get(kind, 0) + (-1 if lost else side)
@@ -265,9 +266,9 @@ def describe(result, brief=False, show_link=str):
 
     shown = 0
     # 越多媒體報導的排越前面
-    for label, key in (("偏多的理由", "bull"), ("偏空的理由", "bear")):
+    for label, key, other in (("偏多的理由", "bull", bear), ("偏空的理由", "bear", bull)):
         lines += ["", label]
-        shown += show(sorted(result[key], key=lambda n: -len(n["copies"])), 4)
+        shown += show(sorted(result[key], key=lambda n: -len(n["copies"])), max(4, LINKS - other))
         if not result[key]:
             lines.append("- 沒有找到")
     used = {id(n) for n in result["bull"] + result["bear"]}
