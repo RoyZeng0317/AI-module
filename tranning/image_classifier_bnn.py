@@ -79,6 +79,10 @@ RECIPES = {
     "basic": {"augment": "basic", "mixup": 0.0, "cutmix": 0.0, "mix_prob": 0.0,
               "schedule": "plateau", "warmup": 0, "ema": 0.0, "clip": 0.0, "decay_groups": False,
               "smooth_val": True},
+    # medium：strong 拿掉 Mixup/CutMix。資料少、輪數少（幾十輪）時，混圖會讓模型學不完（CIFAR-10 實測見報告）
+    "medium": {"augment": "strong", "mixup": 0.0, "cutmix": 0.0, "mix_prob": 0.0,
+               "schedule": "cosine", "warmup": 3, "ema": 0.999, "clip": 5.0, "decay_groups": True,
+               "smooth_val": False},
     "strong": {"augment": "strong", "mixup": 0.8, "cutmix": 1.0, "mix_prob": 0.8,
                "schedule": "cosine", "warmup": 3, "ema": 0.999, "clip": 5.0, "decay_groups": True,
                "smooth_val": False},
@@ -335,7 +339,7 @@ def _fit(model, train_loader, val_loader, epochs: int, lr: float, weight_decay: 
             scheduler.step(val_loss)
 
         warning = "" if recipe["mix_prob"] > 0 else accuracy_gap_warning(
-            train_acc, val_acc, epoch, epochs, underfit_hint="--unfreeze-backbone")
+            train_acc, val_acc, epoch, epochs, underfit_hint="a larger --epochs or a lighter --recipe")
 
         print(f"{log_prefix}epoch {epoch:3d}  train_loss={train_loss:.4f} train_acc={train_acc:.3f}  "
               f"val_loss={val_loss:.4f} val_acc={val_acc:.3f}{warning}", flush=True)
@@ -648,7 +652,7 @@ def main():
     parser.add_argument("--arch", choices=ARCHITECTURES, default="feature_cnn",
                         help="feature_cnn：三層卷積；resnet_se：殘差＋SE；vit：小資料用的 ViT（SPT＋LSA）；vit_plain：原版 ViT（比較用）")
     parser.add_argument("--recipe", choices=tuple(RECIPES), default="basic",
-                        help="strong：TrivialAugment＋RandomErasing＋Mixup/CutMix＋warmup/cosine＋EMA")
+                        help="medium：裁切位移＋TrivialAugment＋RandomErasing＋warmup/cosine＋EMA；strong：再加 Mixup/CutMix（要訓練很多輪才划算）")
     parser.add_argument("--patch", type=int, help="ViT 的 patch 大小，預設 image-size/8")
     parser.add_argument("--tta", action="store_true", help="--classify/--evaluate 時原圖與翻轉各看一次再平均")
     parser.add_argument("--evaluate", type=Path, help="量資料夾（例如 split/test）的準確率，不訓練")
@@ -691,8 +695,8 @@ def main():
     args = parser.parse_args()
     if args.patience is None:
         args.patience = 5 if args.recipe == "basic" else args.epochs
-    if args.recipe == "strong" and args.epochs <= RECIPES["strong"]["warmup"]:
-        parser.error(f"--recipe strong 的前 {RECIPES['strong']['warmup']} 輪是 warmup，--epochs 至少要大於它")
+    if args.epochs <= RECIPES[args.recipe]["warmup"]:
+        parser.error(f"--recipe {args.recipe} 的前 {RECIPES[args.recipe]['warmup']} 輪是 warmup，--epochs 至少要大於它")
 
     if args.features:
         try:
