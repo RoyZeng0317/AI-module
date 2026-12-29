@@ -36,6 +36,7 @@ from transformer_chat import (
     ChatSFTDataset,
     GPT,
     _cap_gpu_memory,
+    gpt_from_config,
     _resolve_device,
     _run_epochs,
 )
@@ -298,8 +299,7 @@ def _load_base(pretrain_dir: Path, device: str, dropout: float | None = None):
     pretrain_dir = Path(pretrain_dir)
     tokenizer = BPETokenizer.load(pretrain_dir)
     config = json.loads((pretrain_dir / "config.json").read_text(encoding="utf-8"))
-    model = GPT(tokenizer.vocab_size, config["block_size"], config["n_layer"], config["n_embd"],
-                config["n_head"], config.get("dropout", 0.0) if dropout is None else dropout)
+    model = gpt_from_config(tokenizer.vocab_size, config, dropout)
     model.load_state_dict(torch.load(pretrain_dir / "model.pt", map_location=device))
     return model.to(device), tokenizer, config
 

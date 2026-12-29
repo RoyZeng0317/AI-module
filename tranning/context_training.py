@@ -65,7 +65,7 @@ def finetune_context(train_path, val_path, source_dir, out_dir, epochs=5, batch_
                      freeze_layers=4, freeze_embeddings=True, seed=42, response_budget=RESPONSE_BUDGET,
                      replay_path=None, dropout=.1, weight_decay=.01, label_smoothing=.05,
                      patience=5, device=None, gpu_mem_fraction=.85, checkpoint_every=1, replay_repeat=1):
-    from transformer_chat import GPT, _cap_gpu_memory, _freeze_for_finetune, _resolve_device, _run_epochs
+    from transformer_chat import GPT, _cap_gpu_memory, _freeze_for_finetune, _resolve_device, _run_epochs, gpt_from_config
     out_dir, source_dir = Path(out_dir).resolve(), Path(source_dir).resolve()
     if not out_dir.is_relative_to(ROOT) or out_dir == ROOT or out_dir.exists():
         raise ValueError("多輪模型必須輸出到專案內尚不存在的新目錄，不可覆寫正式權重。")
@@ -97,7 +97,7 @@ def finetune_context(train_path, val_path, source_dir, out_dir, epochs=5, batch_
         train_data.examples.extend(replay.examples * replay_repeat)
     train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True, collate_fn=collate_context)
     val_loader = DataLoader(val_data, batch_size=batch_size, collate_fn=collate_context)
-    model = GPT(tokenizer.vocab_size, config["block_size"], config["n_layer"], config["n_embd"], config["n_head"], dropout).to(device)
+    model = gpt_from_config(tokenizer.vocab_size, config, dropout).to(device)
     model.load_state_dict(torch.load(source_dir / "model.pt", map_location=device))
     model.label_smoothing = label_smoothing
     _freeze_for_finetune(model, freeze_embeddings, freeze_layers)
