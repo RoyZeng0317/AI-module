@@ -71,7 +71,7 @@ def test_target_day_after_a_holiday(world):
 def test_without_asia_uses_the_night_model(world):
     data, us, _ = world
     result = sm.make_table("2330", data["2330"], us, data["0050"], data["2330"], None)
-    assert not result["morning"] and not result["x"][sm.MORNING].to_numpy().any()
+    assert not result["morning"].any() and not result["x"][sm.MORNING].to_numpy().any()
     assert not set(sm.MORNING) & set(sm.columns(result, False))
 
 
@@ -100,6 +100,10 @@ def test_train_save_resume_and_report(world, tmp_path, monkeypatch, capsys):
     assert all(((v >= 0) & (v <= 1)).all() for v in tested["00632R"]["chance"].values())
     monkeypatch.setattr(sm, "fit_net", lambda *a: pytest.fail("應該接續，不必重練"))
     sm.train(tables, tmp_path, seeds=1)
+    closed = {c: t | {"morning": np.zeros_like(t["morning"])} for c, t in tables.items()}   # 韓國休市：要用「8 點前」的模型計分
+    scored = sm.evaluate(closed, "2023-01-01", None, sm.Shelf(tmp_path, tables), 1)["2330"]["chance"]
+    np.testing.assert_allclose(scored["綜合"], scored["綜合（8 點前）"])
+    assert not np.allclose(scored["綜合"], tested["2330"]["chance"]["綜合"])
     lines, chance = sm.report("2330", sm.load_saved(tmp_path), tables, world[1])
     assert 0 <= chance <= 1 and "LSTM" in lines[1] and "2330" in lines[0]
     old = world[1][world[1].index < tables["2330"]["day"][-1] - pd.Timedelta(days=10)]

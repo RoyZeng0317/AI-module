@@ -578,7 +578,7 @@
     - [x] 平日開盤前就能用：美股改用 Yahoo Finance，連不上時用備用來源
     - [ ] 台股資料仍要手動更新 Excel；可以改成一樣從 Yahoo Finance 自動下載
     - [x] 網路新聞整理 `lib/stocks_news.py`（2026-12-29）：偏多／偏空理由、可能走向、可點的來源，聊天也能問「台積電可能走向」；回測猜隔天漲跌只有 49.8%，只當參考，沒有放進預測模型，見 [報告](Agent/ErrorLog/2026-12-29-股票新聞分析.md)
-    - [x] 四個進階模型 `tranning/stock_models.py`（2026-12-30）：Logistic Regression、XGBoost、LSTM、GRU 合成一個答案，測試平均 63.1% → 66.3%；00631L 75.6%、0050 74.9%、00632R 73.9%、2330 72.9%，見 [報告](Agent/ErrorLog/2026-12-30-股票四個進階模型.md)
+    - [x] 四個進階模型 `tranning/stock_models.py`（2026-12-30）：Logistic Regression、XGBoost、LSTM、GRU 合成一個答案，測試平均 63.1% → 66.3%；00631L 75.6%、0050 74.9%、00632R 73.5%、2330 73.1%，見 [報告](Agent/ErrorLog/2026-12-30-股票四個進階模型.md)
     - [ ] 2409、2515、6116 仍沒有明顯贏過固定猜法
     - [ ] 三大法人買賣超：需要能連到證交所或 FinMind
 

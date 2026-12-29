@@ -193,7 +193,7 @@ def make_table(code, data, us, market, tsmc, asia=None, target=None):
         gap = pd.Series(logs[name].to_numpy()[latest[1:]] - np.log(local.to_numpy()))
         x[f"{name}價差"] = (gap - gap.rolling(20).mean()).to_numpy()
     moves = morning_moves(asia, dates, days[1:]) if asia is not None else {}
-    has_morning = bool(moves) and np.isfinite(moves["早^KS11"][-1])   # 日韓的幫助大多來自韓國
+    has_morning = np.isfinite(moves["早^KS11"]) if moves else np.zeros(len(target_day), dtype=bool)   # 日韓的幫助大多來自韓國
     for name in MORNING:   # 日韓休市的日子當作沒有變化
         x[name] = np.nan_to_num(moves[name]) if moves else 0.0
     following = change.shift(-1)
@@ -501,6 +501,9 @@ def evaluate(tables, start, end, shelf, seeds=SEEDS):
     ready = fit_all(tables, start, shelf, seeds)
     picked = {c: rows(t, start, end) for c, t in tables.items()}
     morning, night = predict_all(ready, tables, picked, True), predict_all(ready, tables, picked, False)
+    for code, keep in picked.items():   # 韓國休市或延後開盤的日子，實際預測用的是「8 點前」的模型，計分也要一樣
+        early = tables[code]["morning"][keep]
+        morning[code] = {k: np.where(early, v, night[code][k]) for k, v in morning[code].items()}
     result = {}
     for code, table in tables.items():
         chances = {**morning[code], "綜合（8 點前）": night[code]["綜合"], "現有模型": current_model(table, start, end)}
@@ -568,7 +571,7 @@ def report(code, saved, tables, us):
     last = np.array([len(table["x"]) - 1])
     if table["x"].iloc[-1].isna().any():
         return [f"{code} 最近的資料不完整，無法預測"], None
-    morning = table["morning"]
+    morning = bool(table["morning"][-1])
     chance = {k: float(v[0]) for k, v in predict_all(saved["models"], tables, {code: last}, morning)[code].items()}
     key = "綜合" if morning else "綜合（8 點前）"
     score, up = saved["scores"][code][key], chance["綜合"] >= 0.5
