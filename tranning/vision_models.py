@@ -61,8 +61,13 @@ class LocalitySelfAttention(nn.Module):
         self.qkv = nn.Linear(dim, 3 * dim)
         self.proj = nn.Linear(dim, dim)
         self.locality = locality
-        # 可學習的溫度：初始值等於一般注意力的 1/sqrt(d)，存成 log 確保永遠是正的
-        self.log_scale = nn.Parameter(torch.tensor(-0.5 * math.log(self.head_dim)))
+        # LSA 的可學習溫度：初始值等於一般注意力的 1/sqrt(d)，存成 log 確保永遠是正的。
+        # 原版 ViT（locality=False）固定是 1/sqrt(d)，不可學習。
+        scale = torch.tensor(-0.5 * math.log(self.head_dim))
+        if locality:
+            self.log_scale = nn.Parameter(scale)
+        else:
+            self.register_buffer("log_scale", scale)
         self.drop = nn.Dropout(dropout)
         self.keep_attention = False
         self.last_attention = None
@@ -97,6 +102,8 @@ class ViTBlock(nn.Module):
 
 class SmallViT(nn.Module):
     """給小資料集的 ViT。image_size 必須是 patch 的倍數。spt/locality 關掉就是原版 ViT（比較用）。"""
+
+    NO_DECAY = ("cls", "pos")         # 不做 weight decay 的參數名稱
 
     def __init__(self, num_classes: int, image_size: int = 32, patch: int = 4, dim: int = 192,
                  depth: int = 6, heads: int = 3, mlp_ratio: float = 2.0, dropout: float = 0.1,
@@ -265,6 +272,14 @@ def attention_rollout(model: SmallViT, image: torch.Tensor) -> torch.Tensor:
     heat = F.interpolate(cls_to_patches, size=image.shape[-2:], mode="bilinear", align_corners=False)[0, 0]
     heat = heat - heat.min()
     return heat / heat.max().clamp_min(1e-8)
+
+
+def default_patch(image_size: int, grid: int = 8) -> int:
+    """挑一個能整除 image_size、切出來最接近 grid×grid 的 patch 大小（至少 2，才有東西可以平移）。"""
+    divisors = [p for p in range(2, image_size + 1) if image_size % p == 0 and image_size // p >= 2]
+    if not divisors:
+        raise ValueError(f"image_size={image_size} 找不到合適的 patch，請改用像 32、64、96、224 這種尺寸")
+    return min(divisors, key=lambda p: (abs(image_size / p - grid), p))
 
 
 def count_parameters(model: nn.Module) -> int:

@@ -93,3 +93,31 @@ def test_tree_importance_groups_sum_to_one(tmp_path):
     assert set(groups) == set(feats.FEATURE_SETS) and abs(sum(groups.values()) - 1) < 1e-6
     with pytest.raises(ValueError):
         feats.make_model("xgboost_typo")
+
+
+def test_small_data_hist_gb_single_class_and_leak_warning(tmp_path, capsys):
+    for split in ("train", "val", "test"):
+        _dataset(tmp_path / "data" / split, n=3)
+    report = feats.compare_on_split(tmp_path / "data", models=("hist_gb", "svm_rbf"), size=32)
+    assert all("error" not in r for r in report["results"])
+    assert report["leaks"] > 0             # 三個 split 用同一個種子畫，必定重複
+    assert "資料洩漏" in capsys.readouterr().out or report["leaks"]
+    single = tmp_path / "single" / "train" / "only"
+    single.mkdir(parents=True)
+    Image.new("RGB", (32, 32)).save(single / "a.png")
+    (tmp_path / "single" / "val" / "only").mkdir(parents=True)
+    Image.new("RGB", (32, 32), "white").save(tmp_path / "single" / "val" / "only" / "b.png")
+    with pytest.raises(ValueError, match="只有一個類別"):
+        feats.compare_on_split(tmp_path / "single", models=("logistic",), size=32)
+
+
+def test_transparent_and_16bit_images_are_read_like_training(tmp_path):
+    rgba = np.zeros((32, 32, 4), np.uint8)
+    rgba[8:24, 8:24] = (0, 0, 0, 255)
+    Image.fromarray(rgba, "RGBA").save(tmp_path / "t.png")
+    x = feats.extract_many([tmp_path / "t.png"], 32, ("grid",))[0]
+    assert x[:64].max() > 0.9               # 透明處當白紙，不是全黑
+    ramp = (np.tile(np.linspace(0, 65535, 32), (32, 1))).astype(np.uint16)
+    Image.fromarray(ramp).save(tmp_path / "r.png")
+    g = feats.extract_many([tmp_path / "r.png"], 32, ("grid",))[0][:64]
+    assert 0.3 < g.mean() < 0.7

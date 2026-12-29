@@ -532,10 +532,13 @@ class GPT(nn.Module):
             if self.arch == "modern":
                 full = cache is not None and cache[0]["k"].size(2) + idx.size(1) - fed > self.block_size
                 if cache is None or full:
-                    # (re)start the cache on the most recent window; keep one
-                    # slot free so the next step can still append
+                    # (re)start the cache. The first time, keep as much
+                    # prompt as fits; when it fills up, restart on the last
+                    # half block so the next block_size/2 steps are cheap
+                    # appends again instead of a rebuild every step.
+                    keep = self.block_size - 1 if cache is None else self.block_size // 2
                     cache = [{} for _ in self.blocks]
-                    logits, _ = self(idx[:, -max(1, self.block_size - 1):], cache=cache)
+                    logits, _ = self(idx[:, -max(1, keep):], cache=cache)
                 else:
                     logits, _ = self(idx[:, fed:], cache=cache)
                 fed = idx.size(1)

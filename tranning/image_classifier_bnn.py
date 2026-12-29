@@ -64,7 +64,7 @@ from kfold import fold_split, make_folds
 from leakage_check import DEFAULT_THRESHOLD, check_split_leakage
 from bayesian_utils import low_confidence_warning, mc_predict_classification, predictive_entropy
 from train_utils import EarlyStopper, accuracy_gap_warning, plateau_scheduler, save_checkpoint
-from vision_models import ResNetSE, SmallViT, attention_rollout, gradcam
+from vision_models import ResNetSE, SmallViT, attention_rollout, default_patch, gradcam
 
 ARCHITECTURES = ("feature_cnn", "resnet_se", "vit", "vit_plain")
 
@@ -75,10 +75,13 @@ ARCHITECTURES = ("feature_cnn", "resnet_se", "vit", "vit_plain")
 #   warmup + cosine：前幾輪慢慢加速再平滑降低學習率，從零訓練 ViT 時特別重要
 #   EMA：驗證與存檔用「最近權重的移動平均」，比最後一步的權重穩定
 RECIPES = {
+    # basic 與這次修改前的訓練完全相同（驗證也用 label smoothing），舊紀錄才比得起來
     "basic": {"augment": "basic", "mixup": 0.0, "cutmix": 0.0, "mix_prob": 0.0,
-              "schedule": "plateau", "warmup": 0, "ema": 0.0},
+              "schedule": "plateau", "warmup": 0, "ema": 0.0, "clip": 0.0, "decay_groups": False,
+              "smooth_val": True},
     "strong": {"augment": "strong", "mixup": 0.8, "cutmix": 1.0, "mix_prob": 0.8,
-               "schedule": "cosine", "warmup": 3, "ema": 0.999},
+               "schedule": "cosine", "warmup": 3, "ema": 0.999, "clip": 5.0, "decay_groups": True,
+               "smooth_val": False},
 }
 
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
@@ -166,7 +169,7 @@ def build_model(num_classes: int, freeze_backbone: bool = False, dropout: float 
         return ResNetSE(num_classes, dropout=dropout)
     if architecture in ("vit", "vit_plain"):
         # vit_plain：原版 ViT（一般切 patch、一般注意力），只用來比較 SPT＋LSA 有沒有幫助
-        patch = patch or max(1, image_size // 8)
+        patch = patch or default_patch(image_size)
         plain = architecture == "vit_plain"
         return SmallViT(num_classes, image_size=image_size, patch=patch, head_dropout=dropout,
                         spt=not plain, locality=not plain)
@@ -235,7 +238,8 @@ def run_epoch(model, loader, criterion, optimizer, device, train: bool, recipe: 
                 outputs = model(images)
                 loss = lam * criterion(outputs, labels_a) + (1 - lam) * criterion(outputs, labels_b)
                 loss.backward()
-                nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                if recipe["clip"] > 0:
+                    nn.utils.clip_grad_norm_(model.parameters(), recipe["clip"])
                 optimizer.step()
                 if step_scheduler is not None:
                     step_scheduler.step()
@@ -299,12 +303,18 @@ def _fit(model, train_loader, val_loader, epochs: int, lr: float, weight_decay: 
     """
     recipe = recipe or RECIPES["basic"]
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
-    eval_criterion = nn.CrossEntropyLoss()      # 驗證不用 label smoothing，數字才和舊紀錄可比
-    # 一維參數（偏差、Norm、位置向量）不做 weight decay，否則 ViT 會被拉向 0
-    params = [p for p in model.parameters() if p.requires_grad]
-    groups = [{"params": [p for p in params if p.ndim > 1], "weight_decay": weight_decay},
-              {"params": [p for p in params if p.ndim <= 1], "weight_decay": 0.0}]
-    optimizer = torch.optim.AdamW(groups, lr=lr)
+    # basic 驗證也用 label smoothing（和舊紀錄一致）；strong 驗證用一般 cross-entropy
+    eval_criterion = criterion if recipe["smooth_val"] else nn.CrossEntropyLoss()
+    named = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+    if recipe["decay_groups"]:
+        # 偏差、Norm、ViT 的 [CLS] 與位置向量不做 weight decay，否則會被一直拉向 0
+        skip = set(getattr(model, "NO_DECAY", ()))
+        no_decay = [p for n, p in named if p.ndim <= 1 or n in skip]
+        groups = [{"params": [p for n, p in named if not (p.ndim <= 1 or n in skip)], "weight_decay": weight_decay},
+                  {"params": no_decay, "weight_decay": 0.0}]
+        optimizer = torch.optim.AdamW(groups, lr=lr)
+    else:
+        optimizer = torch.optim.AdamW((p for _, p in named), lr=lr, weight_decay=weight_decay)
     step_scheduler = None
     if recipe["schedule"] == "cosine":
         steps = max(1, len(train_loader))
@@ -523,7 +533,8 @@ def classify_image(image_path: Path, out_dir: Path = DEFAULT_OUT_DIR,
     image = Image.open(image_path).convert("RGB")
     tensor = eval_tf(image).unsqueeze(0)
 
-    if tta and getattr(model, "sinco_config", {}).get("hflip", True):
+    # 舊 checkpoint 沒記錄有沒有翻轉訓練，保守起見不翻
+    if tta and getattr(model, "sinco_config", {}).get("hflip", False):
         tensor = torch.cat([tensor, tensor.flip(-1)])
     mean_probs, _std_probs = mc_predict_classification(model, tensor, mc_samples)
     mean_probs = mean_probs.mean(0, keepdim=True)
@@ -546,7 +557,7 @@ def export_features(image_path: Path, out_dir: Path) -> Path:
         raise FileNotFoundError("Train a checkpoint before exporting features")
     model, _, image_size, grayscale = loaded
     if not isinstance(model, FeatureCNN):
-        raise ValueError("Feature maps require a feature_cnn checkpoint")
+        raise ValueError("特徵圖只支援 feature_cnn；resnet_se／vit 請用 --heatmap 看模型在看哪裡")
     _, transform = build_transforms(image_size, grayscale=grayscale)
     with Image.open(image_path) as image:
         tensor = transform(image.convert("RGB")).unsqueeze(0)
@@ -578,7 +589,7 @@ def evaluate(data_dir: Path, out_dir: Path = DEFAULT_OUT_DIR, tta: bool = False,
     dataset = datasets.ImageFolder(Path(data_dir), transform=eval_tf)
     if dataset.classes != classes:
         raise ValueError(f"{data_dir} 的類別 {dataset.classes} 與模型的 {classes} 不同")
-    flip = tta and getattr(model, "sinco_config", {}).get("hflip", True)
+    flip = tta and getattr(model, "sinco_config", {}).get("hflip", False)
     correct = torch.zeros(len(classes))
     count = torch.zeros(len(classes))
     with torch.no_grad():
@@ -649,7 +660,8 @@ def main():
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=3e-4)
-    parser.add_argument("--patience", type=int, default=5)
+    parser.add_argument("--patience", type=int, default=None,
+                        help="幾輪沒進步就停；預設 basic 是 5，strong 是不提早停（cosine 要跑完才降到最低）")
     parser.add_argument("--image-size", type=int, default=224)
     parser.add_argument("--dropout", type=float, default=0.3,
                         help="also the MC Dropout probability used at --classify time")
@@ -675,6 +687,10 @@ def main():
     parser.add_argument("--classify", type=Path,
                         help="skip training; classify a single image against --out-dir's checkpoint")
     args = parser.parse_args()
+    if args.patience is None:
+        args.patience = 5 if args.recipe == "basic" else args.epochs
+    if args.recipe == "strong" and args.epochs <= RECIPES["strong"]["warmup"]:
+        parser.error(f"--recipe strong 的前 {RECIPES['strong']['warmup']} 輪是 warmup，--epochs 至少要大於它")
 
     if args.features:
         try:

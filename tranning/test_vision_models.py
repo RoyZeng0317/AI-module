@@ -139,3 +139,32 @@ def test_old_feature_cnn_checkpoint_still_loads(tmp_path):
     clf._loaded_models.clear()
     loaded = clf._load(out)
     assert isinstance(loaded[0], clf.FeatureCNN)
+
+
+def test_plain_vit_has_fixed_temperature_and_default_patch_divides():
+    import image_classifier_bnn as clf
+    plain = clf.build_model(3, architecture="vit_plain", image_size=32)
+    assert not any("log_scale" in n for n, _ in plain.named_parameters())
+    lsa = clf.build_model(3, architecture="vit", image_size=32)
+    assert any("log_scale" in n for n, _ in lsa.named_parameters())
+    for size in (28, 32, 50, 96, 100, 150, 224):
+        assert size % vm.default_patch(size) == 0
+        clf.build_model(2, architecture="vit", image_size=size)
+
+
+def test_strong_recipe_skips_decay_for_cls_and_pos(monkeypatch):
+    import image_classifier_bnn as clf
+    seen = {}
+    real = torch.optim.AdamW
+
+    def spy(params, **kw):
+        seen["groups"] = list(params)
+        return real(seen["groups"], **kw)
+
+    monkeypatch.setattr(torch.optim, "AdamW", spy)
+    model = vm.SmallViT(2, image_size=16, patch=4, dim=24, depth=1, heads=2)
+    data = torch.utils.data.TensorDataset(torch.randn(8, 3, 16, 16), torch.randint(0, 2, (8,)))
+    loader = torch.utils.data.DataLoader(data, batch_size=4)
+    clf._fit(model, loader, loader, 1, 1e-3, 0.05, 5, "cpu", recipe=clf.RECIPES["strong"])
+    no_decay = {id(p) for p in seen["groups"][1]["params"]}
+    assert id(model.cls) in no_decay and id(model.pos) in no_decay

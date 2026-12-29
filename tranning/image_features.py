@@ -33,7 +33,8 @@ import numpy as np
 from PIL import Image
 
 from kfold import fold_split, make_folds
-from leakage_check import DEFAULT_THRESHOLD, list_images
+from leakage_check import DEFAULT_THRESHOLD, check_split_leakage, list_images
+from train_utils import open_image
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "image_feature_runs"
 FEATURE_SETS = ("hog", "lbp", "color", "grid")
@@ -124,6 +125,8 @@ def edge_grid(gray: np.ndarray, cells: int = 8) -> np.ndarray:
     """img_capture_feature.py 的做法：灰階與邊緣強度各切 cells×cells 格取平均。"""
     gx, gy = _gradients(gray.astype(np.float32))
     mag = np.hypot(gx, gy)
+    if min(gray.shape) < cells:
+        raise ValueError(f"圖片 {gray.shape} 小於 {cells}×{cells}，無法切格子")
     def pooled(a):
         return np.array([p.mean() for r in np.array_split(a, cells, 0) for p in np.array_split(r, cells, 1)])
     return np.concatenate([pooled(gray) / 255, pooled(mag) / 255]).astype(np.float32)
@@ -147,11 +150,8 @@ def feature_layout(size: int = 64, feature_sets=FEATURE_SETS) -> list[tuple[str,
 
 
 def extract_many(paths: list[Path], size: int, feature_sets) -> np.ndarray:
-    rows = []
-    for path in paths:
-        with Image.open(path) as image:
-            rows.append(extract(image, size, feature_sets))
-    return np.stack(rows)
+    # open_image：轉正 EXIF 方向、透明背景當白紙、16 位元圖依比例轉 8 位元
+    return np.stack([extract(open_image(path), size, feature_sets) for path in paths])
 
 
 # --- 分類器 ---------------------------------------------------------------------
@@ -174,10 +174,10 @@ def make_model(name: str, seed: int = 42):
         "extra_trees": lambda: ExtraTreesClassifier(n_estimators=400, max_features="sqrt", n_jobs=-1,
                                                     random_state=seed),
         # 梯度提升：一棵接一棵修正前面的錯（XGBoost／LightGBM 同一類），驗證集不再進步就停
-        "hist_gb": lambda: HistGradientBoostingClassifier(learning_rate=0.08, max_iter=400, max_leaf_nodes=31,
-                                                          l2_regularization=1.0, early_stopping=True,
-                                                          validation_fraction=0.1, n_iter_no_change=20,
-                                                          random_state=seed),
+        # 只有資料夠多（>1 萬筆）時才切出內部驗證集提早停；少量資料切不出每類都有的驗證集
+        "hist_gb": lambda: HistGradientBoostingClassifier(learning_rate=0.08, max_iter=300, max_leaf_nodes=31,
+                                                          l2_regularization=1.0, early_stopping="auto",
+                                                          n_iter_no_change=20, random_state=seed),
         "logistic": lambda: make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)),
         "svm_rbf": lambda: make_pipeline(StandardScaler(), SVC(C=5.0, gamma="scale", probability=True,
                                                                random_state=seed)),
@@ -206,6 +206,33 @@ def _score(model, x, y) -> float:
     return float((model.predict(x) == y).mean())
 
 
+def _fit_each(models, fit, seed):
+    """逐一訓練；某個分類器失敗時記下原因、繼續下一個，不讓前面的結果白跑。"""
+    for name in models:
+        try:
+            yield name, fit(name), None
+        except ValueError as error:
+            print(f"{name:14s} 失敗：{error}", flush=True)
+            yield name, None, str(error)
+
+
+def _need_two_classes(y, where: str):
+    if len(set(y.tolist())) < 2:
+        raise ValueError(f"{where} 只有一個類別，分類器沒有東西可以分")
+
+
+def _warn_leakage(data_dir: Path) -> int:
+    try:
+        report = check_split_leakage(data_dir)
+    except (OSError, ValueError) as error:
+        print(f"⚠️ 資料洩漏檢查略過：{error}")
+        return 0
+    if report["leak_count"]:
+        print(f"⚠️ train/val/test 之間有 {report['leak_count']} 處重複或近似重複的圖片，分數會偏高；"
+              f"詳情：python leakage_check.py --data-dir {data_dir}", flush=True)
+    return report["leak_count"]
+
+
 # --- 流程 -----------------------------------------------------------------------
 
 def _load_split(folder: Path, classes: list[str] | None = None):
@@ -223,7 +250,9 @@ def compare_on_split(data_dir: Path, models=MODEL_NAMES, size: int = 64, feature
                      seed: int = 42) -> dict:
     """train/ 訓練、val/ 比較；test/ 不碰。"""
     data_dir = Path(data_dir)
+    leaks = _warn_leakage(data_dir)
     train_paths, y_train, classes = _load_split(data_dir / "train")
+    _need_two_classes(y_train, "train/")
     val_paths, y_val, _ = _load_split(data_dir / "val", classes)
     t = time.monotonic()
     x_train = extract_many(train_paths, size, feature_sets)
@@ -232,14 +261,17 @@ def compare_on_split(data_dir: Path, models=MODEL_NAMES, size: int = 64, feature
           flush=True)
     layout = feature_layout(size, feature_sets)
     results = []
-    for name in models:
-        t = time.monotonic()
-        model = make_model(name, seed).fit(x_train, y_train)
+    for name, model, error in _fit_each(models, lambda n: (time.monotonic(), make_model(n, seed).fit(x_train, y_train)),
+                                        seed):
+        if error:
+            results.append({"model": name, "error": error})
+            continue
+        started, model = model
         row = {"model": name, "train_acc": _score(model, x_train, y_train), "val_acc": _score(model, x_val, y_val),
-               "seconds": round(time.monotonic() - t, 1), "importance": group_importance(model, layout)}
+               "seconds": round(time.monotonic() - started, 1), "importance": group_importance(model, layout)}
         results.append(row)
         print(f"{name:14s} train={row['train_acc']:.3f}  val={row['val_acc']:.3f}  ({row['seconds']}s)", flush=True)
-    return {"classes": classes, "dims": int(x_train.shape[1]), "results": results}
+    return {"classes": classes, "dims": int(x_train.shape[1]), "leaks": leaks, "results": results}
 
 
 def compare_kfold(source: Path, k: int = 5, models=MODEL_NAMES, size: int = 64, feature_sets=FEATURE_SETS,
@@ -253,16 +285,22 @@ def compare_kfold(source: Path, k: int = 5, models=MODEL_NAMES, size: int = 64, 
     x = extract_many(paths, size, feature_sets)
     index = {str(p): i for i, p in enumerate(paths)}
     y = np.array([classes.index(it["label"]) for it in folds["items"]])
+    _need_two_classes(y, str(source))
     results = []
     for name in models:
         scores = []
-        for fold in range(k):
-            train_items, val_items = fold_split(folds, fold)
-            tr = [index[it["path"]] for it in train_items]
-            va = [index[it["path"]] for it in val_items]
-            if {folds["items"][i]["group"] for i in tr} & {folds["items"][i]["group"] for i in va}:
-                raise RuntimeError(f"fold {fold} 的群組跨到 train/val")
-            scores.append(_score(make_model(name, seed).fit(x[tr], y[tr]), x[va], y[va]))
+        try:
+            for fold in range(k):
+                train_items, val_items = fold_split(folds, fold)
+                tr = [index[it["path"]] for it in train_items]
+                va = [index[it["path"]] for it in val_items]
+                if {folds["items"][i]["group"] for i in tr} & {folds["items"][i]["group"] for i in va}:
+                    raise RuntimeError(f"fold {fold} 的群組跨到 train/val")
+                scores.append(_score(make_model(name, seed).fit(x[tr], y[tr]), x[va], y[va]))
+        except ValueError as error:
+            print(f"{name:14s} 失敗：{error}", flush=True)
+            results.append({"model": name, "error": str(error)})
+            continue
         row = {"model": name, "fold_acc": scores, "mean": float(np.mean(scores)), "std": float(np.std(scores))}
         results.append(row)
         print(f"{name:14s} {row['mean']:.3f} ± {row['std']:.3f}  {[round(s, 3) for s in scores]}", flush=True)
@@ -275,16 +313,18 @@ def fit_final(data_dir: Path, model_name: str, out_dir: Path = DEFAULT_OUT_DIR, 
     import joblib
 
     data_dir = Path(data_dir)
+    leaks = _warn_leakage(data_dir)
     paths, y, classes = _load_split(data_dir / "train")
     if (data_dir / "val").is_dir():
         val_paths, y_val, _ = _load_split(data_dir / "val", classes)
         paths, y = paths + val_paths, np.concatenate([y, y_val])
+    _need_two_classes(y, "train/＋val/")
     model = make_model(model_name, seed).fit(extract_many(paths, size, feature_sets), y)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump({"model": model, "classes": classes, "size": size, "features": list(feature_sets),
                  "name": model_name}, out_dir / "model.joblib")
-    report = {"model": model_name, "n_train": len(paths)}
+    report = {"model": model_name, "n_train": len(paths), "leaks": leaks}
     if open_test:
         test_paths, y_test, _ = _load_split(data_dir / "test", classes)
         report["test_acc"] = _score(model, extract_many(test_paths, size, feature_sets), y_test)
@@ -299,10 +339,10 @@ def predict(image_path: Path, out_dir: Path = DEFAULT_OUT_DIR) -> tuple[str, flo
     if not path.exists():
         raise FileNotFoundError(f"{path} 不存在，請先用 --save 訓練")
     saved = joblib.load(path)
-    with Image.open(image_path) as image:
-        x = extract(image, saved["size"], saved["features"])[None]
+    x = extract(open_image(image_path), saved["size"], saved["features"])[None]
+    label = int(saved["model"].predict(x)[0])            # 和量準確率時用同一個判斷（SVM 的機率可能和它不同）
     probs = saved["model"].predict_proba(x)[0]
-    return saved["classes"][int(probs.argmax())], float(probs.max())
+    return saved["classes"][label], float(probs[label])
 
 
 def main():
