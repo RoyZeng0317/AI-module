@@ -343,7 +343,7 @@ def answer(message, data_dir=stocks_predict.DATA_DIR, show_link=str):
             lines = stocks_predict.report(code, data_dir)[0]
         except (SystemExit, Exception) as error:   # 缺套件、檔案太短、下載失敗，仍然給新聞
             lines = [f"{code} 的價量模型這次無法預測：{error}"]
-        lines = [*lines, "", *news_lines(code, names, show_link=show_link)]
+        lines = [*lines, "", *stocks_predict.advanced_lines(code, data_dir), "", *news_lines(code, names, show_link=show_link)]
     return "\n".join([*lines, "僅供參考，不是投資建議。"]).strip()
 
 

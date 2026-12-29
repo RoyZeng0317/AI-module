@@ -324,6 +324,22 @@ def run(code, data_dir=DATA_DIR, us=None):
     return chance, result
 
 
+def advanced_lines(code, data_dir=DATA_DIR):
+    """四個進階模型（tranning/stock_models.py）的預測；還沒訓練過或缺套件時只說明原因，不影響其他結果。"""
+    folder = str(BASE_DIR / "tranning")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    try:
+        import stock_models
+        saved = stock_models.load_saved()
+        if saved is None:
+            return ["四個進階模型還沒訓練，執行 python tranning/stock_models.py --train 之後就會一起顯示。"]
+        tables, us = stock_models.load_all([code], data_dir)
+        return stock_models.report(code, saved, tables, us)[0]
+    except (SystemExit, Exception) as error:
+        return [f"四個進階模型這次無法預測：{error}"]
+
+
 def main():
     import stocks_news   # 它也要用這支程式，放在這裡才不會互相等待
     sys.stdout.reconfigure(errors="replace")   # 新聞標題的表情符號在 Windows 主控台可能印不出來
@@ -336,6 +352,7 @@ def main():
         parser.error("--stock 只能是股票代號，例如 6116")
     if code.lower() != "all":
         run(code.upper())
+        print("\n" + "\n".join(advanced_lines(code.upper())))
         if not args.no_news:
             print("\n" + "\n".join(stocks_news.news_lines(code.upper(), stocks_news.known_stocks())))
     else:
@@ -343,6 +360,7 @@ def main():
         for name in stock_codes():
             try:
                 run(name)
+                print("\n".join(advanced_lines(name)))
                 if names:
                     print("\n".join(stocks_news.news_lines(name, names, brief=True)))
             except (SystemExit, Exception) as error:   # 某一檔太短或損壞，不影響其他檔
