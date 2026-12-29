@@ -752,3 +752,12 @@ def test_general_web_search_puts_link_on_its_own_line(monkeypatch):
     assert "https://example.com/page" in lines
     link_line = lines[lines.index("https://example.com/page")]
     assert link_line == "https://example.com/page"  # 該行只有網址，沒有括號或其他文字
+
+
+def test_stock_outlook_question_uses_the_stock_module(monkeypatch):
+    monkeypatch.syspath_prepend(str(tools._LIB_DIR))
+    stocks_news = pytest.importorskip("stocks_news")
+    monkeypatch.setattr(stocks_news, "answer", lambda message, show_link: "整理好的新聞 " + show_link("https://a.tw/1"))
+    reason, reply = tools.route_reply("台積電可能走向")
+    assert "新聞" in reason and reply == "整理好的新聞 [開啟新聞](<https://a.tw/1>)"
+    assert tools.route_reply("不要上網，台積電可能走向") is None

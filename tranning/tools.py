@@ -442,6 +442,19 @@ STOCK_TIMEOUT = 6
 _STOCK_KEYWORD = re.compile(r"台股|大盤|加權指數|加权指数")
 
 
+def _stock_outlook(message: str) -> str | None:
+    """「台積電可能走向」這類問題交給 lib/stocks_news.py；沒裝 pandas 時當作不會，走原本的路。"""
+    if web_answer.refuses_search(message):
+        return None
+    if str(_LIB_DIR) not in sys.path:
+        sys.path.append(str(_LIB_DIR))
+    try:
+        import stocks_news
+    except ImportError:
+        return None
+    return stocks_news.answer(message, show_link=lambda url: source_link(url, "開啟新聞"))
+
+
 def get_taiex() -> str:
     """查詢台股加權指數（TAIEX）最新報價，回傳格式化好的中文字串。查詢成功
     但沒有資料（例如非交易日、TWSE 那端回傳格式有變動）丟 ValueError，由
@@ -1186,6 +1199,11 @@ def route_reply(message: str) -> tuple[str, str] | None:
         weather_reply = _weather_reply(message, lang)
         if weather_reply is not None:
             return weather_reply
+
+    if lang == "zh" and not definition_request:
+        outlook = _stock_outlook(message)
+        if outlook is not None:
+            return "詢問股市的可能走向：整理 Google News 的新聞標題，個股再加上自己訓練的價量模型", outlook
 
     stock_match = _STOCK_KEYWORD.search(message)
     if stock_match and not definition_request and not re.search(r"投資|你懂|你會|搜尋|新聞", message):

@@ -296,6 +296,8 @@ pytest shape-vision/tests/
 # 股票漲跌預測（自己的價量＋前一晚美股，ExtraTrees，見 to_do_list.md #64；需要 pip install scikit-learn pandas openpyxl）
 python lib/stocks_predict.py --stock 0050     # 每次重新訓練、回測、預測，約 5 秒；第一次會下載美股資料
 python lib/stocks_predict.py --stock all      # 全部股票；美股日期必須早於台股日期，否則就是偷看答案
+# 上面會順便整理網路新聞的偏多／偏空理由與連結（--no-news 關掉）；新聞回測沒有預測力，不要放進預測模型，見 #64
+python lib/stocks_news.py --stock 2330 --days 7   # 只看新聞
 
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）
 python tranning/circuit_ic_generator.py --ic mega2560 --out output/mega.kicad_sch --check --render output/mega.png
