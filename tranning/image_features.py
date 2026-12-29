@@ -363,6 +363,9 @@ def main():
     parser.add_argument("--json", type=Path, help="另存比較結果")
     args = parser.parse_args()
     models = MODEL_NAMES if args.models == ["all"] else tuple(args.models)
+    unknown = [m for m in models if m not in MODEL_NAMES]
+    if unknown:
+        parser.error(f"不認得的分類器 {unknown}；可用：all {' '.join(MODEL_NAMES)}")
 
     if args.predict:
         label, confidence = predict(args.predict, args.out_dir)
@@ -387,6 +390,8 @@ def main():
         parser.error("請給 --data-dir、--source --kfold 或 --predict")
     if args.json:
         args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    if all("error" in r for r in result["results"]):
+        raise ValueError("所有分類器都失敗了，見上面的原因")
 
 
 if __name__ == "__main__":

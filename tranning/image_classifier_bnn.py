@@ -375,6 +375,8 @@ def train(data_dir: Path, out_dir: Path, epochs: int, batch_size: int, lr: float
     if check_leakage:
         _warn_split_leakage(data_dir)
     plan = RECIPES[recipe]
+    if plan["warmup"] and epochs <= plan["warmup"]:
+        raise ValueError(f"recipe={recipe} 的前 {plan['warmup']} 輪是 warmup，epochs 至少要大於它")
     train_loader, val_loader, classes = build_dataloaders(data_dir, image_size, batch_size, hflip, grayscale,
                                                           plan["augment"])
     model = build_model(len(classes), freeze_backbone, dropout, architecture, image_size, patch).to(device)
