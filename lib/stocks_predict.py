@@ -5,6 +5,7 @@
     python lib/stocks_predict.py                    # 回測並預測 6116
     python lib/stocks_predict.py --stock 2330       # 換一檔股票（data/Stocks Info/ 裡有的都可以）
     python lib/stocks_predict.py --stock all        # 全部股票
+    python lib/stocks_predict.py --no-news          # 不要上網整理新聞（見 stocks_news.py）
 
 美股在台北時間清晨收盤，台股 9 點才開盤，所以開盤前就能知道。每次執行都會重新訓練，只要幾秒。
 預測的是「和前一天收盤價相比」，美股的影響多半在開盤那一刻就反映了，所以猜對不等於開盤買進會賺。
@@ -14,6 +15,7 @@
 import argparse
 import json
 import os
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -275,7 +277,8 @@ def beats_baseline(result):
     return result["accuracy"] - result["baseline"] > result["margin"]
 
 
-def run(code, data_dir=DATA_DIR, us=None):
+def report(code, data_dir=DATA_DIR, us=None):
+    """回傳（要顯示的每一行、模型分數、回測結果）；還不能預測時分數是 None。"""
     data = read_prices(find_file(code, data_dir))
     target_day = next_weekday(data["date"].iloc[-1])
     last_session = target_day - US_BUSINESS_DAY   # 目標日開盤前，最後一個已收盤的美股交易日
@@ -286,47 +289,66 @@ def run(code, data_dir=DATA_DIR, us=None):
     result = backtest(known_x, known_y, dates[usable])
     everyday, confident = result["all"], result["confident"]
 
-    print(f"\n{code} 回測（{TEST_START} 之後，{everyday['days']} 個交易日，訓練時沒看過）")
-    print(f"  每天都預測：準確率 {describe(everyday)}")
+    lines = []
+    say = lines.append
+    say(f"{code} 回測（{TEST_START} 之後，{everyday['days']} 個交易日，訓練時沒看過）")
+    say(f"  每天都預測：準確率 {describe(everyday)}")
     if confident is None:
-        print(f"  有把握才預測：驗證期間找不到能穩定達到 {TARGET:.0%} 的條件")
+        say(f"  有把握才預測：驗證期間找不到能穩定達到 {TARGET:.0%} 的條件")
     elif confident["days"] == 0:
-        print("  有把握才預測：測試期間沒有符合條件的日子")
+        say("  有把握才預測：測試期間沒有符合條件的日子")
     else:
-        print(f"  有把握才預測：準確率 {describe(confident)}，"
+        say(f"  有把握才預測：準確率 {describe(confident)}，"
               f"共 {confident['days']} 天，占 {confident['days'] / everyday['days']:.0%}")
 
-    print(f"資料到 {data['date'].iloc[-1]:%Y-%m-%d}，收盤 {data['close'].iloc[-1]:g} 元")
+    say(f"資料到 {data['date'].iloc[-1]:%Y-%m-%d}，收盤 {data['close'].iloc[-1]:g} 元")
     if us.index[-1] < last_session:
         # 少了最近一晚，美股特徵會變成 0，模型會以為美股沒漲沒跌
-        print(f"還不能預測 {target_day:%Y-%m-%d}：需要美股 {last_session:%Y-%m-%d} 的收盤，"
+        say(f"還不能預測 {target_day:%Y-%m-%d}：需要美股 {last_session:%Y-%m-%d} 的收盤，"
               f"目前只到 {us.index[-1]:%Y-%m-%d}，請等資料更新後再執行。")
-        return None, result
+        return lines, None, result
     chance = float(build_model().fit(known_x, known_y).predict_proba(x[-1:])[0, 1])
     sure = result["threshold"] is not None and abs(chance - 0.5) >= result["threshold"]
-    print(f"預測 {target_day:%Y-%m-%d}：{'上漲' if chance >= 0.5 else '未上漲（下跌或平盤）'}，"
+    say(f"預測 {target_day:%Y-%m-%d}：{'上漲' if chance >= 0.5 else '未上漲（下跌或平盤）'}，"
           f"{'屬於有把握的日子' if sure else '沒有把握'}（模型分數 {chance:.3f}，不是實際的上漲機率）")
     if target_day < pd.Timestamp.now().normalize():
-        print("注意：這一天已經過去了。要預測接下來的交易日，請先更新 data/Stocks Info 的 Excel。")
+        say("注意：這一天已經過去了。要預測接下來的交易日，請先更新 data/Stocks Info 的 Excel。")
     if not beats_baseline(everyday):
-        print("注意：每天都預測時沒有明顯贏過固定猜法，這檔股票的預測不能當作依據。")
+        say("注意：每天都預測時沒有明顯贏過固定猜法，這檔股票的預測不能當作依據。")
+    return lines, chance, result
+
+
+def run(code, data_dir=DATA_DIR, us=None):
+    lines, chance, result = report(code, data_dir, us)
+    print("\n" + "\n".join(lines))
     return chance, result
 
 
 def main():
+    import stocks_news   # 它也要用這支程式，放在這裡才不會互相等待
+    sys.stdout.reconfigure(errors="replace")   # 新聞標題的表情符號在 Windows 主控台可能印不出來
     parser = argparse.ArgumentParser(description="預測下一個交易日會不會上漲（僅供學習，不是投資建議）")
     parser.add_argument("--stock", default="6116", help="股票代號，預設 6116；all 代表全部")
-    code = parser.parse_args().stock
+    parser.add_argument("--no-news", action="store_true", help="不要上網整理新聞")
+    args = parser.parse_args()
+    code = args.stock
     if not code.isalnum():
         parser.error("--stock 只能是股票代號，例如 6116")
     if code.lower() != "all":
         run(code.upper())
+        if not args.no_news:
+            print("\n" + "\n".join(stocks_news.news_lines(code.upper(), stocks_news.known_stocks())))
     else:
+        names = {} if args.no_news else stocks_news.known_stocks()
         for name in stock_codes():
             try:
                 run(name)
+                if names:
+                    print("\n".join(stocks_news.news_lines(name, names, brief=True)))
             except (SystemExit, Exception) as error:   # 某一檔太短或損壞，不影響其他檔
                 print(f"\n{name}：{error}")
+        if names:
+            print("\n" + stocks_news.PROOF)
     print("\n模型主要學到的是「前一晚美股漲，台股就容易漲」。僅供學習，不是投資建議。猜對收盤漲跌，不等於開盤買進會賺錢。")
 
 
