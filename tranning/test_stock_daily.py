@@ -50,6 +50,24 @@ def test_threshold_reaches_the_goal():
     assert sd.threshold_for(rng.integers(0, 2, 5000), truth) is None
 
 
+def test_threshold_counts_tied_days_together():
+    chance = np.r_[np.full(100, 0.9), np.full(20, 0.8)]
+    y = np.r_[np.ones(100), np.ones(12), np.zeros(8)].astype(int)
+    assert sd.threshold_for(y, chance) == pytest.approx(0.3)            # 112／120
+    y = np.r_[np.ones(100), np.ones(5), np.zeros(15)].astype(int)       # 105／120 不到九成，不能只取前幾天
+    assert sd.threshold_for(y, chance) == pytest.approx(0.4)
+
+
+def test_a_stock_with_an_old_close_is_skipped(monkeypatch):
+    seen = []
+    monkeypatch.setattr(sd.models, "make_table", lambda code, *_: seen.append(code) or {"x": pd.DataFrame({"a": [np.nan]})})
+    saved = {"models": {"tabular": {("XGBoost", c, True): 0 for c in ("0050", "2330", "6116")}}}
+    prices = {"0050": table(10), "2330": table(10), "6116": table(9)}
+    sd.predict(saved, {}, prices, None, None, None, None)
+    assert seen == ["0050", "2330"]
+    assert sd.predict(saved, {}, prices | {"0050": table(9)}, None, None, None, None) == [] and len(seen) == 2
+
+
 def test_answers_are_filled_only_after_the_day():
     row = {"代號": "2330", "預測": "漲", "有把握": "是", "前收盤": 1.0}
     log = pd.DataFrame([row | {"日期": d} for d in ("2026-12-02", "2026-12-05", "2026-12-31")], columns=sd.COLUMNS)

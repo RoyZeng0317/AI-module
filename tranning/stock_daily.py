@@ -69,9 +69,11 @@ def load_prices(codes, data_dir=base.DATA_DIR, now=None):
 def threshold_for(y, chance, goal=GOAL, days=MIN_DAYS):
     """最寬鬆的把握門檻，讓驗證期間的準確率還有 goal；至少要有 days 天，否則多半是運氣。找不到回傳 None。"""
     sure = np.abs(chance - 0.5)
-    correct = ((chance >= 0.5) == y)[np.argsort(-sure)]
-    reach = np.flatnonzero(np.cumsum(correct) / np.arange(1, len(y) + 1) >= goal) + 1
-    return float(np.sort(sure)[::-1][reach[-1] - 1]) if len(reach) and reach[-1] >= days else None
+    order = np.argsort(-sure)
+    correct, ranked = ((chance >= 0.5) == y)[order], sure[order]
+    whole = np.append(ranked[1:] < ranked[:-1], True)   # 分數相同的日子要一起算，門檻分不開它們
+    reach = np.flatnonzero(whole & (np.cumsum(correct) / np.arange(1, len(y) + 1) >= goal)) + 1
+    return float(ranked[reach[-1] - 1]) if len(reach) and reach[-1] >= days else None
 
 
 def thresholds(checked):
@@ -93,9 +95,13 @@ def write_log(log, path=LOG):
 
 
 def predict(saved, limits, prices, day, us, asia, made):
-    """回傳今天每檔的預測，每檔一列。"""
-    rows = []
+    """回傳今天每檔的預測，每檔一列。最新收盤日比別檔舊的股票先跳過，否則漲跌會跨好幾天。"""
+    rows, newest = [], max(p["date"].iloc[-1] for p in prices.values())
+    if any(prices[c]["date"].iloc[-1] < newest for c in ("0050", "2330")):   # 每檔的特徵都用到這兩檔
+        return rows
     for code in sorted({c for _, c, _ in saved["models"]["tabular"]} & set(prices)):
+        if prices[code]["date"].iloc[-1] < newest:
+            continue
         tables = {code: models.make_table(code, prices[code], us, prices["0050"], prices["2330"], asia, day)}
         table = tables[code]
         if table["x"].iloc[-1].isna().any():
@@ -165,7 +171,7 @@ def main():
     write_log(log, args.log)
     if day.weekday() >= 5 or now.hour >= 9:
         print("現在不是交易日的開盤前，只對答案，不記新的預測。")
-    elif (log["日期"] == f"{day:%Y-%m-%d}").any():
+    elif set(saved["limits"]) <= set(log.loc[log["日期"] == f"{day:%Y-%m-%d}", "代號"]):
         print("今天已經記過了，以第一次的預測為準。")
     else:
         us = models.load_us(day - base.US_BUSINESS_DAY)
@@ -174,6 +180,11 @@ def main():
         rows = predict(saved, saved["limits"], prices, day, us, models.load_asia(day), now)
         if pd.Timestamp.now(tz="Asia/Taipei").hour >= 9:
             raise SystemExit("算完時已經開盤，今天不記")
+        noted = set(log.loc[log["日期"] == f"{day:%Y-%m-%d}", "代號"])   # 記過的不改，只補上次缺資料的
+        rows = [r for r in rows if r["代號"] not in noted]
+        missing = set(saved["limits"]) - noted - {r["代號"] for r in rows}
+        if missing:
+            print(f"資料還沒到齊，這次沒有記：{'、'.join(sorted(missing))}。9 點前可以再執行一次。")
         fresh = pd.DataFrame(rows, columns=COLUMNS)
         write_log(fresh if log.empty else pd.concat([log, fresh], ignore_index=True), args.log)
         for r in rows:
