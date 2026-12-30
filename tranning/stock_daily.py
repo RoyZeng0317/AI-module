@@ -26,27 +26,79 @@ COLUMNS = ["日期", "代號", "預測時間", "日韓開盤價", "綜合", *mod
 GOAL, MIN_DAYS = 0.9, 100
 
 
-def fetch_taiwan(code, now=None):
-    """最近三個月已經收盤的日子。Yahoo 沒有成交值，用當天高低開收的平均價估計。"""
-    now = now or time.time()
-    request = urllib.request.Request(f"{base.YAHOO}{code}.TW?range=3mo&interval=1d", headers={"User-Agent": "Mozilla/5.0"})
+def ask_yahoo(code, options):
+    request = urllib.request.Request(f"{base.YAHOO}{code}.TW?{options}", headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=20) as reply:
-        return parse_taiwan(json.loads(reply.read()), now)
+        return json.loads(reply.read())["chart"]["result"][0]
 
 
-def parse_taiwan(reply, now):
-    chart = reply["chart"]["result"][0]
+def fetch_taiwan(code, now=None, cache=None):
+    """最近三個月已經收盤的日子。Yahoo 沒有成交值，用當天高低開收的平均價估計。
+
+    Yahoo 偶爾會漏掉某一天（2026-12-29 的三檔 ETF 就是），先用存過的、再用當天的即時報價補；補不起來就停下來，
+    不然漲跌會跨兩天，還會被誤認成休市。
+    """
+    now = now or time.time()
+    chart = ask_yahoo(code, "range=3mo&interval=1d")
+    quote = parse_taiwan(chart, now)
+    saved = Path(cache) / f"{code}.csv" if cache else None
+    if saved and saved.exists():
+        old = pd.read_csv(saved, parse_dates=["date"])
+        quote = pd.concat([quote.dropna(), old]).drop_duplicates("date").pipe(
+            lambda known: pd.concat([known, quote[~quote["date"].isin(known["date"])]])).sort_values("date", ignore_index=True)
+    if quote["close"].isna().any():
+        quote = fill(quote, chart, ask_yahoo(code, "range=1d&interval=5m"), ask_yahoo(code, "range=1mo&interval=5m"))
+    holes = quote.loc[quote["close"].isna(), "date"]
+    if len(holes):
+        raise SystemExit(f"Yahoo 缺少 {code} 在 {holes.iloc[0]:%Y-%m-%d} 的收盤價")
+    if saved:
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        quote.to_csv(saved, index=False)
+    return quote
+
+
+def local_day(stamp):
+    return pd.Timestamp(stamp, unit="s", tz="UTC").tz_convert("Asia/Taipei").tz_localize(None).normalize()
+
+
+def read_chart(chart):
     quote = pd.DataFrame({k: chart["indicators"]["quote"][0][k] for k in ("open", "high", "low", "close", "volume")}, dtype=float)
-    start = pd.to_datetime(chart["timestamp"], unit="s", utc=True).tz_convert("Asia/Taipei")
-    quote.insert(0, "date", pd.DatetimeIndex(start.strftime("%Y-%m-%d")))
-    local = pd.Timestamp(now, unit="s", tz="UTC").tz_convert("Asia/Taipei")
-    # 下午兩點以前，今天的數字還是盤中價
-    done = quote["date"] < local.tz_localize(None).normalize() if local.hour < 14 else quote["date"] <= local.tz_localize(None)
-    quote = quote[done].dropna()
-    quote = quote[quote["volume"] > 0].drop_duplicates("date", keep="last")
-    quote["volume"] /= 1000   # Excel 用張
-    quote["value"] = quote[["open", "high", "low", "close"]].mean(axis=1) * quote["volume"]
+    quote.insert(0, "date", pd.DatetimeIndex([local_day(t) for t in chart["timestamp"]]))
+    return quote
+
+
+def tidy(quote):
+    quote = quote.assign(volume=quote["volume"] / 1000)   # Excel 用張
+    quote["value"] = quote[["open", "high", "low", "close"]].mean(axis=1, skipna=False) * quote["volume"]
     return quote[["date", "close", "volume", "value"]].reset_index(drop=True)
+
+
+def parse_taiwan(chart, now):
+    """只留已經收盤的日子；沒有成交的日子拿掉，Yahoo 漏掉的日子留著空白。"""
+    quote = read_chart(chart).drop_duplicates("date", keep="last")
+    # 下午兩點以前，今天的數字還是盤中價
+    today, hour = local_day(now), pd.Timestamp(now, unit="s", tz="UTC").tz_convert("Asia/Taipei").hour
+    quote = quote[(quote["date"] < today) | ((quote["date"] == today) & (hour >= 14))]
+    quote.loc[quote.isna().any(axis=1), ["open", "high", "low", "close", "volume"]] = np.nan
+    return tidy(quote[quote["volume"] != 0])
+
+
+def fill(quote, daily, latest, minutes):
+    """用報價裡的正式收盤價補空白，成交量用五分鐘資料估計。只有最近兩個交易日補得到。"""
+    quote, bars = quote.copy(), read_chart(minutes).dropna().groupby("date").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).reset_index()
+    last = local_day(daily["meta"]["regularMarketTime"])
+    official = {last: daily["meta"].get("regularMarketPrice")}
+    before = quote.loc[quote["date"] < last, "date"]
+    if len(before) and local_day(latest["meta"]["regularMarketTime"]) == last and local_day(latest["timestamp"][0]) == last:
+        official[before.iloc[-1]] = latest["meta"].get("previousClose")
+    guess = tidy(bars).set_index("date")
+    share = (quote.set_index("date")["volume"] / guess["volume"]).median()
+    for i in quote.index[quote["close"].isna()]:
+        day = quote.loc[i, "date"]
+        if official.get(day) and day in guess.index:
+            quote.loc[i, ["close", "volume", "value"]] = [official[day], guess.loc[day, "volume"] * share, guess.loc[day, "value"] * share]
+    return quote
 
 
 def extend(data, recent, code):
@@ -62,8 +114,22 @@ def extend(data, recent, code):
     return pd.concat([data[["date", "close", "volume", "value"]], recent[recent["date"] > data["date"].iloc[-1]]], ignore_index=True)
 
 
-def load_prices(codes, data_dir=base.DATA_DIR, now=None):
-    return {c: extend(base.read_prices(base.find_file(c, data_dir)), fetch_taiwan(c, now), c) for c in {*codes, "0050", "2330"}}
+def load_prices(codes, data_dir=base.DATA_DIR, now=None, cache=None):
+    """回傳每檔的完整價格；資料有問題的股票印出原因後跳過。"""
+    prices = {}
+    for code in sorted({*codes, "0050", "2330"}):
+        try:
+            prices[code] = extend(base.read_prices(base.find_file(code, data_dir)), fetch_taiwan(code, now, cache), code)
+        except (SystemExit, Exception) as error:
+            print(f"{code} 先跳過：{error}")
+    recent = {c: set(p["date"].tail(40)) for c, p in prices.items()}
+    for code in list(prices):   # 別檔都有、只有這檔沒有的日子：停牌或 Yahoo 漏掉，漲跌會跨好幾天
+        others = [d for c, d in recent.items() if c != code]
+        gap = [d for d in (set.intersection(*others) if others else set()) - recent[code] if d > min(recent[code])]
+        if gap:
+            print(f"{code} 先跳過：缺少 {min(gap):%Y-%m-%d} 的資料")
+            del prices[code]
+    return prices
 
 
 def threshold_for(y, chance, goal=GOAL, days=MIN_DAYS):
@@ -96,6 +162,8 @@ def write_log(log, path=LOG):
 
 def predict(saved, limits, prices, day, us, asia, made):
     """回傳今天每檔的預測，每檔一列。最新收盤日比別檔舊的股票先跳過，否則漲跌會跨好幾天。"""
+    if not {"0050", "2330"} <= set(prices):
+        return []
     rows, newest = [], max(p["date"].iloc[-1] for p in prices.values())
     if any(prices[c]["date"].iloc[-1] < newest for c in ("0050", "2330")):   # 每檔的特徵都用到這兩檔
         return rows
@@ -166,7 +234,7 @@ def main():
         raise SystemExit("沒有已訓練的模型，或模型裡沒有九成把握的門檻")
     now = pd.Timestamp.now(tz="Asia/Taipei").tz_localize(None)
     day = now.normalize()
-    prices = load_prices({c for _, c, _ in saved["models"]["tabular"]}, args.data_dir)
+    prices = load_prices({c for _, c, _ in saved["models"]["tabular"]}, args.data_dir, cache=args.log.parent / "prices")
     log = answer(log, prices)
     write_log(log, args.log)
     if day.weekday() >= 5 or now.hour >= 9:

@@ -1,4 +1,3 @@
-import json
 import sys
 from pathlib import Path
 
@@ -19,7 +18,7 @@ def table(days, start="2026-12-01", close=100.0):
 def yahoo(days):
     stamps = [int(pd.Timestamp(f"{d} 09:00", tz="Asia/Taipei").timestamp()) for d in days]
     quote = {k: [100.0 + i for i in range(len(days))] for k in ("open", "high", "low", "close")} | {"volume": [5000] * len(days)}
-    return json.loads(json.dumps({"chart": {"result": [{"timestamp": stamps, "indicators": {"quote": [quote]}}]}}))
+    return {"timestamp": stamps, "indicators": {"quote": [quote]}, "meta": {"regularMarketTime": stamps[-1], "regularMarketPrice": 999.0, "previousClose": 555.0}}
 
 
 def test_today_is_ignored_until_the_market_closes():
@@ -83,3 +82,33 @@ def test_log_survives_a_round_trip(tmp_path):
     log = sd.read_log(path)
     assert log["代號"].iloc[0] == "0050" and pd.isna(log["結果"].iloc[0])
     assert sd.answer(log, {"0050": table(10)})["結果"].iloc[0] == "對"
+
+
+def test_a_day_yahoo_lost_is_filled_or_stops(monkeypatch, tmp_path):
+    days = ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30"]
+    now = pd.Timestamp("2026-12-30 15:00", tz="Asia/Taipei").timestamp()
+
+    def lost(day):
+        daily = yahoo(days)
+        for column in daily["indicators"]["quote"][0].values():
+            column[days.index(day)] = None
+        replies = {"range=3mo&interval=1d": daily, "range=1d&interval=5m": yahoo(days[-1:]), "range=1mo&interval=5m": yahoo(days)}
+        monkeypatch.setattr(sd, "ask_yahoo", lambda _, options: replies[options])
+
+    lost("2026-12-29")
+    filled = sd.fetch_taiwan("0050", now, tmp_path)
+    assert filled["close"].iloc[2] == 555 and filled["volume"].iloc[2] == 5
+    lost("2026-12-30")
+    assert sd.fetch_taiwan("0050", now)["close"].iloc[3] == 999
+    lost("2026-12-24")
+    with pytest.raises(SystemExit):
+        sd.fetch_taiwan("0050", now)
+    assert sd.fetch_taiwan("0050", now, tmp_path)["close"].iloc[0] == 100   # 之前存過就不受影響
+
+
+def test_a_missing_day_is_not_called_a_holiday(monkeypatch):
+    whole = table(60)
+    monkeypatch.setattr(sd.base, "find_file", lambda code, _: code)
+    monkeypatch.setattr(sd.base, "read_prices", lambda code: whole[:50])
+    monkeypatch.setattr(sd, "fetch_taiwan", lambda code, *_: whole.drop(55) if code == "6116" else whole)
+    assert set(sd.load_prices(["6116", "2409"])) == {"0050", "2330", "2409"}
