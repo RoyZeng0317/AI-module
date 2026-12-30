@@ -301,6 +301,8 @@ python lib/stocks_news.py --stock 2330 --days 7   # 只看新聞
 # 四個進階模型（Logistic Regression、XGBoost、LSTM、GRU 再合成一個，見 #64；需要 pip install xgboost torch）
 python tranning/stock_models.py --train           # CPU 約 15–30 分鐘，可中斷後接續；存到 lib/stocks_runs/models/，之後上面兩行也會一起顯示
 python tranning/stock_models.py --stock 2330      # 交易日早上 8:25–9:00 執行最準（用到日韓開盤價）；連假後第一天加 --day 2027-01-04
+# 每天事先記下預測、之後對答案（目標：有把握的日子九成對，同時寫出佔幾成日子）；交易日 8:25–9:00 執行，--show 只看成績
+python tranning/stock_daily.py --models <模型資料夾>
 # 2025 年之後是測試期間，已經看過，不要拿來挑參數；改做法只看 2019–2024 的驗證
 
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）

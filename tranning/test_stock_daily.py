@@ -1,0 +1,67 @@
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytest.importorskip("xgboost")
+pytest.importorskip("torch")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stock_daily as sd
+
+
+def table(days, start="2026-12-01", close=100.0):
+    return pd.DataFrame({"date": pd.bdate_range(start, periods=days), "close": close + np.arange(days), "volume": 10.0, "value": 1000.0})
+
+
+def yahoo(days):
+    stamps = [int(pd.Timestamp(f"{d} 09:00", tz="Asia/Taipei").timestamp()) for d in days]
+    quote = {k: [100.0 + i for i in range(len(days))] for k in ("open", "high", "low", "close")} | {"volume": [5000] * len(days)}
+    return json.loads(json.dumps({"chart": {"result": [{"timestamp": stamps, "indicators": {"quote": [quote]}}]}}))
+
+
+def test_today_is_ignored_until_the_market_closes():
+    reply = yahoo(["2026-12-29", "2026-12-30"])
+    at = lambda clock: pd.Timestamp(f"2026-12-30 {clock}", tz="Asia/Taipei").timestamp()
+    assert len(sd.parse_taiwan(reply, at("10:00"))) == 1
+    late = sd.parse_taiwan(reply, at("15:00"))
+    assert len(late) == 2 and late["volume"].iloc[0] == 5 and late["value"].iloc[1] == 505
+
+
+def test_extend_adds_days_and_refuses_a_split():
+    old, new = table(10), table(13).assign(volume=5.0, value=500.0)
+    joined = sd.extend(old, new, "2330")
+    assert len(joined) == 13 and joined["volume"].iloc[-1] == 10 and joined["value"].iloc[-1] == 1000
+    with pytest.raises(SystemExit):
+        sd.extend(old, new.assign(close=new["close"] / 4), "0050")
+    with pytest.raises(SystemExit):
+        sd.extend(old, table(5, "2027-03-01"), "0050")
+
+
+def test_threshold_reaches_the_goal():
+    rng = np.random.default_rng(0)
+    truth = rng.uniform(0, 1, 5000)
+    y = (rng.uniform(0, 1, 5000) < truth).astype(int)
+    limit = sd.threshold_for(y, truth)
+    sure = np.abs(truth - 0.5) >= limit
+    assert ((truth >= 0.5) == y)[sure].mean() >= 0.9 and sure.sum() >= 100
+    assert sd.threshold_for(rng.integers(0, 2, 5000), truth) is None
+
+
+def test_answers_are_filled_only_after_the_day():
+    row = {"代號": "2330", "預測": "漲", "有把握": "是", "前收盤": 1.0}
+    log = pd.DataFrame([row | {"日期": d} for d in ("2026-12-02", "2026-12-05", "2026-12-31")], columns=sd.COLUMNS)
+    done = sd.answer(log, {"2330": table(10)})
+    assert done["結果"].tolist()[:2] == ["對", "休市"] and pd.isna(done["結果"].iloc[2])
+    assert "1／1 對" in sd.show(done)[1]
+
+
+def test_log_survives_a_round_trip(tmp_path):
+    row = {"日期": "2026-12-02", "代號": "0050", "預測": "漲", "有把握": "否", "前收盤": 1.0}
+    path = tmp_path / "a" / "daily.csv"
+    sd.write_log(pd.DataFrame([row], columns=sd.COLUMNS), path)
+    log = sd.read_log(path)
+    assert log["代號"].iloc[0] == "0050" and pd.isna(log["結果"].iloc[0])
+    assert sd.answer(log, {"0050": table(10)})["結果"].iloc[0] == "對"
