@@ -5,7 +5,7 @@
     python tranning/stock_models.py --stock 2330       # 用存好的模型預測；all 代表全部股票
 
 全部從零訓練，沒有用別人訓練好的權重。只用台股 9 點開盤前就知道的資料：自己以前的價量、前一晚已收盤的美股，
-以及台北時間 8 點開盤的日本、韓國股市的開盤價。早上 8:20 到 9:00 之間執行最準；更早執行時不用日韓的資料。
+以及台北時間 8 點開盤的日本、韓國股市的開盤價。早上 8:25 到 9:00 之間執行最準；更早執行時不用日韓的資料。
 參數只用 2019–2024 年挑選。預測的是「和前一天收盤價相比」，猜對不等於開盤買進會賺。僅供學習，不是投資建議。
 """
 import argparse
@@ -580,7 +580,7 @@ def report(code, saved, tables, us):
              f"{'屬於有把握的日子' if sure else '沒有把握'}（綜合分數 {chance['綜合']:.3f}，不是實際的上漲機率）",
              "  " + "、".join(f"{k} {chance[k]:.3f}" for k in NAMES)]
     if not morning:
-        lines.append("  沒有用到日韓開盤價。交易日早上 8:20 到 9:00 之間再執行一次會比較準。")
+        lines.append("  沒有用到日韓開盤價。交易日早上 8:25 到 9:00 之間再執行一次會比較準。")
     if "all" in score:
         lines.append(f"  2025 年之後的測試：每天都預測，準確率 {base.describe(score['all'])}")
         if score["sure"]:
