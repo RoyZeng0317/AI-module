@@ -6,6 +6,7 @@
     python lib/stocks_predict.py --stock 2330       # 換一檔股票（data/Stocks Info/ 裡有的都可以）
     python lib/stocks_predict.py --stock all        # 全部股票
     python lib/stocks_predict.py --no-news          # 不要上網整理新聞（見 stocks_news.py）
+沒有 Excel 的台股、日股、美股、基金、期貨會自動改用 tranning/market_models.py。
 
 美股在台北時間清晨收盤，台股 9 點才開盤，所以開盤前就能知道。每次執行都會重新訓練，只要幾秒。
 預測的是「和前一天收盤價相比」，美股的影響多半在開盤那一刻就反映了，所以猜對不等於開盤買進會賺。
@@ -344,12 +345,26 @@ def main():
     import stocks_news   # 它也要用這支程式，放在這裡才不會互相等待
     sys.stdout.reconfigure(errors="replace")   # 新聞標題的表情符號在 Windows 主控台可能印不出來
     parser = argparse.ArgumentParser(description="預測下一個交易日會不會上漲（僅供學習，不是投資建議）")
-    parser.add_argument("--stock", default="6116", help="股票代號，預設 6116；all 代表全部")
+    parser.add_argument("--stock", default="6116", help="股票代號，預設 6116；all 代表 data/Stocks Info 裡全部；沒有 Excel 的台股、日股（7203.T）、美股（AAPL）、基金、期貨（ES=F）也可以")
     parser.add_argument("--no-news", action="store_true", help="不要上網整理新聞")
     args = parser.parse_args()
-    code = args.stock
-    if not code.isalnum():
+    code = args.stock.strip()
+    if code.upper().removesuffix(".TW") in stock_codes():
+        code = code.upper().removesuffix(".TW")
+    if not code.replace(".", "").replace("=", "").replace("^", "").replace("-", "").isalnum():
         parser.error("--stock 只能是股票代號，例如 6116")
+    if code.lower() != "all" and code.upper() not in stock_codes():
+        # 沒有 Excel 的股票、基金、期貨：用整個市場一起訓練的模型，價格從 Yahoo 抓
+        sys.path.append(str(BASE_DIR / "tranning"))
+        import market_models
+        symbol = market_models.md.resolve(code)
+        print("\n" + "\n".join(market_models.lines_for(symbol)))
+        row = market_models.md.universe().get(symbol, {})
+        if not args.no_news and row.get("市場") == "台股" and row["種類"] == "股票":
+            short = symbol.split(".")[0]
+            print("\n" + "\n".join(stocks_news.news_lines(short, {short: row["名稱"]})))
+        print("\n" + market_models.NOTE)
+        return
     if code.lower() != "all":
         run(code.upper())
         print("\n" + "\n".join(advanced_lines(code.upper())))

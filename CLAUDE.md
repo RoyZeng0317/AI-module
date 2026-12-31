@@ -303,6 +303,10 @@ python tranning/stock_models.py --train           # CPU 約 15–30 分鐘，可
 python tranning/stock_models.py --stock 2330      # 交易日早上 8:25–9:00 執行最準（用到日韓開盤價）；連假後第一天加 --day 2027-01-04
 # 每天事先記下預測、之後對答案（目標：有把握的日子九成對，同時寫出佔幾成日子）；交易日 8:25–9:00 執行，--show 只看成績
 python tranning/stock_daily.py --models <模型資料夾>
+# 全台股（上市、上櫃、興櫃、ETF、台指期）、日股、美股、美國基金、期貨（見 #69）：模型附在 tranning/market_runs/，不用 Excel 也不用自己訓練；需要 pip install xgboost
+python tranning/market_models.py --stock 2603 台指期 7203.T AAPL VFIAX ES=F   # 台股早上 8:25–9:00 最準；日股代號加 .T；連假後加 --day 2027-01-04
+python tranning/market_models.py --scan 台股       # 整個市場，結果存 CSV；也可以 日股、美股、期貨。--list 半導體 查代號
+python tranning/market_models.py --train 台股      # 重新下載並訓練（約 10–20 分鐘），可中斷後接續；平常不需要
 # 2025 年之後是測試期間，已經看過，不要拿來挑參數；改做法只看 2019–2024 的驗證
 
 # MCU 最小系統原理圖（ATmega328P / ATmega2560 / ESP32 / Raspberry Pi 5 排針，無重疊排版，見 to_do_list.md #52）
@@ -398,6 +402,7 @@ AI-module/
 │   └── tests/test_pipeline.py
 ├── tranning/                       # sinco 模型訓練
 │   ├── swin_transformer.py  swin_detect.py  swin_handwriting.py  handwriting_data.py  text_lines.py   # Swin 骨幹／偵測／手寫辨識／資料／找文字行（#55）
+│   ├── market_data.py  market_models.py  market_runs/   # 全台股／日股／美股／基金／期貨預測（#69）
 │   ├── chats.py                    # seq2seq 聊天/程式碼模型 + smart_reply()
 │   ├── transformer_chat.py  character_model.py  reward_model.py  embedding_model.py
 │   ├── train_gui.py  train_utils.py  train_grpo.py  prompt_gui.py  bpe_tokenizer.py
