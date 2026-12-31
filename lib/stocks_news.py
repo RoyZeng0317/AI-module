@@ -328,14 +328,39 @@ def asked_stock(message, names):
     return "" if re.search(r"台股|大盤|加權指數", message) and _ASKING_MARKET.search(message) else None
 
 
+def any_market(message, show_link=str):
+    """不在 Excel 資料夾裡的股票、基金、期貨：交給 tranning/market_models.py。"""
+    if not (_ASKING.search(message) or "預測" in message) or _PAST.search(message) or re.search(r"上班|工作|職[涯缺場]|面試|應徵|實習|薪水|壓力|焦慮|難過|好累|痛苦|害怕|害我", message):
+        return None
+    folder = str(stocks_predict.BASE_DIR / "tranning")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    try:
+        import market_models
+    except ImportError:
+        return None
+    symbol = market_models.asked_symbol(message)
+    if symbol is None:
+        return None
+    try:
+        lines = market_models.lines_for(symbol)
+    except (SystemExit, Exception) as error:   # 缺套件、連不上，仍然給新聞
+        lines = [f"{symbol} 這次無法預測：{error}"]
+    row = market_models.md.universe()[symbol]
+    if row["市場"] == "台股" and row["種類"] == "股票":
+        code = symbol.split(".")[0]
+        lines += ["", *news_lines(code, {code: row["名稱"]}, show_link=show_link)]
+    return "\n".join([*lines, market_models.NOTE]).strip()
+
+
 def answer(message, data_dir=stocks_predict.DATA_DIR, show_link=str):
     """聊天時的回答：價量模型的預測，加上新聞整理。不是在問股票走向就回傳 None。"""
     if not (_ASKING.search(message) or _ASKING_MARKET.search(message)):
         return None
     names = known_stocks(data_dir)
-    code = asked_stock(message, names)
+    code = asked_stock(message, names) if not re.search(r"ADR", message, re.I) else None
     if code is None:
-        return None
+        return any_market(message, show_link)
     if code == "":
         lines = news_lines("台股", {**names, "台股": "台股"}, show_link=show_link)
     else:
