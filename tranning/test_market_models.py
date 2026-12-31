@@ -84,6 +84,25 @@ def test_parse_unfinished_day():
     assert len(md.parse(text, during)[0]) == 2
 
 
+def test_taifex_rolls_without_fake_moves_and_night_belongs_to_next_day():
+    head = "交易日期,契約,到期月份(週別),開盤價,最高價,最低價,收盤價,漲跌價,漲跌%,成交量,結算價,交易時段"
+    lines = [head, "2026/12/16,TX,202612  ,100,100,100,100,1,1%,900,100,一般", "2026/12/16,TX,202701  ,200,200,200,200,2,1%,100,200,一般",
+             "2026/12/17,TX,202701  ,202,202,202,204,4,2%,900,204,一般", "2026/12/17,TX,202701  ,200,200,200,202,2,1%,500,-,盤後",
+             "2026/12/17,TX,202701W1,300,300,300,300,99,1%,9999,300,一般", "2026/12/17,TX,202701/202702,1,1,1,1,-,-,9999,-,一般", "2026/12/17,MTX,202701,1,1,1,1,1,1%,9999,1,一般"]
+    table = md.read_taifex("\n".join(lines).encode("big5"))
+    assert table["close"].tolist() == [100, 204]                    # 換月不是漲一倍
+    np.testing.assert_allclose(table["move"], [1 / 99, 4 / 200])
+    assert np.isnan(table["night"].iloc[0]) and table["night"].iloc[1] == pytest.approx(0.01)
+    with pytest.raises(ValueError):
+        md.read_taifex(b"a,b\n1,2")
+
+
+def test_works_without_night_session(world):
+    days, signals, stocks = world
+    table = md.make_table("9002.TW", stocks["9002.TW"], signals)
+    assert table["ready"] and "台指期夜盤" in table["late"]
+
+
 def test_next_day():
     day = pd.Timestamp
     assert md.next_day(day("2026-12-31"), "台股") == day("2027-01-04")       # 元旦是星期五
@@ -170,6 +189,6 @@ def test_symbols():
     ("大同小異的東西會漲嗎", None), ("統一發票會漲嗎", None), ("我的體重會漲嗎", None),
     ("RTX 4060 會漲嗎", None), ("USB 線會漲嗎", None), ("房子 3008 萬會漲嗎", None), ("微軟 Office 訂閱費會漲嗎", None), ("特斯拉的車會不會再漲", None),
     ("台積電ADR會漲嗎", "TSM"), ("明天聯發科會漲嗎", "2454.TW"), ("你覺得長榮海運會漲嗎", "2603.TW"), ("那長榮呢會漲嗎", "2603.TW"),
-    ("幫我看一下長榮會不會漲", "2603.TW"), ("日股豐田會漲嗎", "7203.T"), ("tsla會漲嗎", "TSLA"), ("幫我預測長榮", "2603.TW")])
+    ("幫我看一下長榮會不會漲", "2603.TW"), ("日股豐田會漲嗎", "7203.T"), ("tsla會漲嗎", "TSLA"), ("幫我預測長榮", "2603.TW"), ("台指期會漲嗎", "TXF.TW")])
 def test_asked_symbol(text, symbol):
     assert mm.asked_symbol(text) == symbol

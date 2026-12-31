@@ -2,7 +2,7 @@
 
 需要的套件：pip install scikit-learn pandas xgboost
     python tranning/market_models.py --stock 2603            # 任何一檔台股（上市、上櫃、ETF）
-    python tranning/market_models.py --stock 7203.T AAPL VFIAX ES=F     # 日股、美股、基金、期貨可以一起問
+    python tranning/market_models.py --stock 台指期 7203.T AAPL VFIAX ES=F     # 期貨、日股、美股、基金可以一起問
     python tranning/market_models.py --scan 台股              # 整個市場掃一遍（台股約 3 分鐘，日股約 5 分鐘）
     python tranning/market_models.py --list 半導體             # 查代號
     python tranning/market_models.py --train                 # 重新下載並訓練全部市場，可中斷後接續
@@ -71,8 +71,8 @@ def fit_xgb(x, y, threads):
 
 
 def morning_columns(market, columns):
-    """當天早上才有的欄位（日韓、歐洲的開盤價）。"""
-    names = [n for one in md.MARKETS[market]["open"] for n in (f"外早{one}", f"跟早{one}")]
+    """當天早上才有的欄位（日韓、歐洲的開盤價，台指期夜盤）。"""
+    names = [n for one in [*(f"早{s}" for s in md.MARKETS[market]["open"]), "夜盤"] for n in (f"外{one}", f"跟{one}")]
     return [i for i, c in enumerate(columns) if c in names]
 
 
@@ -360,6 +360,8 @@ def describe(p):
     if p["sure"] and past:
         lines.append(f"  這類標的有把握的日子，2025 年之後猜對 {past['accuracy']:.0%}（固定猜法 {past['baseline']:.0%}）"
                      + ("" if past["accuracy"] - past["baseline"] > past["margin"] else "，差距不明顯，不能當作依據"))
+    if p["symbol"] in md.TAIFEX:
+        lines.append("  期貨比的是日盤收盤和前一天的結算價。夜盤已經走掉的部分也算在內，8:45 開盤才進場就賺不到那一段")
     if p["new"]:
         lines.append("  注意：上市不到一年，資料少，沒有經過回測")
     if p["late"]:
@@ -455,7 +457,7 @@ def main():
     parser = argparse.ArgumentParser(description="預測台股、日股、美股、基金、期貨下一個交易日會不會上漲（僅供學習，不是投資建議）")
     what = parser.add_mutually_exclusive_group(required=True)
     what.add_argument("--stock", nargs="+", help="代號或名稱，例如 2603 長榮 7203.T AAPL VFIAX ES=F")
-    what.add_argument("--scan", choices=list(md.MARKETS), help="掃描整個市場")
+    what.add_argument("--scan", choices=list(md.MARKETS), help="掃描整個市場；期貨是美國掛牌的，台指期在台股裡")
     what.add_argument("--list", metavar="文字", help="查代號，可以打名稱、產業、市場或種類")
     what.add_argument("--train", nargs="*", choices=list(md.MARKETS), help="重新下載並訓練，沒寫市場就是全部")
     parser.add_argument("--day", help="要預測的日子，例如 2027-01-04；沒寫就是下一個平日，連假後請自己指定")

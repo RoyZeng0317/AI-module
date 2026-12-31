@@ -4,6 +4,7 @@
 每個特徵都只用「那個市場開盤前就知道的事」，各市場的截止時間寫在 MARKETS。
 """
 import csv
+import io
 import json
 import re
 import sys
@@ -32,7 +33,7 @@ BETA_DAYS = 120
 # "same"：同一天但已經收盤（亞洲收盤時美國還沒開盤）；"open"：同一天的開盤價（日韓 8 點、歐洲在美股開盤前 6 小時開盤）。
 MARKETS = {
     "台股": {"index": "^TWII", "before": ["SPY", "QQQ", "^SOX", "EWT", "TSM", "^VIX"], "same": [],
-           "open": ["^N225", "^KS11", "005930.KS"], "gap": ("EWT", "^TWII"), "cutoff": "台北 9:00 開盤前（最好 8:25 以後）"},
+           "open": ["^N225", "^KS11", "005930.KS"], "gap": ("EWT", "^TWII"), "cutoff": "台北 8:25 到 8:45（個股可到 9:00）", "night": "TXF.TW"},
     "日股": {"index": "^N225", "before": ["SPY", "QQQ", "^SOX", "EWJ", "NIY=F", "JPY=X", "^VIX", "^TWII"], "same": [],
            "open": [], "gap": ("NIY=F", "^N225"), "cutoff": "台北 8:00（東京 9:00）開盤前"},
     "美股": {"index": "SPY", "before": ["^VIX", "^TNX", "JPY=X"], "same": ["^N225", "^HSI", "^KS11", "^TWII"],
@@ -41,12 +42,17 @@ MARKETS = {
     "期貨": {"index": "SPY", "before": ["^VIX", "^TNX", "JPY=X", "^N225", "^HSI", "^GDAXI"], "same": [],
            "open": [], "gap": None, "cutoff": "前一個交易日收盤後"},
 }
-LABELS = {"^N225": "日經", "^KS11": "韓國", "005930.KS": "三星電子", "^HSI": "香港", "^TWII": "台股", "^GDAXI": "德國", "^FTSE": "英國", "NIY=F": "日經期貨", "JPY=X": "日圓"}
+LABELS = {"^N225": "日經", "^KS11": "韓國", "005930.KS": "三星電子", "^HSI": "香港", "^TWII": "台股", "^GDAXI": "德國", "^FTSE": "英國", "NIY=F": "日經期貨", "JPY=X": "日圓", "TXF.TW": "台指期夜盤"}
+# 期交所的期貨，Yahoo 沒有歷史資料。歷史檔附在專案裡，之後的日子直接向期交所查
+TAIFEX = {"TXF.TW": "TX", "TEF.TW": "TE", "TFF.TW": "TF"}
+TAIFEX_FILE = BASE_DIR / "data" / "stock_lists" / "taifex.csv"
+TAIFEX_URL = "https://www.taifex.com.tw/cht/3/futDataDown"
 CLOSE = {"台股": ("Asia/Taipei", "13:30"), "日股": ("Asia/Tokyo", "15:30"), "美股": ("America/New_York", "16:00"), "期貨": ("America/New_York", "17:00")}
 # 常用的中文說法；台股名稱已經在清單裡
 ALIASES = {"輝達": "NVDA", "蘋果": "AAPL", "特斯拉": "TSLA", "微軟": "MSFT", "超微": "AMD", "英特爾": "INTC", "美光": "MU", "博通": "AVGO",
            "亞馬遜": "AMZN", "谷歌": "GOOGL", "台積電ADR": "TSM", "世界先進": "5347.TWO", "長榮海運": "2603.TW", "長榮航空": "2618.TW", "豐田": "7203.T", "索尼": "6758.T", "任天堂": "7974.T", "軟銀": "9984.T",
            "日經": "^N225", "日經225": "^N225", "道瓊": "^DJI", "那斯達克": "^IXIC", "標普500": "^GSPC", "費半": "^SOX", "加權指數": "^TWII",
+           "台指期": "TXF.TW", "臺指期": "TXF.TW", "台指期貨": "TXF.TW", "小台": "TXF.TW", "微台": "TXF.TW", "大台": "TXF.TW", "電子期": "TEF.TW", "金融期": "TFF.TW",
            "黃金期貨": "GC=F", "原油期貨": "CL=F", "日經期貨": "NIY=F", "日經225期貨": "NIY=F", "那斯達克期貨": "NQ=F", "道瓊期貨": "YM=F"}
 NO_VOLUME = {"基金", "指數", "期貨"}   # 這些沒有可靠的成交量
 
@@ -154,7 +160,57 @@ def add_evening(symbol, table, now):
     return table
 
 
+def read_taifex(content):
+    """期交所的每日行情（Big5）轉成表格：每天取成交量最大的月份，漲跌都和「同一個月份前一天的結算價」比，換月才不會有假漲跌。
+
+    夜盤的交易日期是它所屬的下一個交易日：12/1 的夜盤是 11/30 15:00 到 12/1 05:00，所以 12/1 早上開盤前已經知道。
+    """
+    rows = pd.read_csv(io.BytesIO(content), encoding="big5", encoding_errors="replace", dtype=str, index_col=False, skipinitialspace=True)
+    rows.columns = rows.columns.str.strip()
+    if "契約" not in rows or "漲跌價" not in rows:
+        raise ValueError("期交所的格式改變了")
+    rows = rows[rows["契約"].str.strip().isin(TAIFEX.values()) & rows["到期月份(週別)"].str.strip().str.fullmatch(r"\d{6}")]
+    table = pd.DataFrame({"日期": pd.to_datetime(rows["交易日期"].str.strip(), format="%Y/%m/%d"), "契約": rows["契約"].str.strip()})
+    for name, source in (("open", "開盤價"), ("high", "最高價"), ("low", "最低價"), ("close", "收盤價"), ("diff", "漲跌價"), ("volume", "成交量")):
+        table[name] = pd.to_numeric(rows[source], errors="coerce")
+    table["夜盤"] = (rows["交易時段"].str.strip() == "盤後") if "交易時段" in rows else False
+    table = table.dropna(subset=["close", "diff"]).sort_values("volume", kind="stable").groupby(["日期", "契約", "夜盤"]).tail(1)
+    table["move"] = table["diff"] / (table["close"] - table["diff"])
+    day = table[~table["夜盤"]].set_index(["日期", "契約"])[["open", "high", "low", "close", "volume", "move"]]
+    night = table[table["夜盤"]].set_index(["日期", "契約"])["move"].rename("night")
+    return day.join(night, how="outer").reset_index().sort_values(["契約", "日期"])
+
+
+@lru_cache(maxsize=1)
+def taifex(today):
+    """附在專案裡的歷史，加上之後的日子。today 只是讓快取每十分鐘更新一次。"""
+    history = pd.read_csv(TAIFEX_FILE, encoding="utf-8-sig", parse_dates=["日期"])
+    first, last = history["日期"].max() + pd.Timedelta(days=1), pd.Timestamp.now(tz="Asia/Taipei").tz_localize(None).normalize()
+    parts = [history]
+    while first <= last:                              # 期交所一次最多查一個月
+        until = min(first + pd.Timedelta(days=27), last)
+        for contract in TAIFEX.values():
+            form = {"down_type": "1", "commodity_id": contract, "queryStartDate": f"{first:%Y/%m/%d}", "queryEndDate": f"{until:%Y/%m/%d}"}
+            request = urllib.request.Request(TAIFEX_URL, urllib.parse.urlencode(form).encode(), {"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(request, timeout=20) as answer:
+                content = answer.read()
+            if not content.lstrip().startswith(b"<"):      # 還沒有資料時回傳網頁
+                parts.append(read_taifex(content))
+        first = until + pd.Timedelta(days=1)
+    return pd.concat(parts).drop_duplicates(["日期", "契約"], keep="last")
+
+
+def fetch_taifex(symbol, start=START):
+    table = taifex(int(time.time() // 600))
+    table = table[table["契約"] == TAIFEX[symbol]].set_index("日期").sort_index()
+    table["adjusted"] = 100 * (1 + table["move"].fillna(0)).cumprod()
+    return table[table.index >= start], "FUTURE"
+
+
 def fetch(symbol, start=START, keep_open=False, tries=3):
+    if symbol in TAIFEX:
+        table, kind = fetch_taifex(symbol, start)
+        return table[table["close"] > 0], kind
     now = int(time.time())
     address = f"{YAHOO}{urllib.parse.quote(symbol)}?period1={int(pd.Timestamp(start).timestamp())}&period2={now}&interval=1d"
     for attempt in range(tries):
@@ -204,13 +260,21 @@ def fetch_signals(market, start=START):
     good, bad = fetch_many(signal_symbols(market), start, keep_open=True)
     if bad:
         raise SystemExit("無法下載外部市場的資料：" + "；".join(f"{s} {e}" for s, e in bad.items()))
-    return {s: table for s, (table, _) in good.items()}
+    signals = {s: table for s, (table, _) in good.items()}
+    if "night" in MARKETS[market]:
+        try:
+            signals[MARKETS[market]["night"]] = fetch_taifex(MARKETS[market]["night"], start)[0]
+        except (OSError, ValueError) as error:       # 沒有夜盤也能預測，只是比較不準
+            print(f"期交所連不上，這次不用台指期夜盤（{type(error).__name__}）")
+    return signals
 
 
 # ---------- 特徵 ----------
 
 def limit_of(symbol, kind):
     """超過這個幅度的漲跌當作分割、減資或錯誤報價，不拿來學也不計分。"""
+    if kind == "興櫃":                               # 興櫃沒有漲跌幅限制
+        return 0.5
     if market_of(symbol) == "台股" and kind == "股票":
         return 0.105
     return 0.25 if market_of(symbol) in ("台股", "期貨") else 0.5
@@ -310,6 +374,9 @@ def make_table(symbol, data, signals, kind="股票", target=None):
         if name.endswith(".KS") or name == "^KS11":
             move = np.where(late_korea(days[1:]), np.nan, move)
         moves[f"早{name}"] = np.where(np.abs(move) > 0.25, np.nan, move)
+    if "night" in spec:
+        night = signals[spec["night"]]["night"].reindex(days[1:]).to_numpy() if spec["night"] in signals else np.full(len(dates), np.nan)
+        moves["夜盤"] = np.where(np.abs(night) > 0.2, np.nan, night)
     local = closes[spec["index"]].pct_change()
     index_move = local.reindex(dates).fillna(0)
     needed = days[-1] - US_BUSINESS_DAY              # 目標日之前最後一個美股交易日，還沒收盤就不能預測
@@ -337,6 +404,7 @@ def make_table(symbol, data, signals, kind="股票", target=None):
     x["休市天數"] = np.minimum((days[1:] - dates).days, 15)
     # 當天早上才有的資料還缺哪些（太早執行，或那個市場休市）
     late = [n for n in spec["same"] if closes[n].index[-1] < days[-1]] + [n for n in spec["open"] if np.isnan(moves[f"早{n}"][-1])]
+    late += [spec["night"]] if "night" in spec and np.isnan(moves["夜盤"][-1]) else []
     late += [n for n in ("NIY=F", "JPY=X") if n in spec["before"] and closes[n].index[-1] < needed]
     x = x.replace([np.inf, -np.inf], np.nan).astype("f4")
     usable = (ready & following.notna().to_numpy() & ~event.shift(-1, fill_value=False).to_numpy()
