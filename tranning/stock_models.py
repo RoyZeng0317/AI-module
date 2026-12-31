@@ -547,7 +547,9 @@ def train(tables, folder=MODELS, seeds=SEEDS, test=True):
     last = max(t["day"][rows(t)[-1]] for t in tables.values()) + pd.Timedelta(days=1)
     end = f"{last:%Y-%m-%d}"
     ready = fit_all(tables, end, shelf, seeds)
-    saved = {"models": ready, "scores": scores, "columns": list(next(iter(tables.values()))["x"].columns), "end": end}
+    from stock_daily import thresholds   # stock_daily 也會匯入這個檔案，所以用到時才匯入
+    saved = {"models": ready, "scores": scores, "columns": list(next(iter(tables.values()))["x"].columns), "end": end,
+             "limits": thresholds(checked)}   # 每日紀錄用的九成門檻
     path = Path(folder) / "stock_models.pkl"
     path.with_suffix(".tmp").write_bytes(pickle.dumps(saved))
     os.replace(path.with_suffix(".tmp"), path)
