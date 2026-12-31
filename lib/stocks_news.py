@@ -358,9 +358,13 @@ def answer(message, data_dir=stocks_predict.DATA_DIR, show_link=str):
     if not (_ASKING.search(message) or _ASKING_MARKET.search(message)):
         return None
     names = known_stocks(data_dir)
-    code = asked_stock(message, names) if not re.search(r"ADR", message, re.I) else None
-    if code is None:
-        return any_market(message, show_link)
+    # 寫明是哪個市場的（2330.T 是日股、台積電ADR 在美國）不能拿 Excel 裡的台股來回答
+    elsewhere = re.search(r"ADR|\d[A-Z]?\.T(?![A-Za-z])", message, re.I)
+    code = None if elsewhere else asked_stock(message, names)
+    if not code:                                   # 「台股長榮會漲嗎」：先找個股，找不到才當成在問大盤
+        reply = any_market(message, show_link)
+        if reply is not None or code is None:
+            return reply
     if code == "":
         lines = news_lines("台股", {**names, "台股": "台股"}, show_link=show_link)
     else:

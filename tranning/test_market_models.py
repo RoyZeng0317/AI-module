@@ -192,3 +192,17 @@ def test_symbols():
     ("幫我看一下長榮會不會漲", "2603.TW"), ("日股豐田會漲嗎", "7203.T"), ("tsla會漲嗎", "TSLA"), ("幫我預測長榮", "2603.TW"), ("台指期會漲嗎", "TXF.TW")])
 def test_asked_symbol(text, symbol):
     assert mm.asked_symbol(text) == symbol
+
+
+@pytest.mark.parametrize("text, symbol", [
+    ("台股2603會漲嗎", "2603.TW"), ("台股長榮會漲嗎", "2603.TW"), ("2330.T 會漲嗎", "2330.T"), ("台積電ADR會漲嗎", "TSM"),
+    ("台股會漲嗎", None), ("大盤可能走向", None), ("2330會漲嗎", None), ("2330.TW會漲嗎", None)])
+def test_chat_picks_the_right_market(text, symbol, monkeypatch):
+    import stocks_news
+    asked = []
+    monkeypatch.setattr(mm, "lines_for", lambda s: asked.append(s) or ["預測"])
+    monkeypatch.setattr(stocks_news, "known_stocks", lambda *a: {"2330": "台積電"})
+    monkeypatch.setattr(stocks_news, "news_lines", lambda *a, **k: ["新聞"])
+    monkeypatch.setattr(stocks_news.stocks_predict, "report", lambda *a: [["Excel"]])
+    monkeypatch.setattr(stocks_news.stocks_predict, "advanced_lines", lambda *a: [])
+    assert stocks_news.answer(text) and asked == ([symbol] if symbol else [])
