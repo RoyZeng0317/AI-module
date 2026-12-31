@@ -97,6 +97,7 @@ def test_train_save_resume_and_report(world, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sm, "fit_net", lambda *a: fit(*a, epochs=5))
     saved, checked, tested = sm.train(tables, tmp_path, seeds=1)
     assert set(sm.NAMES) < set(tested["2330"]["chance"])
+    assert set(sm.load_saved(tmp_path)["limits"]["2330"]) == {"綜合", "綜合（8 點前）"}   # 每日紀錄要用
     assert all(((v >= 0) & (v <= 1)).all() for v in tested["00632R"]["chance"].values())
     monkeypatch.setattr(sm, "fit_net", lambda *a: pytest.fail("應該接續，不必重練"))
     sm.train(tables, tmp_path, seeds=1)
