@@ -1297,8 +1297,8 @@ def _render_messages(messages):
 async def send_chat(text):
     if _state.get("chat_busy"):
         return
-    _state["chat_busy"] = True
     stop_speaking()
+    _state["chat_busy"] = True
     _dom["chat_send"].disabled = True
     _dom["input_status"].textContent = "正在處理訊息…"
     _dom["chat_log"].setAttribute("aria-busy", "true")
