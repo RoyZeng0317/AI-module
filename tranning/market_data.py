@@ -4,7 +4,6 @@
 每個特徵都只用「那個市場開盤前就知道的事」，各市場的截止時間寫在 MARKETS。
 """
 import csv
-import io
 import json
 import re
 import sys
@@ -43,10 +42,11 @@ MARKETS = {
            "open": [], "gap": None, "cutoff": "前一個交易日收盤後"},
 }
 LABELS = {"^N225": "日經", "^KS11": "韓國", "005930.KS": "三星電子", "^HSI": "香港", "^TWII": "台股", "^GDAXI": "德國", "^FTSE": "英國", "NIY=F": "日經期貨", "JPY=X": "日圓", "TXF.TW": "台指期夜盤"}
-# 期交所的期貨，Yahoo 沒有歷史資料。歷史檔附在專案裡，之後的日子直接向期交所查
+# 期交所的期貨，Yahoo 沒有歷史資料。歷史檔附在專案裡，之後的日子向 FinMind 查（期交所資料的轉載）
 TAIFEX = {"TXF.TW": "TX", "TEF.TW": "TE", "TFF.TW": "TF"}
 TAIFEX_FILE = BASE_DIR / "data" / "stock_lists" / "taifex.csv"
-TAIFEX_URL = "https://www.taifex.com.tw/cht/3/futDataDown"
+FINMIND = "https://api.finmindtrade.com/api/v4/data"
+TAIFEX_SAVED = BASE_DIR / "lib" / "stocks_runs"      # 存上次下載到的，FinMind 次數用完時接著用
 CLOSE = {"台股": ("Asia/Taipei", "13:30"), "日股": ("Asia/Tokyo", "15:30"), "美股": ("America/New_York", "16:00"), "期貨": ("America/New_York", "17:00")}
 # 常用的中文說法；台股名稱已經在清單裡
 ALIASES = {"輝達": "NVDA", "蘋果": "AAPL", "特斯拉": "TSLA", "微軟": "MSFT", "超微": "AMD", "英特爾": "INTC", "美光": "MU", "博通": "AVGO",
@@ -168,52 +168,46 @@ def add_evening(symbol, table, now):
     return table
 
 
-def read_taifex(content):
-    """期交所的每日行情（Big5）轉成表格：每天取成交量最大的月份，漲跌都和「同一個月份前一天的結算價」比，換月才不會有假漲跌。
+def read_taifex(rows):
+    """FinMind 轉載的期交所每日行情轉成表格：每天取成交量最大的月份，漲跌都和「同一個月份前一天的結算價」比，換月才不會有假漲跌。
 
     夜盤的交易日期是它所屬的下一個交易日：12/1 的夜盤是 11/30 15:00 到 12/1 05:00，所以 12/1 早上開盤前已經知道。
     """
-    rows = pd.read_csv(io.BytesIO(content), encoding="big5", encoding_errors="replace", dtype=str, index_col=False, skipinitialspace=True)
-    rows.columns = rows.columns.str.strip()
-    if "契約" not in rows or "漲跌價" not in rows:
-        raise ValueError("期交所的格式改變了")
-    rows = rows[rows["契約"].str.strip().isin(TAIFEX.values()) & rows["到期月份(週別)"].str.strip().str.fullmatch(r"\d{6}")]
-    table = pd.DataFrame({"日期": pd.to_datetime(rows["交易日期"].str.strip(), format="%Y/%m/%d"), "契約": rows["契約"].str.strip()})
-    for name, source in (("open", "開盤價"), ("high", "最高價"), ("low", "最低價"), ("close", "收盤價"), ("diff", "漲跌價"), ("volume", "成交量")):
-        table[name] = pd.to_numeric(rows[source], errors="coerce")
-    table["夜盤"] = (rows["交易時段"].str.strip() == "盤後") if "交易時段" in rows else False
-    table = table.dropna(subset=["close", "diff"]).sort_values("volume", kind="stable").groupby(["日期", "契約", "夜盤"]).tail(1)
-    table["move"] = table["diff"] / (table["close"] - table["diff"])
-    day = table[~table["夜盤"]].set_index(["日期", "契約"])[["open", "high", "low", "close", "volume", "move"]]
-    night = table[table["夜盤"]].set_index(["日期", "契約"])["move"].rename("night")
+    rows = pd.DataFrame(rows, columns=["date", "futures_id", "contract_date", "open", "max", "min", "close", "spread", "volume", "trading_session"])
+    rows = rows[rows["contract_date"].astype(str).str.fullmatch(r"\d{6}") & (rows["close"] > 0)]      # 不要週選、價差單；沒成交的價格是 0
+    table = rows.rename(columns={"futures_id": "契約", "max": "high", "min": "low"}).assign(日期=pd.to_datetime(rows["date"]))
+    table = table.sort_values("volume", kind="stable").groupby(["日期", "契約", "trading_session"]).tail(1)
+    table["move"] = table["spread"] / (table["close"] - table["spread"])
+    day = table[table["trading_session"] == "position"].set_index(["日期", "契約"])[["open", "high", "low", "close", "volume", "move"]]
+    night = table[table["trading_session"] == "after_market"].set_index(["日期", "契約"])["move"].rename("night")
     return day.join(night, how="outer").reset_index().sort_values(["契約", "日期"])
 
 
-@lru_cache(maxsize=1)
-def taifex(today):
-    """附在專案裡的歷史，加上之後的日子；期交所連不上或拒絕連線時只用已經有的。today 只是讓快取每十分鐘更新一次。"""
+@lru_cache(maxsize=3)
+def taifex(contract, now):
+    """附在專案裡的歷史，加上之後的日子；連不上時只用已經有的。每次都從歷史檔的隔天重抓，漏抓幾天也會自己補齊。now 只是讓快取每十分鐘更新一次。
+
+    期交所自己的下載頁從 2027-01-01 起要求真人驗證，所以改向 FinMind 拿同一份資料（使用者 2026-12-31 已同意使用）。
+    """
     history = pd.read_csv(TAIFEX_FILE, encoding="utf-8-sig", parse_dates=["日期"])
-    first, last = history["日期"].max() + pd.Timedelta(days=1), pd.Timestamp.now(tz="Asia/Taipei").tz_localize(None).normalize()
-    parts = [history]
+    history = history[history["契約"] == contract]
+    path = TAIFEX_SAVED / f"taifex-{contract}.csv"
+    later = pd.read_csv(path, encoding="utf-8-sig", parse_dates=["日期"]) if path.exists() else None
+    query = urllib.parse.urlencode({"dataset": "TaiwanFuturesDaily", "data_id": contract, "start_date": f"{history['日期'].max() + pd.Timedelta(days=1):%Y-%m-%d}"})
     try:
-        while first <= last:                              # 期交所一次最多查一個月
-            until = min(first + pd.Timedelta(days=27), last)
-            for contract in TAIFEX.values():
-                form = {"down_type": "1", "commodity_id": contract, "queryStartDate": f"{first:%Y/%m/%d}", "queryEndDate": f"{until:%Y/%m/%d}"}
-                request = urllib.request.Request(TAIFEX_URL, urllib.parse.urlencode(form).encode(), {"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(request, timeout=20) as answer:
-                    content = answer.read()
-                if not content.lstrip().startswith(b"<"):      # 還沒有資料時回傳網頁
-                    parts.append(read_taifex(content))
-            first = until + pd.Timedelta(days=1)
-    except (OSError, ValueError) as error:
-        print(f"期交所連不上，只用已經有的資料（{type(error).__name__}）")
-    return pd.concat(parts).drop_duplicates(["日期", "契約"], keep="last")
+        with urllib.request.urlopen(urllib.request.Request(f"{FINMIND}?{query}", headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as answer:
+            rows = json.loads(answer.read())["data"]
+        if rows:
+            later = pd.concat([later, read_taifex(rows)]).drop_duplicates("日期", keep="last")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            later.to_csv(path, index=False, encoding="utf-8-sig")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"FinMind 連不上，{contract} 只用已經有的資料（{type(error).__name__}）")
+    return pd.concat([history, later]).drop_duplicates("日期", keep="first").set_index("日期").sort_index()
 
 
 def fetch_taifex(symbol, start=START):
-    table = taifex(int(time.time() // 600))
-    table = table[table["契約"] == TAIFEX[symbol]].set_index("日期").sort_index()
+    table = taifex(TAIFEX[symbol], int(time.time() // 600)).copy()
     table["adjusted"] = 100 * (1 + table["move"].fillna(0)).cumprod()
     return table[table.index >= start], "FUTURE"
 

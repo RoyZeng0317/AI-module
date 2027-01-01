@@ -1,4 +1,5 @@
 """用合成的假資料檢查：不會偷看未來、分割與停牌、訓練到預測整條流程、查代號與聊天問法。不連網路。"""
+import io
 import json
 import sys
 from pathlib import Path
@@ -84,21 +85,23 @@ def test_parse_unfinished_day():
     assert len(md.parse(text, during)[0]) == 2
 
 
+def futures_row(day, month, close, spread, volume, session="position"):
+    return {"date": day, "futures_id": "TX", "contract_date": month, "open": close, "max": close, "min": close, "close": close,
+            "spread": spread, "spread_per": 0, "volume": volume, "settlement_price": 0, "open_interest": 0, "trading_session": session}
+
+
 def test_taifex_rolls_without_fake_moves_and_night_belongs_to_next_day():
-    head = "交易日期,契約,到期月份(週別),開盤價,最高價,最低價,收盤價,漲跌價,漲跌%,成交量,結算價,交易時段"
-    lines = [head, "2026/12/16,TX,202612  ,100,100,100,100,1,1%,900,100,一般", "2026/12/16,TX,202701  ,200,200,200,200,2,1%,100,200,一般",
-             "2026/12/17,TX,202701  ,202,202,202,204,4,2%,900,204,一般", "2026/12/17,TX,202701  ,200,200,200,202,2,1%,500,-,盤後",
-             "2026/12/17,TX,202701W1,300,300,300,300,99,1%,9999,300,一般", "2026/12/17,TX,202701/202702,1,1,1,1,-,-,9999,-,一般", "2026/12/17,MTX,202701,1,1,1,1,1,1%,9999,1,一般"]
-    table = md.read_taifex("\n".join(lines).encode("big5"))
-    assert table["close"].tolist() == [100, 204]                    # 換月不是漲一倍
-    np.testing.assert_allclose(table["move"], [1 / 99, 4 / 200])
-    assert np.isnan(table["night"].iloc[0]) and table["night"].iloc[1] == pytest.approx(0.01)
-    with pytest.raises(ValueError):
-        md.read_taifex(b"a,b\n1,2")
+    table = md.read_taifex([
+        futures_row("2026-12-16", "202612", 100.0, 1.0, 900), futures_row("2026-12-16", "202701", 200.0, 2.0, 100),
+        futures_row("2026-12-17", "202701", 204.0, 4.0, 900), futures_row("2026-12-17", "202701", 202.0, 2.0, 500, "after_market"),
+        futures_row("2026-12-17", "202701W1", 300.0, 99.0, 9999), futures_row("2026-12-17", "202701/202702", 1.0, 0.0, 9999),
+        futures_row("2026-12-17", "202702", 0.0, 0.0, 9999), futures_row("2026-12-18", "202701", 206.0, 2.0, 500, "after_market")])
+    assert table["close"].tolist()[:2] == [100, 204] and np.isnan(table["close"].iloc[2])      # 換月不是漲一倍；只有夜盤的日子還沒有收盤價
+    np.testing.assert_allclose(table["move"][:2], [1 / 99, 4 / 200])
+    assert np.isnan(table["night"].iloc[0]) and table["night"].iloc[1:].tolist() == pytest.approx([0.01, 2 / 204])
 
 
 def test_missing_last_close_is_taken_from_the_quote():
-    import json
     days = [1798592400, 1798678800]                                    # 台北 12/30、12/31 09:00
     bars = {"open": [90.5, None], "high": [91.7, None], "low": [89.8, None], "close": [91.5, None], "volume": [7, None]}
     meta = {"exchangeTimezoneName": "Asia/Taipei", "instrumentType": "ETF", "regularMarketTime": 1798695001, "regularMarketPrice": 90.9,
@@ -116,15 +119,35 @@ def test_asking_about_a_whole_market(message, symbol):
     assert mm.asked_symbol(message) == symbol
 
 
-def test_taifex_refusing_falls_back_to_saved_days(monkeypatch):
-    def refuse(*_, **__):
-        raise md.urllib.error.HTTPError("x", 403, "Forbidden", None, None)
+def test_taifex_keeps_downloaded_days_when_finmind_refuses(monkeypatch, tmp_path):
+    monkeypatch.setattr(md, "TAIFEX_SAVED", tmp_path)
 
-    monkeypatch.setattr(md.urllib.request, "urlopen", refuse)
-    md.taifex.cache_clear()
-    table, kind = md.fetch_taifex("TXF.TW")
-    md.taifex.cache_clear()
-    assert kind == "FUTURE" and table["close"].iloc[-1] > 0 and table.index[-1] >= pd.Timestamp("2026-12-31")
+    def use(answer):
+        monkeypatch.setattr(md.urllib.request, "urlopen", answer)
+        md.taifex.cache_clear()
+        table, _ = md.fetch_taifex("TXF.TW")
+        md.taifex.cache_clear()
+        return table
+
+    def refuse(*_, **__):
+        raise md.urllib.error.HTTPError("x", 402, "Payment Required", None, None)
+
+    last = pd.read_csv(md.TAIFEX_FILE, encoding="utf-8-sig", parse_dates=["日期"])["日期"].max()
+    day = f"{last + pd.Timedelta(days=1):%Y-%m-%d}"
+    assert use(refuse).index[-1] == last
+    reply = lambda request, **_: io.BytesIO(json.dumps({"data": [futures_row(day, "209901", 100.0, 1.0, 9)] if "data_id=TX" in request.full_url else []}).encode())
+    assert use(reply).index[-1] == pd.Timestamp(day)
+    assert use(refuse)["close"].iloc[-1] == 100                     # 上次抓到的還在
+
+
+def test_missing_futures_day_is_refused(monkeypatch):
+    days = pd.bdate_range("2026-10-01", periods=60)
+    data = pd.DataFrame({"close": 1.0}, index=days.delete(40))
+    monkeypatch.setattr(mm, "load", lambda *_: {})
+    monkeypatch.setattr(md, "fetch_signals", lambda *_: {"^TWII": pd.DataFrame({"close": 1.0}, index=days)})
+    monkeypatch.setattr(md, "fetch_many", lambda *_: ({"TXF.TW": (data, "FUTURE")}, {}))
+    done, bad = mm.ask(["TXF.TW"])
+    assert not done and f"缺少 {days[40]:%Y-%m-%d}" in bad["TXF.TW"]
 
 
 def test_works_without_night_session(world):

@@ -323,10 +323,15 @@ def ask(symbols, day=None, workers=6, progress=None, folder=RUNS, now=None):
             try:
                 if symbol not in md.universe() and instrument in ("INDEX", "CURRENCY", "CRYPTOCURRENCY"):
                     raise md.NoData("目前只支援台灣、日本、美國的股票、基金與期貨")
+                if symbol in md.TAIFEX:                     # 加權指數有、期貨沒有的日子：漏了資料，均線和漲跌都會算錯
+                    traded = signals["^TWII"]["close"].dropna().index
+                    lost = traded[(traded > data.index[0]) & (traded < data.index[-1])].difference(data.index)
+                    if len(lost):
+                        raise md.NoData(f"缺少 {lost[0]:%Y-%m-%d} 的期貨資料，先不預測")
                 table = md.make_table(symbol, data, signals, kind, day)
                 if md.is_over(table["day"][-1], market, now):
                     raise md.NoData(f"資料只到 {table['last']:%Y-%m-%d}，{table['day'][-1]:%Y-%m-%d} 已經收盤；"
-                                    + ("期交所連不上或還沒更新，請稍後再試" if symbol in md.TAIFEX else "可能停牌、下市，或 Yahoo 還沒更新"))
+                                    + ("FinMind 連不上或還沒更新，請稍後再試" if symbol in md.TAIFEX else "可能停牌、下市，或 Yahoo 還沒更新"))
                 if not table["ready"]:
                     raise md.NoData(f"還不能預測 {table['day'][-1]:%Y-%m-%d}：要等美股 {table['needed']:%Y-%m-%d} 收盤（台北時間隔天清晨 6 點後）")
                 if len(table["x"]) < 65:
