@@ -328,6 +328,28 @@ def asked_stock(message, names):
     return "" if re.search(r"台股|大盤|加權指數", message) and _ASKING_MARKET.search(message) else None
 
 
+def newer_lines(code, data_dir):
+    """Excel 太舊，只能「預測」已經過去或休市的日子時，改用價格從 Yahoo 抓的全台股模型；不需要或做不到就回傳 None。"""
+    folder = str(stocks_predict.BASE_DIR / "tranning")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    try:
+        import market_models
+        last = stocks_predict.read_prices(stocks_predict.find_file(code, data_dir))["date"].iloc[-1]
+        day = market_models.md.next_day(last)
+        if day == stocks_predict.next_weekday(last) and not market_models.md.is_over(day, "台股"):
+            return None
+        done, _ = market_models.ask([market_models.md.resolve(code)])
+    except (SystemExit, Exception):
+        return None
+    if not done or done[0]["last"] < last:
+        return None
+    lines = market_models.describe(done[0])
+    if done[0]["last"] > last:
+        lines.append(f"  你的 Excel 只到 {last:%Y-%m-%d}，所以改用全台股模型，價格從 Yahoo Finance 抓。更新 data/Stocks Info 的 Excel 後，會改回這檔股票專屬的模型。")
+    return [*lines, market_models.NOTE]
+
+
 def any_market(message, show_link=str):
     """不在 Excel 資料夾裡的股票、基金、期貨：交給 tranning/market_models.py。"""
     if not (_ASKING.search(message) or "預測" in message) or _PAST.search(message) or re.search(r"上班|工作|職[涯缺場]|面試|應徵|實習|薪水|壓力|焦慮|難過|好累|痛苦|害怕|害我", message):
@@ -366,13 +388,22 @@ def answer(message, data_dir=stocks_predict.DATA_DIR, show_link=str):
         if reply is not None or code is None:
             return reply
     if code == "":
-        lines = news_lines("台股", {**names, "台股": "台股"}, show_link=show_link)
-    else:
+        lines = []
         try:
-            lines = stocks_predict.report(code, data_dir)[0]
-        except (SystemExit, Exception) as error:   # 缺套件、檔案太短、下載失敗，仍然給新聞
-            lines = [f"{code} 的價量模型這次無法預測：{error}"]
-        lines = [*lines, "", *stocks_predict.advanced_lines(code, data_dir), "", *news_lines(code, names, show_link=show_link)]
+            import market_models                       # 路徑在 any_market 已經加好
+            lines = [*market_models.lines_for("^TWII"), market_models.NOTE, ""]
+        except (SystemExit, Exception):                # 缺套件、連不上，仍然給新聞
+            pass
+        lines += news_lines("台股", {**names, "台股": "台股"}, show_link=show_link)
+    else:
+        lines = newer_lines(code, data_dir)
+        if lines is None:
+            try:
+                lines = stocks_predict.report(code, data_dir)[0]
+            except (SystemExit, Exception) as error:   # 缺套件、檔案太短、下載失敗，仍然給新聞
+                lines = [f"{code} 的價量模型這次無法預測：{error}"]
+            lines += ["", *stocks_predict.advanced_lines(code, data_dir)]
+        lines = [*lines, "", *news_lines(code, names, show_link=show_link)]
     return "\n".join([*lines, "僅供參考，不是投資建議。"]).strip()
 
 

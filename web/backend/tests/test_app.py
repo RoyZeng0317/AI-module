@@ -71,6 +71,12 @@ def test_chat_and_usage_share_client_id(tmp_path, monkeypatch):
     assert usage["chars_used"] == len("hello") + len("hi")
 
 
+def test_link_addresses_do_not_use_up_the_limit():
+    with patch("web.backend.app.smart_reply_traced", return_value=("trace", "新聞 [開啟](<https://news.google.com/" + "x" * 500 + ">)")):
+        reply = client.post("/api/chat", json={"message": "hi"}).json()["reply"]
+    assert "x" * 500 in reply and client.get("/api/usage").json()["chars_used"] < 30
+
+
 def test_chat_endpoint_rejects_empty_message():
     r = client.post("/api/chat", json={"message": ""})
     assert r.status_code == 400

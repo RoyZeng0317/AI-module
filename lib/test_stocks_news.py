@@ -14,6 +14,14 @@ from test_stocks_predict import fake_prices, write_excel
 NOW = datetime(2026, 12, 29, 20, 0, tzinfo=sn.TAIPEI)
 
 
+NEWER = sn.newer_lines
+
+
+@pytest.fixture(autouse=True)
+def no_market_model(monkeypatch):
+    monkeypatch.setattr(sn, "newer_lines", lambda *_: None)      # 會上網抓股價，只在專門的測試裡用
+
+
 def feed(*items):
     rows = "".join(f"<item><title>{escape(t)} - {s}</title><source>{s}</source><link>{u}</link>"
                    f"<pubDate>{format_datetime(d)}</pubDate></item>" for t, s, u, d in items)
@@ -162,3 +170,25 @@ def test_retries_once(monkeypatch):
     with pytest.raises(OSError):
         sn.fetch("台積電")
     assert len(calls) == 2
+
+
+def test_old_excel_uses_the_market_model(monkeypatch):
+    import pandas as pd
+    sys.path.append(str(sn.stocks_predict.BASE_DIR / "tranning"))
+    import market_models as mm
+    monkeypatch.setattr(sn.stocks_predict, "find_file", lambda *_: None)
+    monkeypatch.setattr(mm, "describe", lambda p: [f"預測到 {p['last']:%Y-%m-%d} 之後"])
+    asked = []
+
+    def lines(excel, yahoo, over):
+        monkeypatch.setattr(sn.stocks_predict, "read_prices", lambda _: pd.DataFrame({"date": [pd.Timestamp(excel)]}))
+        monkeypatch.setattr(mm.md, "is_over", lambda *_: over)
+        monkeypatch.setattr(mm, "ask", lambda symbols: (asked.extend(symbols) or ([{"last": pd.Timestamp(yahoo)}] if yahoo else []), {}))
+        return NEWER("2330", None)
+
+    assert lines("2026-12-29", "2026-12-29", False) is None and not asked              # Excel 是新的，照舊
+    old = "\n".join(lines("2026-12-18", "2026-12-31", True))
+    assert asked == ["2330.TW"] and "Excel 只到 2026-12-18" in old and "2026-12-31 之後" in old
+    holiday = "\n".join(lines("2026-12-31", "2026-12-31", False))                       # 隔天是元旦，不能預測 1/1
+    assert "預測到" in holiday and "Excel 只到" not in holiday
+    assert lines("2026-12-18", None, True) is None                                     # 連不上就照舊
