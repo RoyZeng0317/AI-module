@@ -25,7 +25,7 @@ import torch
 import torch.nn.functional as F
 
 from bpe_tokenizer import BPETokenizer, EOS, SEP
-from transformer_chat import GPT, DEFAULT_FINETUNE_DIR
+from transformer_chat import GPT, DEFAULT_FINETUNE_DIR, gpt_from_config
 from reward_model import DEFAULT_REWARD_DIR, load_reward_model, score as rm_score
 
 DEFAULT_GRPO_DIR = Path(__file__).resolve().parent / "gpt_grpo_runs"
@@ -84,8 +84,7 @@ def _load_policy(base_dir: Path, device: str):
         return None
     tokenizer = BPETokenizer.load(base_dir)
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    model = GPT(tokenizer.vocab_size, config["block_size"], config["n_layer"],
-                config["n_embd"], config["n_head"], config.get("dropout", 0.0))
+    model = gpt_from_config(tokenizer.vocab_size, config)
     model.load_state_dict(torch.load(model_path, map_location=device))
     model.to(device)
     return model, tokenizer, config

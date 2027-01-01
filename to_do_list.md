@@ -609,6 +609,15 @@
     - [ ] 接續的回覆是固定句子輪流用，聊久了像罐頭
     - [ ] 語音語氣、臉部表情（之後把文字或分數交給 `empathy.respond()`）
 
+68. [ ] 影像與文字的進階模型（2026-12-29），紀錄見 [報告](Agent/ErrorLog/2026-12-29-影像與文字進階模型.md)
+    - [x] 影像分類 `--arch resnet_se`（殘差＋SE）、`vit`（小資料用的 SPT＋LSA）、`vit_plain`（對照）；`--recipe medium|strong`、`--tta`、`--evaluate`、`--heatmap`（Grad-CAM／attention rollout）
+    - [x] `tranning/image_features.py`：HOG、LBP、顏色特徵＋決策樹／隨機森林／Extra Trees／梯度提升／邏輯斯迴歸／SVM，k-fold 分組不洩漏
+    - [x] 文字 `transformer_chat.py --arch modern`：RoPE、RMSNorm、SwiGLU、GQA、QK-norm、KV 快取；舊 checkpoint 照常載入
+    - [x] CIFAR-10 實測（5000 張、25 輪）：ResNet-SE 65.8%（舊 CNN 55.4%）、HOG＋梯度提升 60.8%、ViT 約 43%；60 輪時 ResNet-SE＋medium 配方測試 72.4%（basic 71.1%）；文字困惑度 90→64
+    - [x] 另一個模型獨立測試兩輪，9 個錯誤都已修正
+    - [ ] 在 RTX 4060 上用真正的資料、更多輪再比 ViT 與 strong 配方
+    - [ ] 聊天模型改用新架構要重新 pretrain＋finetune（需核准）
+
 69. [ ] 預測範圍擴大到全台股、日股、美股、基金、期貨（2026-12-31）
     - [x] `tranning/market_models.py`：全部上市、上櫃股票與 ETF、興櫃 377 檔、日股約 3,600 檔、美股約 550 檔、美國基金 22 檔、期貨 19 檔；不用 Excel，模型附在專案裡
     - [x] 聊天、`lib/stocks_predict.py --stock` 也能問；`--scan 台股` 掃整個市場

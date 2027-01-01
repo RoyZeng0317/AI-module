@@ -300,3 +300,77 @@ def test_finetune_records_clean_loss_and_validation_membership(tmp_path):
     assert split["split_seed"] == 42
     assert not set(split["train_prompts"]) & set(split["val_prompts"])
     assert split["train_pairs"] + split["val_pairs"] == 20
+
+
+# --- arch="modern"（RoPE / RMSNorm / SwiGLU / GQA / QK-norm / KV cache） ---
+
+def test_modern_kv_cache_matches_full_forward():
+    import torch
+    from transformer_chat import GPT
+    torch.manual_seed(0)
+    model = GPT(300, 32, 2, 48, 4, 0.0, arch="modern", n_kv_head=2).eval()
+    idx = torch.randint(5, 300, (2, 20))
+    full, _ = model(idx)
+    cache = [{} for _ in model.blocks]
+    part1, _ = model(idx[:, :13], cache=cache)
+    part2, _ = model(idx[:, 13:15], cache=cache)
+    part3, _ = model(idx[:, 15:], cache=cache)
+    assert torch.allclose(torch.cat([part1, part2, part3], 1), full, atol=1e-4)
+
+
+def test_modern_generate_past_block_size_and_greedy_matches_no_cache():
+    import torch
+    from transformer_chat import GPT
+    torch.manual_seed(0)
+    model = GPT(300, 16, 2, 48, 4, 0.0, arch="modern", n_kv_head=1).eval()
+    prompt = torch.randint(5, 300, (1, 6))
+    # top_k=1 → 貪婪解碼，和每一步都重跑完整前文（不用 cache）的結果一致
+    out = model.generate(prompt.clone(), 30, top_k=1, top_p=None, repetition_penalty=1.0)
+    ids = prompt.clone()
+    for _ in range(out.size(1) - prompt.size(1)):
+        logits, _ = model(ids[:, -(model.block_size - 1):])
+        ids = torch.cat([ids, logits[:, -1].argmax(-1, keepdim=True)], 1)
+    assert out.size(1) > model.block_size or out[0, -1].item() == 2
+    # 超過 block_size 之後 cache 會從最近的視窗重來，前 block_size 個 token 一定相同
+    assert torch.equal(out[:, :model.block_size], ids[:, :model.block_size])
+
+
+def test_modern_padding_rows_are_finite_and_loss_ignores_pad():
+    import torch
+    from transformer_chat import GPT, PAD
+    model = GPT(100, 16, 1, 32, 4, 0.0, arch="modern")
+    idx = torch.tensor([[5, 6, 7, PAD, PAD], [PAD, PAD, PAD, PAD, PAD]])
+    logits, loss = model(idx, torch.tensor([[6, 7, PAD, PAD, PAD], [PAD] * 5]))
+    assert torch.isfinite(logits).all() and torch.isfinite(loss)
+
+
+def test_modern_rejects_bad_heads_and_unknown_arch():
+    import pytest
+    from transformer_chat import GPT
+    with pytest.raises(ValueError):
+        GPT(100, 16, 1, 48, 4, 0.0, arch="modern", n_kv_head=3)
+    with pytest.raises(ValueError):
+        GPT(100, 16, 1, 48, 4, 0.0, arch="llama")
+
+
+def test_modern_pretrain_finetune_reply_and_lora_targets(tmp_path):
+    import json
+    from transformer_chat import finetune, pretrain, reply, _load_gpt
+    corpus = tmp_path / "corpus.txt"
+    corpus.write_text("今天天氣很好，我們去公園散步。你好嗎？我很好，謝謝。\n" * 40, encoding="utf-8")
+    pre, fin = tmp_path / "pre", tmp_path / "fin"
+    pretrain(corpus, pre, epochs=1, batch_size=4, block_size=32, n_layer=2, n_embd=48, n_head=4,
+             vocab_size=300, device="cpu", gpu_mem_fraction=None, arch="modern", n_kv_head=2)
+    config = json.loads((pre / "config.json").read_text())
+    assert config["arch"] == "modern" and config["n_kv_head"] == 2
+    data = tmp_path / "pairs.json"
+    data.write_text(json.dumps([{"prompt": f"你好{i}", "reply": "我很好"} for i in range(12)], ensure_ascii=False),
+                    encoding="utf-8")
+    finetune(data, pre, fin, epochs=1, batch_size=4, device="cpu", gpu_mem_fraction=None,
+             freeze_embeddings=True, freeze_layers=1)
+    model = _load_gpt(fin, "cpu")[0]
+    assert model.arch == "modern" and model.pos_emb is None
+    assert isinstance(reply("你好", out_dir=fin, device="cpu"), str)
+    names = {n for n, _ in model.named_modules()}
+    for target in ("blocks.0.attn.qkv", "blocks.0.attn.proj", "blocks.0.mlp.net.0", "blocks.0.mlp.net.2"):
+        assert target in names

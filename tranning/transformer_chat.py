@@ -258,16 +258,166 @@ class Block(nn.Module):
         return x
 
 
-class GPT(nn.Module):
-    def __init__(self, vocab_size: int, block_size: int, n_layer: int, n_embd: int,
-                 n_head: int, dropout: float):
+# --- modern architecture (arch="modern", 2026-12-29) ---------------------
+#
+# The GPT below defaults to GPT-2 (2019) style. Small language models since
+# then (LLaMA, Mistral, Qwen, OLMo, SmolLM ...) converged on the same handful
+# of changes, each cheap and most helpful at small scale:
+#   - RoPE (rotary position embedding, Su et al. 2021): position is encoded
+#     by rotating q/k, so attention depends on *relative* distance and there
+#     is no learned position table to overfit.
+#   - RMSNorm (Zhang & Sennrich 2019): LayerNorm without mean-centering or
+#     bias -- same stability, fewer ops.
+#   - SwiGLU MLP (Shazeer 2020): gated activation; hidden width ~8/3*n_embd
+#     keeps the parameter count close to the 4*n_embd GELU MLP.
+#   - GQA (grouped-query attention, Ainslie et al. 2023): several query heads
+#     share one key/value head -> the KV cache is n_head/n_kv_head times
+#     smaller. n_kv_head == n_head is plain multi-head attention.
+#   - QK-norm (Dehghani et al. 2023, used by OLMo 2 / Gemma 3): RMSNorm on
+#     q and k before the dot product keeps attention logits from blowing up,
+#     so a higher learning rate stays stable.
+#   - No biases in Linear layers, F.scaled_dot_product_attention (fused
+#     kernels on CUDA), and a KV cache in generate() so each new token costs
+#     one position instead of re-running the whole prompt.
+# Layer names are kept (attn.qkv, attn.proj, mlp.net.0, mlp.net.2) so
+# lora.py / qlora.py target the same modules. The arch is recorded in
+# config.json; old checkpoints without the key load as "gpt2", unchanged.
+
+class RMSNorm(nn.Module):
+    def __init__(self, dim: int, eps: float = 1e-6):
         super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(dim))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        norm = x.float().pow(2).mean(-1, keepdim=True).add(self.eps).rsqrt()
+        return (x.float() * norm).type_as(x) * self.weight
+
+
+def rope_tables(head_dim: int, length: int, base: float = 10000.0):
+    """cos/sin for rotary embedding, each (length, head_dim/2)."""
+    if head_dim % 2:
+        raise ValueError(f"RoPE needs an even head_dim, got {head_dim}")
+    inv_freq = 1.0 / (base ** (torch.arange(0, head_dim, 2).float() / head_dim))
+    angles = torch.outer(torch.arange(length).float(), inv_freq)
+    return angles.cos(), angles.sin()
+
+
+def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    """x: (B, H, T, D); cos/sin: (T, D/2). Rotates (first-half, second-half) pairs."""
+    x1, x2 = x.float().chunk(2, dim=-1)
+    cos, sin = cos[None, None], sin[None, None]
+    return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1).type_as(x)
+
+
+def _diagonal(T: int, S: int, start: int, device) -> torch.Tensor:
+    """(T, S) mask that is True where query i meets its own key (start + i)."""
+    eye = torch.zeros(T, S, dtype=torch.bool, device=device)
+    rows = torch.arange(T, device=device)
+    eye[rows, rows + start] = True
+    return eye
+
+
+class ModernAttention(nn.Module):
+    def __init__(self, n_embd: int, n_head: int, n_kv_head: int, dropout: float, qk_norm: bool = True):
+        super().__init__()
+        if n_embd % n_head:
+            raise ValueError("n_embd must be divisible by n_head")
+        if n_head % n_kv_head:
+            raise ValueError(f"n_head ({n_head}) must be a multiple of n_kv_head ({n_kv_head})")
+        self.n_head, self.n_kv_head = n_head, n_kv_head
+        self.head_dim = n_embd // n_head
+        self.qkv = nn.Linear(n_embd, (n_head + 2 * n_kv_head) * self.head_dim, bias=False)
+        self.proj = nn.Linear(n_embd, n_embd, bias=False)
+        self.proj.RESIDUAL_SCALE_INIT = True  # see GPT._init_weights
+        self.q_norm = RMSNorm(self.head_dim) if qk_norm else nn.Identity()
+        self.k_norm = RMSNorm(self.head_dim) if qk_norm else nn.Identity()
+        self.dropout = dropout
+        self.resid_dropout = nn.Dropout(dropout)
+
+    def forward(self, x, key_padding_mask, cos, sin, cache: dict | None = None):
+        B, T, C = x.shape
+        hd = self.head_dim
+        q, k, v = self.qkv(x).split([self.n_head * hd, self.n_kv_head * hd, self.n_kv_head * hd], dim=-1)
+        q = self.q_norm(q.view(B, T, self.n_head, hd)).transpose(1, 2)
+        k = self.k_norm(k.view(B, T, self.n_kv_head, hd)).transpose(1, 2)
+        v = v.view(B, T, self.n_kv_head, hd).transpose(1, 2)
+        start = cache["k"].size(2) if cache is not None and "k" in cache else 0
+        q = apply_rope(q, cos[start:start + T], sin[start:start + T])
+        k = apply_rope(k, cos[start:start + T], sin[start:start + T])
+        if cache is not None:
+            if "k" in cache:
+                k, v = torch.cat([cache["k"], k], dim=2), torch.cat([cache["v"], v], dim=2)
+            cache["k"], cache["v"] = k, v
+        S = k.size(2)
+        groups = self.n_head // self.n_kv_head
+        if groups > 1:
+            k, v = k.repeat_interleave(groups, dim=1), v.repeat_interleave(groups, dim=1)
+        # True = may attend. Query i sits at absolute position start + i.
+        allowed = torch.ones(T, S, dtype=torch.bool, device=x.device).tril(diagonal=start)
+        allowed = allowed[None, None] & ~key_padding_mask[:, None, None, :S]
+        # a <pad> query whose every key is masked would give NaN; let it see itself
+        allowed = allowed | _diagonal(T, S, start, x.device)[None, None]
+        out = F.scaled_dot_product_attention(q, k, v, attn_mask=allowed,
+                                             dropout_p=self.dropout if self.training else 0.0)
+        out = out.transpose(1, 2).contiguous().view(B, T, C)
+        return self.resid_dropout(self.proj(out))
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, n_embd: int, dropout: float):
+        super().__init__()
+        hidden = 64 * math.ceil(8 * n_embd / 3 / 64)
+        # net.0 = gate+up (fused), net.2 = down: same names as MLP for lora.py
+        self.net = nn.ModuleList([nn.Linear(n_embd, 2 * hidden, bias=False), nn.Identity(),
+                                  nn.Linear(hidden, n_embd, bias=False), nn.Dropout(dropout)])
+        self.net[2].RESIDUAL_SCALE_INIT = True
+
+    def forward(self, x):
+        gate, up = self.net[0](x).chunk(2, dim=-1)
+        return self.net[3](self.net[2](F.silu(gate) * up))
+
+
+class ModernBlock(nn.Module):
+    def __init__(self, n_embd: int, n_head: int, n_kv_head: int, dropout: float):
+        super().__init__()
+        self.ln1 = RMSNorm(n_embd)
+        self.attn = ModernAttention(n_embd, n_head, n_kv_head, dropout)
+        self.ln2 = RMSNorm(n_embd)
+        self.mlp = SwiGLU(n_embd, dropout)
+
+    def forward(self, x, key_padding_mask, cos, sin, cache=None):
+        x = x + self.attn(self.ln1(x), key_padding_mask, cos, sin, cache)
+        return x + self.mlp(self.ln2(x))
+
+
+ARCHES = ("gpt2", "modern")
+
+
+class GPT(nn.Module):
+
+    def __init__(self, vocab_size: int, block_size: int, n_layer: int, n_embd: int,
+                 n_head: int, dropout: float, arch: str = "gpt2", n_kv_head: int | None = None):
+        super().__init__()
+        if arch not in ARCHES:
+            raise ValueError(f"arch must be one of {ARCHES}, got {arch!r}")
         self.block_size = block_size
+        self.arch = arch
         self.tok_emb = nn.Embedding(vocab_size, n_embd, padding_idx=PAD)
-        self.pos_emb = nn.Embedding(block_size, n_embd)
         self.drop = nn.Dropout(dropout)
-        self.blocks = nn.ModuleList([Block(n_embd, n_head, block_size, dropout) for _ in range(n_layer)])
-        self.ln_f = nn.LayerNorm(n_embd)
+        if arch == "gpt2":
+            self.pos_emb = nn.Embedding(block_size, n_embd)
+            self.blocks = nn.ModuleList([Block(n_embd, n_head, block_size, dropout) for _ in range(n_layer)])
+            self.ln_f = nn.LayerNorm(n_embd)
+        else:
+            self.pos_emb = None                      # RoPE inside attention instead
+            n_kv_head = n_kv_head or n_head
+            self.blocks = nn.ModuleList([ModernBlock(n_embd, n_head, n_kv_head, dropout) for _ in range(n_layer)])
+            self.ln_f = RMSNorm(n_embd)
+            cos, sin = rope_tables(n_embd // n_head, block_size)
+            # not persistent: recomputed from config, never stored in model.pt
+            self.register_buffer("rope_cos", cos, persistent=False)
+            self.register_buffer("rope_sin", sin, persistent=False)
         self.head = nn.Linear(n_embd, vocab_size, bias=False)
         self.head.weight = self.tok_emb.weight  # weight tying (standard GPT practice)
         # training-only label smoothing (see module docstring 2026-09-30
@@ -303,14 +453,30 @@ class GPT(nn.Module):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def forward(self, idx: torch.Tensor, targets: torch.Tensor | None = None,
-                return_hidden: bool = False):
+                 return_hidden: bool = False, cache: list[dict] | None = None):
+        """cache (arch="modern" only): one dict per block, filled/extended in
+        place -- used by generate() so each step only processes new tokens."""
         B, T = idx.shape
-        assert T <= self.block_size, f"sequence length {T} exceeds block_size {self.block_size}"
-        pos = torch.arange(T, device=idx.device).unsqueeze(0)
-        x = self.drop(self.tok_emb(idx) + self.pos_emb(pos))
-        key_padding_mask = idx == PAD
-        for block in self.blocks:
-            x = block(x, key_padding_mask)
+        if self.arch == "gpt2":
+            if cache is not None:
+                raise ValueError("KV cache is only implemented for arch='modern'")
+            assert T <= self.block_size, f"sequence length {T} exceeds block_size {self.block_size}"
+            pos = torch.arange(T, device=idx.device).unsqueeze(0)
+            x = self.drop(self.tok_emb(idx) + self.pos_emb(pos))
+            key_padding_mask = idx == PAD
+            for block in self.blocks:
+                x = block(x, key_padding_mask)
+        else:
+            past = cache[0]["k"].size(2) if cache and "k" in cache[0] else 0
+            assert past + T <= self.block_size, f"sequence length {past + T} exceeds block_size {self.block_size}"
+            x = self.drop(self.tok_emb(idx))
+            key_padding_mask = idx == PAD
+            if past:
+                key_padding_mask = torch.cat([cache[0]["pad"], key_padding_mask], dim=1)
+            if cache is not None:
+                cache[0]["pad"] = key_padding_mask
+            for i, block in enumerate(self.blocks):
+                x = block(x, key_padding_mask, self.rope_cos, self.rope_sin, None if cache is None else cache[i])
         x = self.ln_f(x)
         logits = self.head(x)
 
@@ -361,9 +527,24 @@ class GPT(nn.Module):
         """
         self.eval()
         prompt_length = idx.size(1)
+        cache, fed = None, 0      # fed = how many tokens of idx the KV cache already holds
         for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.block_size:]
-            logits, _ = self(idx_cond)
+            if self.arch == "modern":
+                full = cache is not None and cache[0]["k"].size(2) + idx.size(1) - fed > self.block_size
+                if cache is None or full:
+                    # (re)start the cache. The first time, keep as much
+                    # prompt as fits; when it fills up, restart on the last
+                    # half block so the next block_size/2 steps are cheap
+                    # appends again instead of a rebuild every step.
+                    keep = self.block_size - 1 if cache is None else self.block_size // 2
+                    cache = [{} for _ in self.blocks]
+                    logits, _ = self(idx[:, -max(1, keep):], cache=cache)
+                else:
+                    logits, _ = self(idx[:, fed:], cache=cache)
+                fed = idx.size(1)
+            else:
+                idx_cond = idx[:, -self.block_size:]
+                logits, _ = self(idx_cond)
             logits = logits[:, -1, :]
 
             if repetition_penalty != 1.0:
@@ -396,6 +577,14 @@ class GPT(nn.Module):
             if next_id.item() == EOS:
                 break
         return idx
+
+
+def gpt_from_config(vocab_size: int, config: dict, dropout: float | None = None) -> GPT:
+    """Build the GPT a config.json describes; configs written before the
+    modern arch existed have no "arch" key and load as gpt2."""
+    return GPT(vocab_size, config["block_size"], config["n_layer"], config["n_embd"], config["n_head"],
+               config.get("dropout", 0.0) if dropout is None else dropout,
+               arch=config.get("arch", "gpt2"), n_kv_head=config.get("n_kv_head"))
 
 
 # --- pretraining data: plain text -> next-token chunks -----------------
@@ -504,7 +693,8 @@ def _freeze_for_finetune(model: GPT, freeze_embeddings: bool, freeze_layers: int
     if freeze_layers < 0 or freeze_layers > len(model.blocks):
         raise ValueError(f"freeze_layers must be between 0 and n_layer={len(model.blocks)}, got {freeze_layers}")
     if freeze_embeddings:
-        for param in list(model.tok_emb.parameters()) + list(model.pos_emb.parameters()):
+        pos = list(model.pos_emb.parameters()) if model.pos_emb is not None else []
+        for param in list(model.tok_emb.parameters()) + pos:
             param.requires_grad = False
     for block in model.blocks[:freeze_layers]:
         for param in block.parameters():
@@ -664,8 +854,13 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
              n_head: int = 6, dropout: float = 0.1, lr: float = 3e-4, weight_decay: float = 0.01,
              vocab_size: int = 8000, val_split: float = 0.1, patience: int = 5,
              device: str | None = None, gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION,
-             checkpoint_every: int = 0, segmenter_dir: Path | None = None):
-    """segmenter_dir（可選，2026-12-25）：fine_segmenter 的模型資料夾（例如
+             checkpoint_every: int = 0, segmenter_dir: Path | None = None,
+             arch: str = "gpt2", n_kv_head: int | None = None):
+    """arch="modern"（2026-12-29）：RoPE＋RMSNorm＋SwiGLU＋GQA＋QK-norm，見 ModernAttention 上方說明；
+    n_kv_head 是 GQA 的 key/value 頭數（預設與 n_head 相同）。設定會寫進 config.json，
+    之後 finetune()/reply()/lora.py 都依 config 自動選對架構。
+
+    segmenter_dir（可選，2026-12-25）：fine_segmenter 的模型資料夾（例如
     tranning/segmenter_runs）。給了就讓 BPE 先依詞斷開再合併（見 bpe_tokenizer
     docstring），斷詞器與錯字統計會一起存進 out_dir/segmenter/，之後 finetune()
     會用它產生「像真實錯字」的訓練噪聲、reply() 會在推論前先糾正錯字。"""
@@ -691,7 +886,8 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
     train_loader = DataLoader(LMChunkDataset(train_ids, block_size), batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(LMChunkDataset(val_ids, block_size), batch_size=batch_size, shuffle=False)
 
-    model = GPT(tokenizer.vocab_size, block_size, n_layer, n_embd, n_head, dropout).to(device)
+    model = GPT(tokenizer.vocab_size, block_size, n_layer, n_embd, n_head, dropout,
+                arch=arch, n_kv_head=n_kv_head).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=2)
 
@@ -699,8 +895,10 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
     out_dir.mkdir(parents=True, exist_ok=True)
     config = {
         "block_size": block_size, "n_layer": n_layer, "n_embd": n_embd,
-        "n_head": n_head, "dropout": dropout,
+        "n_head": n_head, "dropout": dropout, "arch": arch,
     }
+    if arch == "modern":
+        config["n_kv_head"] = n_kv_head or n_head
 
     def save_checkpoint(ckpt_model, ckpt_history):
         ckpt_dir = out_dir / "checkpoint"
@@ -754,8 +952,7 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
     config = json.loads((pretrain_dir / "config.json").read_text(encoding="utf-8"))
     block_size = config["block_size"]
 
-    model = GPT(tokenizer.vocab_size, block_size, config["n_layer"], config["n_embd"],
-                config["n_head"], dropout).to(device)
+    model = gpt_from_config(tokenizer.vocab_size, config, dropout).to(device)
     model.load_state_dict(torch.load(pretrain_dir / "model.pt", map_location=device))
     model.label_smoothing = label_smoothing
     _freeze_for_finetune(model, freeze_embeddings, freeze_layers)
@@ -878,8 +1075,7 @@ def _load_gpt(out_dir: Path, device: str | None = None):
 
     tokenizer = BPETokenizer.load(out_dir)
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    model = GPT(tokenizer.vocab_size, config["block_size"], config["n_layer"],
-                config["n_embd"], config["n_head"], config.get("dropout", 0.0))
+    model = gpt_from_config(tokenizer.vocab_size, config)
     # map_location=device: loads straight onto whatever accelerator this
     # machine has (CUDA/XPU/CPU) instead of always landing on CPU first --
     # a checkpoint trained on one machine's NVIDIA card loads the same way
@@ -976,6 +1172,10 @@ def main():
     p_pre.add_argument("--n-embd", type=int, default=384)
     p_pre.add_argument("--n-head", type=int, default=6)
     p_pre.add_argument("--dropout", type=float, default=0.1)
+    p_pre.add_argument("--arch", choices=ARCHES, default="gpt2",
+                       help="modern: RoPE + RMSNorm + SwiGLU + GQA + QK-norm + KV cache (2026-12-29)")
+    p_pre.add_argument("--n-kv-head", type=int, default=None,
+                       help="--arch modern only: key/value heads for GQA (must divide --n-head; default = n_head)")
     p_pre.add_argument("--lr", type=float, default=3e-4)
     p_pre.add_argument("--weight-decay", type=float, default=0.01)
     p_pre.add_argument("--vocab-size", type=int, default=8000)
@@ -1055,7 +1255,7 @@ def main():
                   args.n_layer, args.n_embd, args.n_head, args.dropout, args.lr,
                   args.weight_decay, args.vocab_size, args.val_split, args.patience,
                   gpu_mem_fraction=gpu_mem_fraction, checkpoint_every=args.checkpoint_every,
-                  segmenter_dir=args.segmenter_dir)
+                  segmenter_dir=args.segmenter_dir, arch=args.arch, n_kv_head=args.n_kv_head)
     elif args.command == "finetune":
         gpu_mem_fraction = args.gpu_mem_fraction if args.gpu_mem_fraction > 0 else None
         finetune(args.data, args.pretrain_dir, args.out_dir, args.epochs, args.batch_size,

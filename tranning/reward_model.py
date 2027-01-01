@@ -44,7 +44,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from bpe_tokenizer import BPETokenizer, EOS, PAD, SEP
 from train_utils import EarlyStopper, plateau_scheduler
-from transformer_chat import GPT, DEFAULT_FINETUNE_DIR
+from transformer_chat import GPT, DEFAULT_FINETUNE_DIR, gpt_from_config
 
 DEFAULT_REWARD_DIR = Path(__file__).resolve().parent / "reward_runs"
 
@@ -145,8 +145,7 @@ def _load_base_gpt(base_dir: Path, device: str):
         return None
     tokenizer = BPETokenizer.load(base_dir)
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    gpt = GPT(tokenizer.vocab_size, config["block_size"], config["n_layer"],
-              config["n_embd"], config["n_head"], config.get("dropout", 0.0))
+    gpt = gpt_from_config(tokenizer.vocab_size, config)
     gpt.load_state_dict(torch.load(model_path, map_location=device))
     return gpt, tokenizer, config
 
@@ -238,8 +237,7 @@ def load_reward_model(out_dir: Path, device: str = "cpu"):
 
     tokenizer = BPETokenizer.load(out_dir)
     config = json.loads((out_dir / "config.json").read_text(encoding="utf-8"))
-    gpt = GPT(tokenizer.vocab_size, config["block_size"], config["n_layer"],
-              config["n_embd"], config["n_head"], config.get("dropout", 0.0))
+    gpt = gpt_from_config(tokenizer.vocab_size, config)
     model = RewardModel(gpt, config["n_embd"])
     model.load_state_dict(torch.load(out_dir / "reward_model.pt", map_location=device))
     model.to(device).eval()

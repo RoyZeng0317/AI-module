@@ -242,6 +242,17 @@ python tranning/leakage_check.py --data-dir data/dataset
 python tranning/kfold.py --source data/dataset/train --k 5
 python tranning/image_classifier_bnn.py --data-dir data/dataset/train --kfold 5 --epochs 30 --out-dir tranning/image_classifier_kfold_runs
 
+# 進階影像分類（見 to_do_list.md #68）：--arch feature_cnn|resnet_se|vit|vit_plain，--recipe basic|medium|strong
+python tranning/image_classifier_bnn.py --data-dir data/dataset --arch resnet_se --recipe medium --epochs 60 --out-dir tranning/image_classifier_resnet_runs
+python tranning/image_classifier_bnn.py --evaluate data/dataset/val --tta --out-dir tranning/image_classifier_resnet_runs   # 有 test/ 時改量 test，只量一次
+python tranning/image_classifier_bnn.py --heatmap photo.jpg --out-dir tranning/image_classifier_resnet_runs   # Grad-CAM／ViT 注意力
+# 傳統特徵（HOG、LBP、顏色）＋決策樹／隨機森林／梯度提升／SVM，k-fold 用分組避免洩漏
+python tranning/image_features.py --source data/dataset/train --kfold 5 --models all
+python tranning/image_features.py --data-dir data/dataset --models hist_gb --save --test
+# 文字：新式 Transformer（RoPE、RMSNorm、SwiGLU、GQA、QK-norm、KV 快取）；舊 checkpoint 照常載入
+python tranning/transformer_chat.py pretrain --corpus data/corpus_zh_starter.txt --arch modern --n-kv-head 2
+python tranning/compare_gpt_arch.py --corpus data/corpus_zh_starter.txt --device cuda --steps 3000
+
 # Transformer 多輪上下文 v2（見 to_do_list.md #50）：產生資料 → 訓練（需核准）→ 驗收
 python tranning/context_dialogues_v2.py --out-dir data/context_dialogues_v2 --tokenizer-dir tranning/gpt_chat_runs
 python tranning/context_training.py --train data/context_dialogues_v2/train.json --val data/context_dialogues_v2/val.json --source-dir tranning/gpt_chat_runs --out-dir tranning/gpt_context_runs/v3 --replay data/context_dialogues_v2/replay.json --replay-repeat 2 --epochs 8 --lr 1e-4 --freeze-layers 2
