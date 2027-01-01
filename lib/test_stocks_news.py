@@ -122,9 +122,10 @@ def test_answer_has_five_links_and_a_warning(folder, monkeypatch):
     monkeypatch.setattr(sn, "fetch", lambda *_: sn.parse(feed(*[story(t, url=f"https://news.google.com/{i}") for i, t in enumerate(titles)]),
                                                          "台積電", NOW - timedelta(days=8), NOW))
     monkeypatch.setattr(sn.stocks_predict, "report", lambda *_: (["預測 2026-12-30：上漲"], 0.6, {}))
+    monkeypatch.setattr(sn.stocks_predict, "advanced_lines", lambda *_: ["四個進階模型：上漲"])
     text = sn.answer("台積電可能走向", folder)
     assert text.count("https://news.google.com/") >= 5
-    assert "預測 2026-12-30" in text and "偏多的理由" in text and "偏空的理由" in text
+    assert "預測 2026-12-30" in text and "四個進階模型" in text and "偏多的理由" in text and "偏空的理由" in text
     assert "不要當成買賣訊號" in text and "不是投資建議" in text
 
 
@@ -134,6 +135,7 @@ def test_offline_news_and_broken_model_do_not_crash(folder, monkeypatch, error):
         raise error
     monkeypatch.setattr(sn, "fetch", fail)
     monkeypatch.setattr(sn.stocks_predict, "report", fail)
+    monkeypatch.setattr(sn.stocks_predict, "advanced_lines", lambda *_: [])
     text = sn.answer("2330會漲嗎", folder)
     assert "查不到" in text and "無法預測" in text
 
