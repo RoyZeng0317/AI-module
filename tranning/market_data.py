@@ -118,6 +118,14 @@ def parse(reply, now, keep_open=False):
     if now < session["end"]:
         today = pd.Timestamp(session["start"], unit="s", tz="UTC").tz_convert(zone).tz_localize(None).normalize()
         table.loc[table.index >= today, ["high", "low", "close", "adjusted", "volume"]] = np.nan
+    elif len(table) and np.isnan(table["close"].iloc[-1]) and meta["instrumentType"] not in ("FUTURE", "CURRENCY"):
+        # Yahoo 有時漏掉最後一天的收盤價（2026-12-29、12-31 的台股 ETF），收盤後的報價裡有
+        day = pd.Timestamp(meta.get("regularMarketTime", 0), unit="s", tz="UTC").tz_convert(zone).tz_localize(None).normalize()
+        if day == table.index[-1] and meta.get("regularMarketPrice"):
+            price = meta["regularMarketPrice"]
+            values = {"close": price, "adjusted": price, "high": meta.get("regularMarketDayHigh"), "low": meta.get("regularMarketDayLow"), "volume": meta.get("regularMarketVolume")}
+            for name, value in values.items():
+                table.iloc[-1, table.columns.get_loc(name)] = np.nan if value is None else value
     table = table[~table.index.duplicated(keep="last")]
     good = (table["close"] > 0) & (table["adjusted"] > 0)
     if keep_open:
@@ -183,20 +191,23 @@ def read_taifex(content):
 
 @lru_cache(maxsize=1)
 def taifex(today):
-    """附在專案裡的歷史，加上之後的日子。today 只是讓快取每十分鐘更新一次。"""
+    """附在專案裡的歷史，加上之後的日子；期交所連不上或拒絕連線時只用已經有的。today 只是讓快取每十分鐘更新一次。"""
     history = pd.read_csv(TAIFEX_FILE, encoding="utf-8-sig", parse_dates=["日期"])
     first, last = history["日期"].max() + pd.Timedelta(days=1), pd.Timestamp.now(tz="Asia/Taipei").tz_localize(None).normalize()
     parts = [history]
-    while first <= last:                              # 期交所一次最多查一個月
-        until = min(first + pd.Timedelta(days=27), last)
-        for contract in TAIFEX.values():
-            form = {"down_type": "1", "commodity_id": contract, "queryStartDate": f"{first:%Y/%m/%d}", "queryEndDate": f"{until:%Y/%m/%d}"}
-            request = urllib.request.Request(TAIFEX_URL, urllib.parse.urlencode(form).encode(), {"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(request, timeout=20) as answer:
-                content = answer.read()
-            if not content.lstrip().startswith(b"<"):      # 還沒有資料時回傳網頁
-                parts.append(read_taifex(content))
-        first = until + pd.Timedelta(days=1)
+    try:
+        while first <= last:                              # 期交所一次最多查一個月
+            until = min(first + pd.Timedelta(days=27), last)
+            for contract in TAIFEX.values():
+                form = {"down_type": "1", "commodity_id": contract, "queryStartDate": f"{first:%Y/%m/%d}", "queryEndDate": f"{until:%Y/%m/%d}"}
+                request = urllib.request.Request(TAIFEX_URL, urllib.parse.urlencode(form).encode(), {"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(request, timeout=20) as answer:
+                    content = answer.read()
+                if not content.lstrip().startswith(b"<"):      # 還沒有資料時回傳網頁
+                    parts.append(read_taifex(content))
+            first = until + pd.Timedelta(days=1)
+    except (OSError, ValueError) as error:
+        print(f"期交所連不上，只用已經有的資料（{type(error).__name__}）")
     return pd.concat(parts).drop_duplicates(["日期", "契約"], keep="last")
 
 
@@ -262,10 +273,7 @@ def fetch_signals(market, start=START):
         raise SystemExit("無法下載外部市場的資料：" + "；".join(f"{s} {e}" for s, e in bad.items()))
     signals = {s: table for s, (table, _) in good.items()}
     if "night" in MARKETS[market]:
-        try:
-            signals[MARKETS[market]["night"]] = fetch_taifex(MARKETS[market]["night"], start)[0]
-        except (OSError, ValueError) as error:       # 沒有夜盤也能預測，只是比較不準
-            print(f"期交所連不上，這次不用台指期夜盤（{type(error).__name__}）")
+        signals[MARKETS[market]["night"]] = fetch_taifex(MARKETS[market]["night"], start)[0]     # 缺最近的夜盤也能預測，只是比較不準
     return signals
 
 

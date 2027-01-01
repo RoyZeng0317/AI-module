@@ -97,6 +97,36 @@ def test_taifex_rolls_without_fake_moves_and_night_belongs_to_next_day():
         md.read_taifex(b"a,b\n1,2")
 
 
+def test_missing_last_close_is_taken_from_the_quote():
+    import json
+    days = [1798592400, 1798678800]                                    # 台北 12/30、12/31 09:00
+    bars = {"open": [90.5, None], "high": [91.7, None], "low": [89.8, None], "close": [91.5, None], "volume": [7, None]}
+    meta = {"exchangeTimezoneName": "Asia/Taipei", "instrumentType": "ETF", "regularMarketTime": 1798695001, "regularMarketPrice": 90.9,
+            "regularMarketDayHigh": 91.35, "regularMarketDayLow": 89.95, "regularMarketVolume": 5,
+            "currentTradingPeriod": {"regular": {"start": days[1], "end": 1798695000}}}
+    reply = json.dumps({"chart": {"result": [{"meta": meta, "timestamp": days, "indicators": {"quote": [bars]}}]}})
+    assert md.parse(reply, 1798700000)[0]["close"].tolist() == [91.5, 90.9]
+    assert md.parse(reply, 1798690000)[0]["close"].tolist() == [91.5]      # 還沒收盤，不能拿盤中價
+    meta["regularMarketTime"] = days[0]
+    assert len(md.parse(json.dumps({"chart": {"result": [{"meta": meta, "timestamp": days, "indicators": {"quote": [bars]}}]}}), 1798700000)[0]) == 1
+
+
+@pytest.mark.parametrize("message, symbol", [("美股會漲嗎", "^GSPC"), ("日股明天會漲嗎", "^N225"), ("日股豐田會漲嗎", "7203.T"), ("美股NVDA會漲嗎", "NVDA")])
+def test_asking_about_a_whole_market(message, symbol):
+    assert mm.asked_symbol(message) == symbol
+
+
+def test_taifex_refusing_falls_back_to_saved_days(monkeypatch):
+    def refuse(*_, **__):
+        raise md.urllib.error.HTTPError("x", 403, "Forbidden", None, None)
+
+    monkeypatch.setattr(md.urllib.request, "urlopen", refuse)
+    md.taifex.cache_clear()
+    table, kind = md.fetch_taifex("TXF.TW")
+    md.taifex.cache_clear()
+    assert kind == "FUTURE" and table["close"].iloc[-1] > 0 and table.index[-1] >= pd.Timestamp("2026-12-31")
+
+
 def test_works_without_night_session(world):
     days, signals, stocks = world
     table = md.make_table("9002.TW", stocks["9002.TW"], signals)
@@ -196,13 +226,14 @@ def test_asked_symbol(text, symbol):
 
 @pytest.mark.parametrize("text, symbol", [
     ("台股2603會漲嗎", "2603.TW"), ("台股長榮會漲嗎", "2603.TW"), ("2330.T 會漲嗎", "2330.T"), ("台積電ADR會漲嗎", "TSM"),
-    ("台股會漲嗎", None), ("大盤可能走向", None), ("2330會漲嗎", None), ("2330.TW會漲嗎", None)])
+    ("台股會漲嗎", "^TWII"), ("大盤可能走向", "^TWII"), ("2330會漲嗎", None), ("2330.TW會漲嗎", None)])
 def test_chat_picks_the_right_market(text, symbol, monkeypatch):
     import stocks_news
     asked = []
     monkeypatch.setattr(mm, "lines_for", lambda s: asked.append(s) or ["預測"])
     monkeypatch.setattr(stocks_news, "known_stocks", lambda *a: {"2330": "台積電"})
     monkeypatch.setattr(stocks_news, "news_lines", lambda *a, **k: ["新聞"])
+    monkeypatch.setattr(stocks_news, "newer_lines", lambda *a: None)
     monkeypatch.setattr(stocks_news.stocks_predict, "report", lambda *a: [["Excel"]])
     monkeypatch.setattr(stocks_news.stocks_predict, "advanced_lines", lambda *a: [])
     assert stocks_news.answer(text) and asked == ([symbol] if symbol else [])

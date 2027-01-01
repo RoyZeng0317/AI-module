@@ -7,7 +7,7 @@ Run:
 Then open http://localhost:8080/
 """
 
-import asyncio, io, json, os, sys, time, wave
+import asyncio, io, json, os, re, sys, time, wave
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -788,7 +788,8 @@ async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, u
 
     # 用量算輸入+輸出的字元總和，比較貼近實際運算量——sinco 是字元級模型，
     # 沒有 subword/BPE token 這種單位（見 usage_store.py 開頭說明）。
-    usage_store.add_usage(usage_id, len(payload.message) + len(reply))
+    # 網址不算：一則新聞的連結就有幾百字，問七、八次股票就會用完一天的量。
+    usage_store.add_usage(usage_id, len(payload.message) + len(re.sub(r"(\]\(<?)https?://[^\s)>]*", r"\1", reply)))
 
     if conversation_id is not None:
         if use_gemma:
