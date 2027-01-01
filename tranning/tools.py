@@ -1149,7 +1149,7 @@ def web_fallback(message: str, history: list[tuple[str, str]] | None = None) -> 
         "This needs an online lookup, but I could not find reliable results. The connection may be down. Try other words, or type 'search' and a topic.")
 
 
-def route_reply(message: str) -> tuple[str, str] | None:
+def route_reply(message: str, public: bool = False) -> tuple[str, str] | None:
     """Return (reason, reply) for weather/search/calculus-shaped messages,
     else None.
 
@@ -1157,6 +1157,9 @@ def route_reply(message: str) -> tuple[str, str] | None:
     matched) so callers can show a real trace of the decision instead of a
     generic label — still just reporting what really happened, not a
     fabricated reasoning chain.
+
+    public=True 是給外人用的版本：訊息裡的路徑與網址都不讀（別人能指定這台電腦或內部網路的位置），
+    不執行白名單指令，查到的內容也不存成候選訓練資料。
     """
     global _last_quiz_problem
 
@@ -1214,6 +1217,9 @@ def route_reply(message: str) -> tuple[str, str] | None:
             return reason, "抱歉，台股行情查詢暫時失敗，請稍後再試。"
 
     image_source = _image_source_if_requested(message)
+    if image_source is not None and public:
+        return "公開版不讀訊息裡的圖片路徑或網址", _bilingual(
+            lang, "請到「影像辨識」頁面放上照片，我就能幫你看。", "Please add the photo on the image page and I will take a look.")
     if image_source is not None:
         reason = f'偵測到圖片辨識請求，來源「{image_source}」，呼叫本機 YOLO 模型（web/backend/detector.py）'
         return reason, recognize_image(image_source, lang=lang)
@@ -1227,7 +1233,7 @@ def route_reply(message: str) -> tuple[str, str] | None:
         )
         return reason, (result or not_found)
 
-    command_key = terminal_exec.detect_command(message)
+    command_key = None if public else terminal_exec.detect_command(message)
     if command_key is not None:
         argv, _timeout = terminal_exec.WHITELISTED_COMMANDS[command_key]
         cmd_display = " ".join(argv)
@@ -1245,7 +1251,7 @@ def route_reply(message: str) -> tuple[str, str] | None:
             reply += f"\n{_bilingual(lang, '錯誤輸出', 'stderr')}：\n```\n{stderr.strip()}\n```"
         return reason, reply
 
-    if terminal_exec.looks_like_execution_request(message):
+    if not public and terminal_exec.looks_like_execution_request(message):
         reason = "偵測到指令執行請求，但沒有比對到白名單裡的任何指令"
         available = "、".join(sorted(terminal_exec.WHITELISTED_COMMANDS))
         reply = _bilingual(
@@ -1363,7 +1369,7 @@ def route_reply(message: str) -> tuple[str, str] | None:
         result, source = _lookup(subject, lang=lang, fresh=True) if fresh else _lookup(subject, lang=lang, question=message)
         reason = f'比對到搜尋句型，查詢主題「{subject}」，查詢 {_SOURCE_LABELS[source]}'
         # 會過期的內容（新聞、價格）與多網頁摘錄不能拿去當訓練資料背起來
-        if result is not None and not fresh and source != "general_search":
+        if result is not None and not fresh and not public and source != "general_search":
             auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
         not_found = _bilingual(
             lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results.'
@@ -1385,7 +1391,7 @@ def route_reply(message: str) -> tuple[str, str] | None:
             if result is None:
                 return "知識查詢沒有取得可靠資料", _bilingual(lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。請補充背景或稍後重試。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results. Please add context or try later.')
             reason = f'沒有比對到現成訓練回覆，判斷為知識詢問句型，主題「{subject}」，自動查詢 {_SOURCE_LABELS[source]}'
-            if source != "general_search":
+            if not public and source != "general_search":
                 auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
                 reason += " 並存為候選訓練資料（/learn 審核）"
             return reason, _with_more_sources(result, source, message, lang)

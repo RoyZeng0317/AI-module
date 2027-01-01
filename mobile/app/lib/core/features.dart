@@ -63,7 +63,7 @@ final features = <Feature>[
     icon: Icons.videocam_rounded,
     color: Color(0xFF84C9F2),
     route: '/ws/live',
-    page: (server, _) => LiveQaScreen(server: server),
+    page: (server, chat) => LiveQaScreen(server: server, cookie: chat.app.api?.cookie ?? ''),
   ),
   Feature(
     id: 'voice',

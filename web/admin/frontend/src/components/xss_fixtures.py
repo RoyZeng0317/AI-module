@@ -50,7 +50,7 @@ def load_renderer(path):
     nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names or
              isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in n.targets)]
     ns = {"_re": re, "document": SimpleNamespace(createElement=Element), "create_proxy": lambda f:f,
-          "_state": {}, "_close_open_menu":lambda:None, "_make_command_pick_handler": lambda i:lambda e:None}
+          "_state": {}, "_is_admin": lambda: True, "_close_open_menu":lambda:None, "_make_command_pick_handler": lambda i:lambda e:None}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), ns)
     return ns
 

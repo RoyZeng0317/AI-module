@@ -41,6 +41,7 @@ USAGE_URL = _api_url("api/usage")
 DETECT_URL = _api_url("api/detect")
 COMMANDS_URL = _api_url("api/commands")
 ADMIN_URL = _api_url("api/admin")
+ACCOUNT_URL = _api_url("api/account")
 DETECT_INTERVAL_MS = 500
 CAPTURE_WIDTH = 640
 PHOTO_MAX_SIDE = 1280
@@ -117,6 +118,7 @@ ICONS = {
         "memory": "M21.33,12.91C21.42,14.46 20.71,15.95 19.44,16.86L20.21,18.35C20.44,18.8 20.47,19.33 20.27,19.8C20.08,20.27 19.69,20.64 19.21,20.8L18.42,21.05C18.25,21.11 18.06,21.14 17.88,21.14C17.37,21.14 16.89,20.91 16.56,20.5L14.44,18C13.55,17.85 12.71,17.47 12,16.9C11.5,17.05 11,17.13 10.5,17.13C9.62,17.13 8.74,16.86 8,16.34C7.47,16.5 6.93,16.57 6.38,16.56C5.59,16.57 4.81,16.41 4.08,16.11C2.65,15.47 1.7,14.07 1.65,12.5C1.57,11.78 1.69,11.05 2,10.39C1.71,9.64 1.68,8.82 1.93,8.06C2.3,7.11 3,6.32 3.87,5.82C4.45,4.13 6.08,3 7.87,3.12C9.47,1.62 11.92,1.46 13.7,2.75C14.12,2.64 14.56,2.58 15,2.58C16.36,2.55 17.65,3.15 18.5,4.22C20.54,4.75 22,6.57 22.08,8.69C22.13,9.8 21.83,10.89 21.22,11.82C21.29,12.18 21.33,12.54 21.33,12.91M16.33,11.5C16.9,11.57 17.35,12 17.35,12.57A1,1 0 0,1 16.35,13.57H15.72C15.4,14.47 14.84,15.26 14.1,15.86C14.35,15.95 14.61,16 14.87,16.07C20,16 19.4,12.87 19.4,12.82C19.34,11.39 18.14,10.27 16.71,10.33A1,1 0 0,1 15.71,9.33A1,1 0 0,1 16.71,8.33C17.94,8.36 19.12,8.82 20.04,9.63C20.09,9.34 20.12,9.04 20.12,8.74C20.06,7.5 19.5,6.42 17.25,6.21C16,3.25 12.85,4.89 12.85,5.81V5.81C12.82,6.04 13.06,6.53 13.1,6.56A1,1 0 0,1 14.1,7.56C14.1,8.11 13.65,8.56 13.1,8.56V8.56C12.57,8.54 12.07,8.34 11.67,8C11.19,8.31 10.64,8.5 10.07,8.56V8.56C9.5,8.61 9.03,8.21 9,7.66C8.92,7.1 9.33,6.61 9.88,6.56C10.04,6.54 10.82,6.42 10.82,5.79V5.79C10.82,5.13 11.07,4.5 11.5,4C10.58,3.75 9.59,4.08 8.59,5.29C6.75,5 6,5.25 5.45,7.2C4.5,7.67 4,8 3.78,9C4.86,8.78 5.97,8.87 7,9.25C7.5,9.44 7.78,10 7.59,10.54C7.4,11.06 6.82,11.32 6.3,11.13C5.57,10.81 4.75,10.79 4,11.07C3.68,11.34 3.68,11.9 3.68,12.34C3.68,13.08 4.05,13.77 4.68,14.17C5.21,14.44 5.8,14.58 6.39,14.57C6.24,14.31 6.11,14.04 6,13.76C5.81,13.22 6.1,12.63 6.64,12.44C7.18,12.25 7.77,12.54 7.96,13.08C8.36,14.22 9.38,15 10.58,15.13C11.95,15.06 13.17,14.25 13.77,13C14,11.62 15.11,11.5 16.33,11.5M18.33,18.97L17.71,17.67L17,17.83L18,19.08L18.33,18.97M13.68,10.36C13.7,9.83 13.3,9.38 12.77,9.33C12.06,9.29 11.37,9.53 10.84,10C10.27,10.58 9.97,11.38 10,12.19A1,1 0 0,0 11,13.19C11.57,13.19 12,12.74 12,12.19C12,11.92 12.07,11.65 12.23,11.43C12.35,11.33 12.5,11.28 12.66,11.28C13.21,11.31 13.68,10.9 13.68,10.36Z",
         "learn": "M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z",
         "membership": "M12,1L9,9L1,12L9,15L12,23L15,15L23,12L15,9L12,1Z",
+        "account": "M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z",
         "admin": "M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z",
         "dots": "M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z",
         "menu": "M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z",
@@ -170,16 +172,61 @@ def icon_button(icon_key, label, on_click=None, btn_id=None, cls="nav-item", **e
 # API 呼叫
 # ═══════════════════════════════════════════════════════════════
 
+class ApiError(Exception):
+    """後端說明了原因；訊息可以直接顯示給使用者看。"""
+
+
+def _is_admin():
+    return _state["role"] == "admin"
+
+
+def _why(exc):
+    """錯誤原因。使用者版只顯示看得懂、能處理的說明；技術細節留在瀏覽器主控台。"""
+    if _is_admin() or isinstance(exc, ApiError):
+        return str(exc)
+    console.error(str(exc))
+    return "Sinco 暫時沒有回應，請稍後再試一次"
+
+
+async def _api(method, url, body=None):
+    opts = {"method": method}
+    if body is not None:
+        opts["headers"] = {"Content-Type": "application/json"}
+        opts["body"] = _json.dumps(body)
+    return await _read_api(await window.fetch(url, _js_opts(opts)))
+
+
+async def _read_api(resp):
+    # resp.json() 回傳的是包著 JS 物件的 JsProxy，不是 Python dict——JsProxy 沒有 .get()。
+    # .to_py() 遞迴轉成真正的 Python dict/list，呼叫端的 .get()/["key"] 才會如預期運作。
+    try:
+        data = (await resp.json()).to_py()
+    except Exception:
+        data = {}  # 反向代理的錯誤頁不是 JSON
+    if resp.ok:
+        return data
+    if resp.status == 401 and _state["role"]:
+        window.location.reload()  # 登入過期：重新整理就會回到登入畫面
+    detail = data.get("detail") if isinstance(data, dict) else None
+    if isinstance(detail, str):
+        raise ApiError(detail)
+    raise Exception(f"HTTP {resp.status}")
+
+
 async def api_get(url):
-    resp = await window.fetch(url, _js_opts({}))
-    # resp.json() 回傳的是包著 JS 物件的 JsProxy，不是 Python dict——JsProxy
-    # 沒有 .get()（除非包的是 JS Map），呼叫 data.get(...) 會直接
-    # AttributeError: get。.to_py() 遞迴轉成真正的 Python dict/list，下面
-    # 跟其他呼叫端的 .get()/["key"] 才會如預期運作。
-    data = (await resp.json()).to_py()
-    if not resp.ok:
-        raise Exception(data.get("detail", f"HTTP {resp.status}"))
-    return data
+    return await _api("GET", url)
+
+
+async def api_post(url, body):
+    return await _api("POST", url, body)
+
+
+async def api_patch(url, body):
+    return await _api("PATCH", url, body)
+
+
+async def api_delete(url):
+    return await _api("DELETE", url)
 
 
 def _js_opts(opts):
@@ -193,38 +240,6 @@ def _js_opts(opts):
     # Python dict 傳給 window.fetch()，送出去的其實一直都是 GET
     # ——包括原本 /api/chat 的送出訊息，不是這次新增對話紀錄功能才有的問題。
     return to_js(opts, dict_converter=Object.fromEntries)
-
-
-async def api_post(url, body):
-    resp = await window.fetch(url, _js_opts({
-        "method": "POST",
-        "headers": {"Content-Type": "application/json"},
-        "body": _json.dumps(body),
-    }))
-    data = (await resp.json()).to_py()
-    if not resp.ok:
-        raise Exception(data.get("detail", f"HTTP {resp.status}"))
-    return data
-
-
-async def api_patch(url, body):
-    resp = await window.fetch(url, _js_opts({
-        "method": "PATCH",
-        "headers": {"Content-Type": "application/json"},
-        "body": _json.dumps(body),
-    }))
-    data = (await resp.json()).to_py()
-    if not resp.ok:
-        raise Exception(data.get("detail", f"HTTP {resp.status}"))
-    return data
-
-
-async def api_delete(url):
-    resp = await window.fetch(url, _js_opts({"method": "DELETE"}))
-    data = (await resp.json()).to_py()
-    if not resp.ok:
-        raise Exception(data.get("detail", f"HTTP {resp.status}"))
-    return data
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -410,6 +425,9 @@ def render_markdown(text):
 # 全域狀態
 # ═══════════════════════════════════════════════════════════════
 _state = {
+    # 登入後由後端決定："admin" 看到全部功能，"user" 是對外公開的使用者版，None 是還沒登入。
+    "role": None,
+    "name": "",
     "stream": None,
     "loop_handle": None,
     "in_flight": False,
@@ -536,8 +554,9 @@ def _render_greeting():
     online = _state["online"]
     hour = window.Date.new().getHours()
     hello = "還沒睡？" if hour < 5 else "早安，" if hour < 11 else "午安，" if hour < 18 else "晚安，"
-    _dom["greeting"].textContent = (f"{hello}想做什麼？" if online else "正在連線…" if online is None else "Sinco 還在睡")
-    _dom["greeting_hint"].textContent = ("連不上後端。請確認 web/backend/app.py 正在執行。" if online is False
+    _dom["greeting"].textContent = (f"{hello}想做什麼？" if online else "正在叫醒 Sinco…" if online is None else "Sinco 還在睡")
+    asleep = "連不上後端。請確認 web/backend/app.py 正在執行。" if _is_admin() else "休息一下，醒來後這裡會自己更新"
+    _dom["greeting_hint"].textContent = (asleep if online is False
                                          else "可以直接問，或從下面挑一個功能")
     _dom["home_ask"].hidden = online is False
     _dom["home_retry"].hidden = online is not False
@@ -546,7 +565,7 @@ def _render_greeting():
 
 async def refresh_home():
     if _state["online"] and _state["page"] == "home":
-        await asyncio.gather(_refresh_usage(), _refresh_gpu(), _refresh_notices())
+        await asyncio.gather(_refresh_usage(), _refresh_notices(), *([_refresh_gpu()] if _is_admin() else []))
 
 
 def _set_meter(name, label, value, ratio=None):
@@ -562,7 +581,7 @@ async def _refresh_usage():
     try:
         usage = await api_get(USAGE_URL)
     except Exception as exc:
-        _set_meter("usage", "對話額度", "查詢失敗")
+        _set_meter("usage", "對話額度", "查詢失敗" if _is_admin() else "稍後更新")
         console.error(f"usage failed: {exc}")
         return
     used, limit = usage["chars_used"], usage["char_limit"]
@@ -605,6 +624,16 @@ def _ago(iso):
     return f"{int(minutes / 1440)} 天前"
 
 
+def _seen_notices(mark=None):
+    """使用者版的已讀時間記在這台裝置上；後端那份已讀是全站共用的，只有管理員能改。"""
+    try:
+        if mark:
+            window.localStorage.setItem("sinco-notices-seen", mark)
+        return str(window.localStorage.getItem("sinco-notices-seen") or "")
+    except Exception:  # 瀏覽器禁止儲存
+        return mark or ""
+
+
 def _render_notices(notices):
     box = _dom["notices"]
     box.textContent = ""
@@ -620,13 +649,17 @@ def _render_notices(notices):
 
 async def _refresh_notices(mark_read=False):
     try:
-        if mark_read:
+        if mark_read and _is_admin():
             await api_post(f"{NOTIFY_URL}/mark_all_read", {})
-        _render_notices(await api_get(NOTIFY_URL))
+        notices = await api_get(NOTIFY_URL)
+        if not _is_admin():
+            seen = _seen_notices(notices[0]["created_at"] if mark_read and notices else None)
+            notices = [{**notice, "read": notice["created_at"] <= seen} for notice in notices]
+        _render_notices(notices)
     except Exception as exc:
         console.error(f"notifications failed: {exc}")
         if mark_read:
-            toast(f"沒有標成已讀：{exc}")
+            toast(f"沒有標成已讀：{_why(exc)}")
 
 
 async def ask_from_home(text):
@@ -642,7 +675,7 @@ async def ask_from_home(text):
             await new_conversation()
     except Exception as exc:
         _dom["chat_input"].value = text
-        toast(f"沒有送出：{exc}")
+        toast(f"沒有送出：{_why(exc)}")
         return
     await send_chat(text)
 
@@ -677,7 +710,7 @@ def start_camera():
                 "video": True, "audio": False,
             }))
         except Exception as exc:
-            results_el.textContent = f"相機錯誤：{exc}"
+            results_el.textContent = f"相機錯誤：{exc}" if _is_admin() else "打不開相機，請確認有允許這個網頁使用相機"
             return
 
         if _state["page"] != "vision" or _state["stream"]:
@@ -698,7 +731,7 @@ def start_camera():
         toggle_btn.innerHTML = f'{ICONS["cameraOff"]}<span>關閉相機</span>'
         toggle_btn.classList.add("is-active")
         _dom["snap_btn"].hidden = False
-        results_el.textContent = "連線中…"
+        results_el.textContent = "準備中…"
 
         _open_detect_socket(_dom["conf_slider"].value)
 
@@ -744,7 +777,7 @@ def _open_detect_socket(conf):
 
     def _on_open(_evt):
         _state["ws_ready"] = True
-        _dom["results"].textContent = "偵測中…"
+        _dom["results"].textContent = "正在看…"
 
     def _on_message(evt):
         if _state["stream"] is None:
@@ -758,7 +791,7 @@ def _open_detect_socket(conf):
 
         import time
         t0 = _state.get("last_send_ts")
-        if t0 is not None:
+        if t0 is not None and _is_admin():
             _dom["latency"].textContent = f"{round(time.time() * 1000 - t0)} ms"
 
         overlay = _dom["overlay"]
@@ -773,7 +806,7 @@ def _open_detect_socket(conf):
 
     def _on_error(_evt):
         console.error("detect ws error")
-        _dom["results"].textContent = "偵測連線發生錯誤"
+        _dom["results"].textContent = "偵測連線發生錯誤" if _is_admin() else "畫面中斷了，請關閉相機再開一次"
 
     ws.addEventListener("open", create_proxy(_on_open))
     ws.addEventListener("message", create_proxy(_on_message))
@@ -867,13 +900,13 @@ async def capture_and_send():
         ws.send(buf)
     except Exception as exc:
         _state["in_flight"] = False
-        _dom["results"].textContent = f"偵測錯誤：{exc}"
+        _dom["results"].textContent = f"偵測錯誤：{_why(exc)}"
 
 
 def _draw_detections(data, ctx, overlay, results_el):
     ctx.clearRect(0, 0, overlay.width, overlay.height)
     if data.get("error"):
-        results_el.textContent = data["error"]
+        results_el.textContent = "讀不出這張圖片，請換一張" if data["error"] == "could not decode image" else data["error"]
         return
     if not data.get("width") or not data.get("height"):
         return
@@ -896,7 +929,7 @@ def _draw_detections(data, ctx, overlay, results_el):
 
         ctx.strokeStyle = "#84c9f2"
         ctx.strokeRect(x, y, w, h)
-        tag = f'{label} {det["confidence"] * 100:.0f}%'
+        tag = f'{label} {det["confidence"] * 100:.0f}%' if _is_admin() else label
         tw = ctx.measureText(tag).width
         top = max(0, y - size - 6)
         ctx.fillStyle = "#84c9f2"
@@ -909,7 +942,8 @@ def _draw_detections(data, ctx, overlay, results_el):
         chip = el("span", cls="chip", html=f'<span class="dot"></span>{_escape(str(lbl))} × {_escape(str(n))}')
         results_el.appendChild(chip)
     if not counts:
-        results_el.textContent = ("沒有認出畫面裡的東西。換一張清楚、主體大一點的照片，或把信心門檻調低再試。"
+        tip = "，或把信心門檻調低再試。" if _is_admin() else "再試。"
+        results_el.textContent = (f"沒有認出畫面裡的東西。換一張清楚、主體大一點的照片{tip}"
                                   if _state["photo"] is not None else "沒有偵測到物件")
 
 
@@ -960,19 +994,17 @@ async def detect_photo():
     job, blob, stage = _state["photo_job"], _state["photo"], _dom["stage"]
     form = window.FormData.new()
     form.append("frame", blob, "photo.jpg")
-    _dom["results"].textContent = "辨識中…（第一次使用要下載模型，會比較久）"
+    _dom["results"].textContent = "辨識中…（第一次使用要下載模型，會比較久）" if _is_admin() else "正在看這張照片…"
     stage.classList.add("is-busy")
     try:
         resp = await window.fetch(f"{DETECT_URL}?conf={_dom['conf_slider'].value}", _js_opts({"method": "POST", "body": form}))
-        if not resp.ok:
-            raise Exception(f"HTTP {resp.status}")
-        data = (await resp.json()).to_py()
+        data = await _read_api(resp)
         if job == _state["photo_job"]:
             overlay = _dom["overlay"]
             _draw_detections(data, overlay.getContext("2d"), overlay, _dom["results"])
     except Exception as exc:
         if job == _state["photo_job"]:
-            _dom["results"].textContent = f"辨識失敗：{exc}"
+            _dom["results"].textContent = f"辨識失敗：{_why(exc)}"
     finally:
         if job == _state["photo_job"] or _state["photo"] is None:
             stage.classList.remove("is-busy")
@@ -1026,7 +1058,7 @@ def _build_message_element(role, content):
         bubble.innerHTML = render_markdown(content)
         bubble.setAttribute("data-raw-md", content)
         wrapper.appendChild(bubble)
-        copy_btn = el("button", cls="msg-copy-btn", title="複製 Markdown 原始碼", html=ICONS["copy"])
+        copy_btn = el("button", cls="msg-copy-btn", title="複製", html=ICONS["copy"])
         copy_btn.setAttribute("type", "button")
 
         def _on_copy(_e, b=bubble, btn=copy_btn):
@@ -1084,7 +1116,7 @@ async def send_chat(text):
     try:
         await _send_chat_once(text)
     except Exception as exc:
-        _append_chat("assistant", f"訊息未送出：{exc}。請稍後重試。")
+        _append_chat("assistant", f"訊息未送出：{_why(exc)}")
         _dom["chat_input"].value = text
     finally:
         _state["chat_busy"] = False
@@ -1133,7 +1165,7 @@ async def _send_chat_once(text):
     if text.startswith("/"):
         name, _, arg = text[1:].partition(" ")
         name, arg = name.strip().lower(), arg.strip()
-        if name in _FRONTEND_ONLY_COMMANDS:
+        if name in (_FRONTEND_ONLY_COMMANDS if _is_admin() else _PUBLIC_COMMANDS):
             _dom["chat_input"].value = ""
             _dom["chat_input"].style.height = "auto"
             handled, reply = await _run_frontend_command(name, arg)
@@ -1182,11 +1214,11 @@ async def _send_chat_once(text):
         await refresh_history_list()
         asyncio.ensure_future(refresh_admin_usage())
     except Exception as exc:
-        pending.textContent = f"錯誤：{exc}"
+        pending.textContent = f"錯誤：{exc}" if _is_admin() else _why(exc)
         pending.setAttribute("data-raw-md", pending.textContent)
         pending.classList.remove("is-pending")
         if not pending.isConnected:
-            toast(f"「{text[:20]}」沒有得到回答：{exc}")  # 已經切到別的對話，不動那邊的草稿
+            toast(f"「{text[:20]}」沒有得到回答：{_why(exc)}")  # 已經切到別的對話，不動那邊的草稿
         elif not _dom["chat_input"].value:
             _dom["chat_input"].value = text
     finally:
@@ -1541,6 +1573,7 @@ def export_conversation_markdown():
 # ═══════════════════════════════════════════════════════════════
 
 _FRONTEND_ONLY_COMMANDS = {"model", "character", "clear", "chat", "conversations", "help"}
+_PUBLIC_COMMANDS = {"clear", "chat", "help"}
 
 
 def _model_modes():
@@ -1665,6 +1698,9 @@ async def _run_conversations_command(arg):
 
 
 def _run_help_command():
+    if not _is_admin():
+        return ("直接打字問我就可以，例如天氣、股市、名詞解釋、數學題，或寫一段程式。\n\n"
+                "- /clear　清空目前畫面\n- /chat　把這段對話存成檔案\n- /help　顯示這個說明")
     all_commands = (_state.get("commands") or {}).get("commands") or []
     known_backend = {"open", "preview", "memory", "learn", "resume"}
     extra = sorted(set(all_commands) - _FRONTEND_ONLY_COMMANDS - known_backend)
@@ -1895,7 +1931,8 @@ def _build_sidebar():
         _dom["nav"][page] = icon_button(icon, label, on_click=lambda _e, name=page: go(name))
         nav.appendChild(_dom["nav"][page])
     nav.appendChild(icon_button("settings", "設定", on_click=lambda _: toggle_settings_modal(), btn_id="settingsBtn"))
-    nav.appendChild(icon_button("admin", "管理員", on_click=lambda _: toggle_admin_modal(), btn_id="adminBtn"))
+    if _is_admin():
+        nav.appendChild(icon_button("admin", "管理員", on_click=lambda _: toggle_admin_modal(), btn_id="adminBtn"))
     aside.appendChild(nav)
 
     # ── 對話紀錄（conversation_store.py 的真實存檔） ──
@@ -1906,7 +1943,7 @@ def _build_sidebar():
         try:
             await new_conversation()
         except Exception as exc:
-            toast(f"無法新增對話：{exc}")
+            toast(f"無法新增對話：{_why(exc)}")
 
     history_section.appendChild(icon_button(
         "plus", "新對話", on_click=lambda _: asyncio.ensure_future(_new_chat()), cls="btn-gel", btn_id="btnNewChat"))
@@ -1935,15 +1972,20 @@ def _build_sidebar():
         tools.appendChild(icon_button(icon, label, on_click=lambda _e, run=action: run(), btn_id=btn_id))
 
     footer = el("div", cls="sidebar-footer")
-    footer.appendChild(tools)
-    footer.appendChild(usage_widget)
+    if _is_admin():
+        footer.appendChild(tools)
+        footer.appendChild(usage_widget)
+    else:
+        footer.appendChild(icon_button("account", _state["name"], on_click=lambda _: toggle_settings_modal(), btn_id="accountBtn",
+                                       title="我的帳號"))
     pill = el("button", cls="status-pill", id="statusPill", type="button", title="點一下重新檢查連線", data_state="checking")
     pill.appendChild(el("span", cls="status-dot"))
     status_text = el("span", id="statusText", text="連線中…", role="status")
     pill.appendChild(status_text)
     pill.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(check_health())))
     _dom["status_pill"], _dom["status_text"] = pill, status_text
-    footer.appendChild(pill)
+    if _is_admin():
+        footer.appendChild(pill)
     credit = el("div", cls="sidebar-credit", text="© Author: Roy Zeng · ")
     credit.appendChild(el("a", text="IP Geolocation by DB-IP", href="https://db-ip.com", target="_blank", rel="noopener noreferrer"))
     footer.appendChild(credit)
@@ -1977,7 +2019,7 @@ def _toggle_box(box, focus=None):
 
 
 def toggle_settings_modal():
-    _toggle_box(_dom["settings_modal"], _dom["model_select"])
+    _toggle_box(_dom["settings_modal"], _dom["model_select"] if _is_admin() else None)
 
 
 def toggle_notify_composer():
@@ -2075,7 +2117,7 @@ def _build_home_page():
 
     hero = el("div", cls="hero")
     intro = el("div", cls="hero-text rise")
-    _dom["greeting"] = el("h2", text="正在連線…")
+    _dom["greeting"] = el("h2", text="正在叫醒 Sinco…")
     _dom["greeting_hint"] = el("p", cls="dim")
     intro.appendChild(_dom["greeting"])
     intro.appendChild(_dom["greeting_hint"])
@@ -2093,7 +2135,7 @@ def _build_home_page():
 
     form.addEventListener("submit", create_proxy(_on_submit))
     intro.appendChild(form)
-    retry = icon_button("refresh", "重新連線", on_click=lambda _: asyncio.ensure_future(check_health()), cls="btn-gel")
+    retry = icon_button("refresh", "重新連線" if _is_admin() else "再試一次", on_click=lambda _: asyncio.ensure_future(check_health()), cls="btn-gel")
     retry.hidden = True
     intro.appendChild(retry)
     _dom.update(home_ask=form, home_input=field, home_retry=retry)
@@ -2104,8 +2146,9 @@ def _build_home_page():
     tiles = el("div", cls="tiles")
     tiles.appendChild(_build_tile("mint", "chat", "對話", "問問題、聊天、寫程式", lambda: go("chat")))
     tiles.appendChild(_build_tile("amber", "vision", "影像辨識", "拖一張圖進來，或打開相機", lambda: go("vision")))
-    tiles.appendChild(_build_tile("sky", "memory", "記憶", "看看 Sinco 記得你什麼", lambda: asyncio.ensure_future(_on_memory_click())))
-    tiles.appendChild(_build_tile("coral", "character", "角色", "換一個人格聊天", _on_character_click))
+    if _is_admin():
+        tiles.appendChild(_build_tile("sky", "memory", "記憶", "看看 Sinco 記得你什麼", lambda: asyncio.ensure_future(_on_memory_click())))
+        tiles.appendChild(_build_tile("coral", "character", "角色", "換一個人格聊天", _on_character_click))
     page.appendChild(tiles)
 
     status = el("div", cls="home-status")
@@ -2113,7 +2156,9 @@ def _build_home_page():
     usage.appendChild(el("h3", text="使用狀況"))
     _dom["meters"] = {}
     usage.appendChild(_build_meter("usage"))
-    usage.appendChild(_build_meter("gpu"))
+    gpu_meter = _build_meter("gpu")
+    if _is_admin():
+        usage.appendChild(gpu_meter)
     _set_meter("usage", "對話額度", "查詢中…")
     _set_meter("gpu", "運算裝置", "查詢中…")
     status.appendChild(usage)
@@ -2171,7 +2216,7 @@ def _build_vision_page():
     snap_btn.hidden = True
     side.appendChild(snap_btn)
 
-    slider = el("input", id="confSlider", type="range", min="0.1", max="0.9", step="0.05", value="0.25")
+    slider = el("input", id="confSlider", type="range", min="0.1", max="0.9", step="0.05", value="0.25" if _is_admin() else "0.35")
     conf_val = el("span", cls="val", text="0.25")
     slider.addEventListener("input", create_proxy(lambda e: setattr(conf_val, "textContent", e.target.value)))
     slider.addEventListener("change", create_proxy(_on_conf_change))
@@ -2179,7 +2224,8 @@ def _build_vision_page():
     conf_row.appendChild(el("span", text="信心門檻"))
     conf_row.appendChild(slider)
     conf_row.appendChild(conf_val)
-    side.appendChild(conf_row)
+    if _is_admin():  # 使用者版用固定門檻，不用自己調
+        side.appendChild(conf_row)
 
     result_head = el("div", cls="card-head")
     result_head.appendChild(el("h3", text="辨識結果"))
@@ -2217,6 +2263,86 @@ def _build_vision_page():
     return page
 
 
+def _account_form(fields, submit, on_submit, danger=False):
+    """一組欄位加一個送出鈕；失敗的原因顯示在按鈕下面。"""
+    form, inputs = el("form", cls="settings-field"), []
+    for label, options in fields:
+        wrap = el("label", cls="account-field")
+        wrap.appendChild(el("span", cls="section-label", text=label))
+        field = el("input", cls="admin-input", **options)
+        wrap.appendChild(field)
+        form.appendChild(wrap)
+        inputs.append(field)
+    button = el("button", cls="btn-soft is-armed" if danger else "btn-gel", type="submit", text=submit)
+    status = el("p", cls="admin-status", role="status")
+    form.appendChild(button)
+    form.appendChild(status)
+
+    async def _run():
+        button.disabled = True
+        status.classList.remove("is-error")
+        status.textContent = "請稍候…"
+        try:
+            status.textContent = await on_submit(*(field.value for field in inputs)) or ""
+        except Exception as exc:
+            status.textContent = _why(exc)
+            status.classList.add("is-error")
+        finally:
+            button.disabled = False
+
+    def _on_submit(event):
+        event.preventDefault()
+        if not button.disabled:
+            asyncio.ensure_future(_run())
+
+    form.addEventListener("submit", create_proxy(_on_submit))
+    return form, inputs
+
+
+def _password_field(label, autocomplete):
+    return label, {"type": "password", "autocomplete": autocomplete, "maxlength": "256", "required": ""}
+
+
+async def _logout():
+    try:
+        await api_post(f"{ACCOUNT_URL}/logout", {})
+    except Exception as exc:
+        toast(f"沒有登出：{_why(exc)}")
+        return
+    window.location.reload()
+
+
+def _build_account_section():
+    """使用者版設定裡的「我的帳號」：登出、改密碼、刪除帳號。"""
+    section = el("div", cls="settings-field")
+    section.appendChild(el("span", cls="section-label", text="我的帳號"))
+    row = el("div", cls="card-head")
+    row.appendChild(el("strong", cls="account-name", text=_state["name"]))
+    row.appendChild(icon_button("account", "登出", on_click=lambda _: asyncio.ensure_future(_logout()), cls="btn-soft", btn_id="logoutBtn", type="button"))
+    section.appendChild(row)
+
+    async def _change(old, new):
+        await api_post(f"{ACCOUNT_URL}/password", {"password": old, "new_password": new})
+        for field in change_inputs:
+            field.value = ""
+        return "已更換密碼，其他裝置要重新登入"
+
+    async def _delete(password):
+        await api_post(f"{ACCOUNT_URL}/delete", {"password": password})
+        window.location.reload()
+
+    change, change_inputs = _account_form([_password_field("目前的密碼", "current-password"), _password_field("新密碼（至少 8 個字）", "new-password")],
+                                          "更換密碼", _change)
+    delete, _inputs = _account_form([_password_field("輸入密碼確認", "current-password")], "永久刪除我的帳號", _delete, danger=True)
+    delete.prepend(el("p", cls="usage-note", text="帳號和所有對話都會刪除，不能復原。"))
+    for title, form in (("更換密碼", change), ("刪除帳號", delete)):
+        box = el("details", cls="account-more")
+        box.appendChild(el("summary", text=title))
+        box.appendChild(form)
+        section.appendChild(box)
+    return section
+
+
 def _build_settings_modal():
     """設定彈窗：模型與動態效果。"""
     box = el("div", cls="box", id="settingsModal")
@@ -2227,7 +2353,7 @@ def _build_settings_modal():
     head.appendChild(svg_span(ICONS["settings"]))
     ht = el("div")
     ht.appendChild(el("h2", text="設定"))
-    ht.appendChild(el("p", text="模型與動態效果"))
+    ht.appendChild(el("p", text="模型與動態效果" if _is_admin() else "帳號與動態效果"))
     head.appendChild(ht)
     close_btn = el("button", cls="overlay-close", title="關閉", html=ICONS["close"])
     close_btn.addEventListener("click", create_proxy(lambda _: toggle_settings_modal()))
@@ -2253,7 +2379,7 @@ def _build_settings_modal():
     model_wrap.appendChild(badge)
     _dom["model_badge"] = badge
     model_section.appendChild(model_wrap)
-    body.appendChild(model_section)
+    body.appendChild(model_section if _is_admin() else _build_account_section())
 
     motion_section = el("div", cls="settings-field")
     motion_section.appendChild(el("span", cls="section-label", text="動態效果"))
@@ -2361,8 +2487,8 @@ def _build_membership_modal():
 # ═══════════════════════════════════════════════════════════════
 # 管理員：自訂背景與使用量顯示
 #
-# 登入與權限都由後端 web/backend/admin_gui.py 判斷（HttpOnly cookie），這裡
-# 只負責畫面。背景只套用在管理員自己登入的瀏覽器，其他人看到的介面不變。
+# 權限由後端 web/backend/admin_gui.py 判斷（HttpOnly cookie），這裡只負責畫面；
+# 登入走共用的登入畫面（見 _build_login()）。背景只套用在管理員自己登入的瀏覽器，其他人看到的介面不變。
 # ═══════════════════════════════════════════════════════════════
 ADMIN_USAGE_INTERVAL_MS = 60000
 ADMIN_COLORS = (
@@ -2417,7 +2543,6 @@ def _apply_admin_gui(gui):
     """把設定反映到背景、使用量小工具與彈窗裡的控制項；gui=None 代表未登入。"""
     _state["admin_gui"] = gui
     logged_in = gui is not None
-    _dom["admin_login"].hidden = logged_in
     _dom["admin_panel"].hidden = not logged_in
     if logged_in and "username" in gui:
         _dom["admin_account"].textContent = (
@@ -2456,6 +2581,7 @@ async def _admin_run(action, done=""):
         except AdminLoginRequired as exc:
             _apply_admin_gui(None)
             _admin_status(str(exc), error=True)
+            window.location.reload()
             return
         except Exception as exc:
             _apply_admin_gui(_state.get("admin_gui"))
@@ -2517,35 +2643,10 @@ async def _load_admin_gui():
     return {**await _admin_api("GET", "gui"), "username": session.get("username")}
 
 
-def _on_admin_login(event):
-    event.preventDefault()
-    field = _dom["admin_password"]
-    username, password, field.value = _dom["admin_username"].value, field.value, ""
-
-    async def _action():
-        await _admin_api("POST", "login", {"username": username, "password": password})
-        return await _load_admin_gui()
-
-    asyncio.ensure_future(_admin_run(_action))
-
-
-def _on_admin_logout(_event):
-    async def _action():
-        await _admin_api("POST", "logout")
-        return None
-
-    asyncio.ensure_future(_admin_run(_action, "已登出"))
-
-
 async def _init_admin():
-    """頁面載入時沿用還有效的登入；沒登入的人不會看到任何變化。"""
     try:
-        session = await _admin_api("GET", "session")
-        if session["authenticated"]:
-            _apply_admin_gui(await _load_admin_gui())
-            await refresh_admin_usage()
-        elif not session["configured"]:
-            _admin_status("尚未設定管理員帳號與密碼。請在後端電腦執行：python web/backend/admin_gui.py --set-password")
+        _apply_admin_gui(await _load_admin_gui())
+        await refresh_admin_usage()
     except Exception as exc:
         console.error(f"admin init failed: {exc}")
 
@@ -2558,6 +2659,7 @@ async def refresh_admin_usage():
     except AdminLoginRequired as exc:
         _apply_admin_gui(None)
         _admin_status(str(exc), error=True)
+        window.location.reload()
         return
     except Exception as exc:
         console.error(f"admin usage failed: {exc}")
@@ -2625,13 +2727,13 @@ def _render_admin_usage(usage):
     wrap = el("div", cls="usage-table-wrap")
     table = el("table", cls="usage-table")
     head = el("tr")
-    for text in ("使用者（IP）", "字數", "次數", "占上限"):
+    for text in ("使用者", "字數", "次數", "占上限"):
         head.appendChild(el("th", text=text, scope="col"))
     table.appendChild(head)
     for client in usage["clients"]:
         row = el("tr")
         share = "無上限" if client["unlimited"] else f"{client['chars'] / usage['char_limit'] * 100:.0f}%"
-        for text in (client["id"], f"{client['chars']:,}", f"{client['requests']:,}", share):
+        for text in (client["name"], f"{client['chars']:,}", f"{client['requests']:,}", share):
             row.appendChild(el("td", text=text))
         table.appendChild(row)
     wrap.appendChild(table)
@@ -2639,28 +2741,10 @@ def _render_admin_usage(usage):
 
 
 def toggle_admin_modal():
-    box, logged_in = _dom["admin_modal"], _state.get("admin_gui") is not None
-    _toggle_box(box, None if logged_in else _dom["admin_username"])
-    if logged_in and box.classList.contains("is-open"):
+    box = _dom["admin_modal"]
+    _toggle_box(box)
+    if box.classList.contains("is-open"):
         asyncio.ensure_future(refresh_admin_usage())
-
-
-def _build_admin_login():
-    form = el("form", cls="settings-field")
-    form.appendChild(el("label", cls="section-label", text="管理員帳號", **{"for": "adminUsername"}))
-    # 不設 required：還沒設定帳號的舊密碼檔只驗證密碼，帳號可以留空。
-    username = el("input", cls="admin-input", id="adminUsername", type="text", autocomplete="username",
-                  autocapitalize="none", spellcheck="false", maxlength="64")
-    form.appendChild(username)
-    form.appendChild(el("label", cls="section-label", text="管理員密碼", **{"for": "adminPassword"}))
-    password = el("input", cls="admin-input", id="adminPassword", type="password",
-                  autocomplete="current-password", maxlength="256", required="")
-    form.appendChild(password)
-    form.appendChild(el("button", cls="btn-gel", type="submit", text="登入"))
-    form.addEventListener("submit", create_proxy(_on_admin_login))
-    _dom["admin_username"] = username
-    _dom["admin_password"] = password
-    return form
 
 
 def _build_admin_background():
@@ -2722,7 +2806,7 @@ def _build_admin_background():
 
 
 def _build_admin_modal():
-    """管理員彈窗：未登入只有密碼欄；登入後可改背景、看使用量。"""
+    """管理員彈窗：改背景、看使用量、登出。"""
     box = el("div", cls="box", id="adminModal")
     panel = el("div", cls="overlay-panel", role="dialog", aria_modal="true", aria_label="管理員")
 
@@ -2738,9 +2822,6 @@ def _build_admin_modal():
     panel.appendChild(head)
 
     body = el("div", cls="overlay-body")
-    login = _build_admin_login()
-    body.appendChild(login)
-
     content = el("div")
     content.appendChild(_build_admin_background())
     usage_section = el("div", cls="settings-field")
@@ -2757,7 +2838,7 @@ def _build_admin_modal():
     account = el("p", cls="usage-note", id="adminAccount")
     content.appendChild(account)
     logout = el("button", cls="btn-soft admin-logout", type="button", text="登出")
-    logout.addEventListener("click", create_proxy(_on_admin_logout))
+    logout.addEventListener("click", create_proxy(lambda _: asyncio.ensure_future(_logout())))
     content.appendChild(logout)
     content.hidden = True
     body.appendChild(content)
@@ -2767,7 +2848,7 @@ def _build_admin_modal():
     panel.appendChild(body)
     box.appendChild(panel)
     box.addEventListener("click", create_proxy(_close_on_backdrop(box)))
-    _dom.update(admin_modal=box, admin_login=login, admin_panel=content, admin_status=status, admin_account=account,
+    _dom.update(admin_modal=box, admin_panel=content, admin_status=status, admin_account=account,
                 admin_show_usage=show_usage, admin_usage=usage_box)
     return box
 
@@ -2853,7 +2934,7 @@ def _build_chat_card():
     form = el("form", id="chatForm")
 
     chat_input = el("textarea", id="chatInput")
-    chat_input.setAttribute("placeholder", "問 Sinco，或輸入 / 看指令")
+    chat_input.setAttribute("placeholder", "問 Sinco，或輸入 / 看指令" if _is_admin() else "問 Sinco 任何問題")
     chat_input.setAttribute("rows", "1")
     chat_input.setAttribute("aria-label", "輸入訊息")
     _dom["chat_input"] = chat_input
@@ -2916,7 +2997,8 @@ def _build_chat_card():
     model_entry = icon_button("model", _state["current_model"], on_click=lambda _: toggle_settings_modal(),
                               cls="btn-soft", btn_id="headerModelBtn", type="button", title="選擇模型")
     _dom["header_model"] = model_entry
-    input_footer.appendChild(model_entry)
+    if _is_admin():
+        input_footer.appendChild(model_entry)
 
     send_btn = el("button", cls="btn-send", id="chatSend", html=ICONS["send"])
     send_btn.setAttribute("type", "submit")
@@ -2986,9 +3068,10 @@ def build_ui():
     window.matchMedia("(max-width: 760px)").addEventListener("change", create_proxy(_sync_sidebar_accessibility))
     _sync_sidebar_accessibility()
     root.appendChild(_build_settings_modal())
-    root.appendChild(_build_notify_composer_modal())
-    root.appendChild(_build_membership_modal())
-    root.appendChild(_build_admin_modal())
+    if _is_admin():
+        root.appendChild(_build_notify_composer_modal())
+        root.appendChild(_build_membership_modal())
+        root.appendChild(_build_admin_modal())
 
     toast_box = el("div", cls="toast", role="status")
     _dom["toast"] = toast_box
@@ -3001,13 +3084,64 @@ def build_ui():
 
 
 # ═══════════════════════════════════════════════════════════════
-# 初始化
+# 登入與啟動
 # ═══════════════════════════════════════════════════════════════
-build_ui()
-document.addEventListener("click", create_proxy(lambda _e: _close_open_menu()))
-asyncio.ensure_future(_load_commands())
-_start_conversations()
-asyncio.ensure_future(check_health())
-asyncio.ensure_future(_init_admin())
-window.setInterval(create_proxy(lambda: asyncio.ensure_future(refresh_admin_usage())), ADMIN_USAGE_INTERVAL_MS)
-window.setInterval(create_proxy(lambda: asyncio.ensure_future(_refresh_all())), REFRESH_INTERVAL_MS)
+
+def _build_login(register=False, name=""):
+    """登入／註冊畫面。管理員也從這裡登入，登入後看到哪一版由後端決定。"""
+    root = document.getElementById("root")
+    root.innerHTML = ""
+    page = el("main", cls="boot-screen login-screen")
+    page.appendChild(el("sinco-orb", mood="idle"))
+    page.appendChild(el("h1", text="Sinco"))
+    page.appendChild(el("p", text="建立帳號，開始和 Sinco 聊天" if register else "登入後繼續和 Sinco 聊天"))
+
+    async def _enter(username, password):
+        _state["name"] = username
+        await api_post(f"{ACCOUNT_URL}/{'register' if register else 'login'}", {"username": username, "password": password})
+        window.location.reload()
+        return "登入成功"
+
+    form, inputs = _account_form(
+        [("帳號", {"type": "text", "id": "loginName", "autocomplete": "username", "autocapitalize": "none", "spellcheck": "false", "maxlength": "64"}),
+         _password_field("密碼（至少 8 個字）" if register else "密碼", "new-password" if register else "current-password")],
+        "建立帳號" if register else "登入", _enter)
+    form.classList.add("card")
+    inputs[0].value = name
+    page.appendChild(form)
+    switch = el("button", cls="btn-soft", type="button", id="loginSwitch", text="已經有帳號，直接登入" if register else "還沒有帳號？建立一個")
+    switch.addEventListener("click", create_proxy(lambda _: _build_login(not register, inputs[0].value)))
+    page.appendChild(switch)
+    root.appendChild(page)
+    inputs[0].focus()
+
+
+async def _boot():
+    """先問後端這個人是誰，再決定要畫登入畫面、使用者版還是管理員版。"""
+    while True:
+        try:
+            session = await api_get(f"{ACCOUNT_URL}/session")
+            break
+        except Exception as exc:
+            console.error(f"session failed: {exc}")
+            title = document.querySelector(".boot-screen strong")
+            note = document.querySelector(".boot-screen p")
+            title.textContent, note.textContent = "Sinco 還在睡", "休息一下，醒來後這裡會自己更新"
+            document.querySelector(".boot-screen sinco-orb").setAttribute("mood", "asleep")
+            await asyncio.sleep(5)
+    _state.update(role=session["role"], name=session["name"] or "")
+    if not _state["role"]:
+        _build_login()
+        return
+    build_ui()
+    document.addEventListener("click", create_proxy(lambda _e: _close_open_menu()))
+    asyncio.ensure_future(_load_commands())
+    _start_conversations()
+    asyncio.ensure_future(check_health())
+    if _is_admin():
+        asyncio.ensure_future(_init_admin())
+        window.setInterval(create_proxy(lambda: asyncio.ensure_future(refresh_admin_usage())), ADMIN_USAGE_INTERVAL_MS)
+    window.setInterval(create_proxy(lambda: asyncio.ensure_future(_refresh_all())), REFRESH_INTERVAL_MS)
+
+
+asyncio.ensure_future(_boot())

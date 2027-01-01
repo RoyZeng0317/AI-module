@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 
 import web.backend.app as backend
 
+pytestmark = pytest.mark.usefixtures("as_admin")
+
 WAIT = 10                                  # 只是保險：正常時每一步都立刻完成
 PNG = cv2.imencode(".png", np.zeros((8, 8, 3), np.uint8))[1].tobytes()
 

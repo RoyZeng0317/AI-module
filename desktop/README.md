@@ -2,6 +2,8 @@
 
 C#（.NET 10）加 [Avalonia](https://avaloniaui.net) 寫的原生視窗程式。
 
+後端需要登入：第一次先設定管理員帳號（`python web/backend/admin_gui.py --set-password`），再到 App 的「設定」登入。
+
 ## 開啟
 
 直接下載：GitHub 的 **Actions → Native apps → 最新一次 → Artifacts → `sinco-windows`**，解壓縮後把 `Sinco.exe` 放在

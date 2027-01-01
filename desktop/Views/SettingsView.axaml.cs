@@ -24,6 +24,7 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         Server.Text = State.Settings.Server;
         Server.KeyDown += (_, e) => { if (e.Key == Key.Enter) Connect(); };
+        Password.KeyDown += (_, e) => { if (e.Key == Key.Enter) Login(); };
         Calm.IsChecked = State.Settings.ReduceMotion;
         Calm.IsCheckedChanged += (_, _) => State.Update(s => s.ReduceMotion = Calm.IsChecked == true);
         foreach (var accent in Accent.All)
@@ -52,6 +53,11 @@ public partial class SettingsView : UserControl
 
     void Show()
     {
+        var who = State.Account;
+        AccountBox.IsVisible = who is not null || State.Link == LinkState.SignedOut;
+        LoginBox.IsVisible = who is null;
+        SignedInBox.IsVisible = who is not null;
+        Who.Text = who is null ? "" : who.Admin ? $"{who.Name}（管理員）" : $"{who.Name}（一般使用者，只能用公開的功能）";
         Project.Text = LocalServer.IsProject(State.Settings.ProjectDir) ? State.Settings.ProjectDir : "尚未選擇";
         StopServer.IsVisible = State.Server.Running;
         LogText.Text = State.Server.Log;
@@ -82,7 +88,7 @@ public partial class SettingsView : UserControl
         {
             await State.Connect(Server.Text ?? "");
             Server.Text = State.Settings.Server;
-            _main.Say("連上了");
+            _main.Say(State.Link == LinkState.SignedOut ? "連上了，請登入" : "連上了");
         }
         catch (ApiException e)
         {
@@ -91,6 +97,28 @@ public partial class SettingsView : UserControl
         }
         ConnectButton.IsEnabled = true;
     }
+
+    void OnLogin(object? sender, RoutedEventArgs e) => Login();
+
+    async void Login()
+    {
+        if (!LoginButton.IsEnabled) return;
+        LoginButton.IsEnabled = LoginError.IsVisible = false;
+        try
+        {
+            await State.Login(User.Text ?? "", Password.Text ?? "");
+            Password.Text = "";
+            _main.Say("登入了");
+        }
+        catch (ApiException e)
+        {
+            LoginError.Text = e.Message;
+            LoginError.IsVisible = true;
+        }
+        LoginButton.IsEnabled = true;
+    }
+
+    async void OnLogout(object? sender, RoutedEventArgs e) => await State.Logout();
 
     async void OnFolder(object? sender, RoutedEventArgs e)
     {

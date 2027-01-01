@@ -10,8 +10,17 @@ Flutter（Dart）寫的 App，Android 與 iPhone 共用同一份程式。模型�
    `tailscale serve --bg 8080`，再把它顯示的 `https://….ts.net` 網址填進 App 的「設定」。
 2. **同一個 Wi-Fi**：在 `web/backend` 執行 `python -m uvicorn app:app --host 0.0.0.0 --port 8080`，App 填
    `電腦的 IP:8080`。
-   ⚠️ 後端沒有登入機制，而且 `/open`、`/preview` 指令可以讀取電腦上的檔案，所以同一個網路裡的任何人都能讀到。
-   只在自己家裡、信任的網路使用。
+   ⚠️ 這樣連線沒有加密，帳號密碼可能被同一個網路裡的人看到，只在自己家裡使用。
+
+連上後到「設定」登入，帳號密碼和網頁版相同；管理員登入才有全部功能。
+
+## 對外公開的版本
+
+```bash
+flutter build apk --release --dart-define=SINCO_SERVER=https://你的網址
+```
+
+打開就是登入畫面，沒有網址設定、信心度、模型選擇。兩種版本是同一個 App，安裝後會互相取代。
 
 ## 安裝到手機
 

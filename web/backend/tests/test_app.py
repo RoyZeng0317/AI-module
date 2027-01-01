@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 from web.backend import app as app_module
 from web.backend.app import app
 
+pytestmark = pytest.mark.usefixtures("as_admin")
+
 client = TestClient(app)
 
 

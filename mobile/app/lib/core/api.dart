@@ -13,6 +13,13 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// 登入的人。管理員看得到全部功能，一般使用者是對外公開的版本。
+class Account {
+  const Account(this.name, {required this.admin});
+  final String name;
+  final bool admin;
+}
+
 class ChatReply {
   const ChatReply(this.text, this.trace);
   final String text;
@@ -107,6 +114,15 @@ class SincoApi {
   final Uri baseUri;
   final http.Client _client;
 
+  /// 登入憑證（後端 set-cookie 給的），每次請求都帶著。
+  String cookie = '';
+
+  /// 對外公開的版本：錯誤只說使用者能處理的事，不提伺服器與網址。
+  bool plain = false;
+
+  /// 登入過期。
+  void Function()? onSignedOut;
+
   static const _short = Duration(seconds: 12);
 
   /// 本機模型在 CPU 上可能要想很久。
@@ -128,8 +144,18 @@ class SincoApi {
 
   Future<dynamic> _send(http.BaseRequest request, Duration timeout) async {
     final data = _decode(await _fetch(request, timeout));
-    if (data == null) throw const ApiException('這個網址有回應，但不是 Sinco 伺服器');
+    if (data == null) throw ApiException(plain ? 'Sinco 現在沒有回應，請稍後再試' : '這個網址有回應，但不是 Sinco 伺服器');
     return data;
+  }
+
+  /// 後端用 cookie 記住登入；多個 set-cookie 會被合併成一行。
+  void _remember(String? header) {
+    if (header == null) return;
+    final kept = {for (final c in cookie.split('; ')) if (c.contains('=')) c.split('=').first: c};
+    for (final m in RegExp('(sinco_(?:admin|user))=([^;,]*)').allMatches(header)) {
+      m[2]!.replaceAll('"', '').isEmpty ? kept.remove(m[1]) : kept[m[1]!] = m[0]!;
+    }
+    cookie = kept.values.join('; ');
   }
 
   static dynamic _decode(Uint8List bytes) {
@@ -142,18 +168,24 @@ class SincoApi {
 
   Future<Uint8List> _fetch(http.BaseRequest request, Duration timeout) async {
     final http.Response response;
+    if (cookie.isNotEmpty) request.headers['cookie'] = cookie;
     try {
       response = await _client.send(request).then(http.Response.fromStream).timeout(timeout);
     } on TimeoutException {
-      throw const ApiException('伺服器太久沒有回應，請稍後再試');
+      throw ApiException(plain ? 'Sinco 想太久了，請稍後再試' : '伺服器太久沒有回應，請稍後再試');
     } on http.RequestAbortedException {
-      throw const ApiException('已停止等待，不過伺服器可能還是會把這題算完');
+      throw ApiException(plain ? '已停止' : '已停止等待，不過伺服器可能還是會把這題算完');
     } catch (_) {
-      throw const ApiException('連不上伺服器，請確認電腦上的 Sinco 有開，而且手機連得到它');
+      throw ApiException(plain ? 'Sinco 現在沒有回應，請檢查手機的網路，或稍後再試' : '連不上伺服器，請確認電腦上的 Sinco 有開，而且手機連得到它');
     }
+    _remember(response.headers['set-cookie']);
     if (response.statusCode >= 400) {
       final data = _decode(response.bodyBytes);
       final detail = data is Map ? data['detail'] : null;
+      if (response.statusCode == 401 && !request.url.path.contains('/api/account/')) onSignedOut?.call();
+      if (plain && (response.statusCode >= 500 || detail is! String || detail.isEmpty)) {
+        throw ApiException('Sinco 暫時沒辦法處理，請稍後再試一次', status: response.statusCode);
+      }
       if (response.statusCode == 500) {
         // 沒被攔截的程式錯誤：原文可能是一大段英文，只留第一行的開頭方便查問題。
         final line = '$detail'.split('\n').first;
@@ -173,7 +205,7 @@ class SincoApi {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw const ApiException('伺服器回傳的資料格式看不懂，App 和伺服器版本可能不同');
+      throw const ApiException('收到的資料格式看不懂，請把 App 更新到最新版');
     }
   }
 
@@ -183,6 +215,30 @@ class SincoApi {
       throw const ApiException('這個網址有回應，但不是 Sinco 伺服器');
     }
   }
+
+  /// 現在登入的人；null 代表要先登入。
+  Future<Account?> session() async {
+    try {
+      return _account(await _json('GET', '/api/account/session'));
+    } on ApiException catch (e) {
+      if (e.status == 404) return const Account('', admin: true); // 還沒有登入功能的舊伺服器
+      rethrow;
+    }
+  }
+
+  Future<Account?> login(String name, String password, {bool register = false}) async => _account(await _json(
+      'POST', register ? '/api/account/register' : '/api/account/login',
+      body: {'username': name, 'password': password}));
+
+  Future<void> logout() => _json('POST', '/api/account/logout');
+
+  Future<void> changePassword(String old, String next) =>
+      _json('POST', '/api/account/password', body: {'password': old, 'new_password': next});
+
+  Future<void> deleteAccount(String password) => _json('POST', '/api/account/delete', body: {'password': password});
+
+  static Account? _account(dynamic data) => _parse(
+      () => data['role'] == null ? null : Account(data['name'] as String? ?? '', admin: data['role'] == 'admin'));
 
   /// 伺服器有哪些路由。舊版伺服器沒有這支 API，就只當作有基本功能。
   Future<Set<String>> routes() async {

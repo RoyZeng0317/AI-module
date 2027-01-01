@@ -22,7 +22,7 @@ class ChatMessage {
 
 /// 對話內容與斜線指令。放在分頁之上，切換分頁不會中斷回覆。
 class ChatController extends ChangeNotifier {
-  ChatController(this.app) : _server = app.api?.baseUri {
+  ChatController(this.app) : _server = app.api?.baseUri, _account = app.account?.name {
     app.addListener(_onApp);
   }
   final AppState app;
@@ -43,13 +43,15 @@ class ChatController extends ChangeNotifier {
   int _activity = 0;
 
   Uri? _server;
+  String? _account;
 
   void _onApp() {
-    final now = app.api?.baseUri;
-    if (now == _server) return;
-    final first = _server == null;
+    final now = app.api?.baseUri, who = app.account?.name ?? _account; // 登入過期時先留著，同一個人登入後可以接著聊
+    if (now == _server && who == _account) return;
+    final first = _server == null || now == _server && _account == null;
     _server = now;
-    if (!first) newConversation(); // 對話編號屬於原本那台伺服器
+    _account = who;
+    if (!first) newConversation(); // 對話屬於原本那台伺服器上的那個人
   }
 
   @override
@@ -195,6 +197,7 @@ class ChatController extends ChangeNotifier {
     final space = text.indexOf(' ');
     final name = (space < 0 ? text : text.substring(0, space)).toLowerCase();
     final arg = space < 0 ? '' : text.substring(space + 1).trim();
+    if (app.simple && (name == '/model' || name == '/character')) return false;
     switch (name) {
       case '/model':
         if (app.commands.modes.contains(arg)) {

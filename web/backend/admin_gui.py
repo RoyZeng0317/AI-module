@@ -106,18 +106,18 @@ def _write_json(path: Path, data: dict) -> None:
 
 # ── 帳號密碼與登入狀態 ────────────────────────────────────────────
 
-def _hash_password(password: str, salt: bytes) -> str:
+def hash_password(password: str, salt: bytes) -> str:
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1).hex()
 
 
-def _normal_username(username: str) -> str:
+def normal_username(username: str) -> str:
     """全半形、大小寫、前後空白都不影響登入，手機鍵盤自動大寫也能通過。"""
     return unicodedata.normalize("NFKC", username).strip().casefold()
 
 
 def _checked_username(username: str) -> str:
     username = username.strip()
-    if not _normal_username(username) or len(username) > MAX_USERNAME_LEN or not username.isprintable():
+    if not normal_username(username) or len(username) > MAX_USERNAME_LEN or not username.isprintable():
         raise ValueError(f"帳號長度需為 1 到 {MAX_USERNAME_LEN} 個字元，且不能含有控制字元")
     return username
 
@@ -136,7 +136,7 @@ def set_password(username: str, password: str) -> None:
     if not MIN_PASSWORD_LEN <= len(password) <= MAX_PASSWORD_LEN:
         raise ValueError(f"密碼長度需為 {MIN_PASSWORD_LEN} 到 {MAX_PASSWORD_LEN} 個字元")
     salt = secrets.token_bytes(16)
-    _write_json(AUTH_PATH, {"username": username, "salt": salt.hex(), "hash": _hash_password(password, salt)})
+    _write_json(AUTH_PATH, {"username": username, "salt": salt.hex(), "hash": hash_password(password, salt)})
 
 
 def _credentials() -> tuple[bytes, str, str | None] | None:
@@ -150,6 +150,21 @@ def _credentials() -> tuple[bytes, str, str | None] | None:
     except (AttributeError, KeyError, TypeError, ValueError):
         pass
     return None
+
+
+def admin_name() -> str | None:
+    """管理員的帳號；還沒設定就是 None。"""
+    credentials = _credentials()
+    return credentials[2] if credentials else None
+
+
+def has_password_only() -> bool:
+    """加入帳號之前設定的舊檔，帳號留空也能登入。"""
+    return _credentials() is not None and admin_name() is None
+
+
+def is_https(request: HTTPConnection) -> bool:
+    return "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
 
 
 def is_admin(request: HTTPConnection) -> bool:
@@ -248,12 +263,12 @@ def _convert_image(data: bytes) -> bytes:
 
 # ── 路由 ──────────────────────────────────────────────────────
 
-def _no_store(response: Response) -> None:
+def no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
-public = APIRouter(prefix="/api/admin", dependencies=[Depends(_no_store)])
-private = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin), Depends(_no_store)])
+public = APIRouter(prefix="/api/admin", dependencies=[Depends(no_store)])
+private = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin), Depends(no_store)])
 
 
 @public.get("/session")
@@ -276,9 +291,9 @@ def login_endpoint(payload: LoginRequest, request: Request, response: Response):
     _count_login_attempt()
     salt, digest, username = credentials
     # 帳號錯也照樣算密碼雜湊，而且訊息相同，看不出錯的是哪一個。
-    password_ok = hmac.compare_digest(_hash_password(payload.password, salt), digest)
+    password_ok = hmac.compare_digest(hash_password(payload.password, salt), digest)
     username_ok = username is None or hmac.compare_digest(
-        *(_normal_username(name).encode("utf-8") for name in (payload.username, username)))
+        *(normal_username(name).encode("utf-8") for name in (payload.username, username)))
     if not (password_ok and username_ok):
         raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
     token, now = secrets.token_urlsafe(32), time.time()
@@ -287,8 +302,7 @@ def login_endpoint(payload: LoginRequest, request: Request, response: Response):
         for old in [t for t, (expires, _) in _sessions.items() if now >= expires]:
             del _sessions[old]
         _sessions[token] = (now + SESSION_SEC, credentials)
-    https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
-    response.set_cookie(COOKIE_NAME, token, max_age=SESSION_SEC, httponly=True, samesite="strict", secure=https)
+    response.set_cookie(COOKIE_NAME, token, max_age=SESSION_SEC, httponly=True, samesite="strict", secure=is_https(request))
     return {"authenticated": True}
 
 
@@ -369,7 +383,11 @@ def delete_background_endpoint():
 @private.get("/usage")
 async def usage_endpoint():
     # 刻意用 async：和 /api/chat 的寫入同在事件迴圈，不會讀到寫一半的檔案。
-    return usage_store.summarize()
+    import accounts
+    usage, names = usage_store.summarize(), accounts.names()
+    for client in usage["clients"]:
+        client["name"] = names.get(client["id"], client["id"])
+    return usage
 
 
 def register(router: APIRouter) -> None:

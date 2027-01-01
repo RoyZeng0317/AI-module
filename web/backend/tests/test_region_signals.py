@@ -6,6 +6,8 @@ from unittest.mock import patch
 import pytest
 from web.backend import region_signals as signals
 
+pytestmark = pytest.mark.usefixtures("as_admin")
+
 
 @pytest.mark.parametrize("timezone,country,status", [
     ("Asia/Shanghai", "CN", "cn_timezone_and_ip"),

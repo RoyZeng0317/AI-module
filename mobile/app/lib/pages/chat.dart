@@ -161,7 +161,7 @@ class _ChatPageState extends State<ChatPage> {
                 ),
                 padding: const EdgeInsets.all(6),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  RoundButton(icon: Icons.memory_rounded, label: '選擇模型，目前是 ${app.mode}', onTap: () => _pickModel(context)),
+                  if (!app.simple) RoundButton(icon: Icons.memory_rounded, label: '選擇模型，目前是 ${app.mode}', onTap: () => _pickModel(context)),
                   Expanded(
                     child: TextField(
                       controller: _input,
@@ -169,13 +169,13 @@ class _ChatPageState extends State<ChatPage> {
                       minLines: 1,
                       maxLines: 5,
                       style: Theme.of(context).textTheme.bodyLarge,
-                      decoration: const InputDecoration(
-                        hintText: '問 Sinco，或輸入 / 看指令',
-                        hintStyle: TextStyle(color: Hue.dim),
+                      decoration: InputDecoration(
+                        hintText: app.simple ? '問 Sinco 任何問題' : '問 Sinco，或輸入 / 看指令',
+                        hintStyle: const TextStyle(color: Hue.dim),
                         hintMaxLines: 1,
                         border: InputBorder.none,
                         isDense: true,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
                       ),
                     ),
                   ),

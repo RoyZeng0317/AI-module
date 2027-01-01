@@ -105,14 +105,14 @@ public partial class MainWindow : Window
     }
 
     SincoApi _server;
+    string? _who;
 
     void OnState()
     {
-        if (_server != State.Api)
-        {
-            _server = State.Api;
-            Chat.New(); // 對話編號屬於原本那台伺服器
-        }
+        var who = State.Account?.Name ?? _who; // 登入過期時先留著，同一個人登入後可以接著聊
+        var moved = _server != State.Api || _who is not null && who != _who;
+        (_server, _who) = (State.Api, who); // 先記下來：Chat.New() 會再觸發這個函式
+        if (moved) Chat.New(); // 對話屬於原本那台伺服器上的那個人
         Classes.Set("calm", Calm);
         Marker.Transitions = Calm ? null : [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(420), Easing = new BackEaseOut() }];
         Host.PageTransition = Calm ? null : new CrossFade(TimeSpan.FromMilliseconds(170));
@@ -120,6 +120,7 @@ public partial class MainWindow : Window
         {
             LinkState.Online => ("已連線", "Accent"),
             LinkState.Connecting => ("連線中", "AccentPartner"),
+            LinkState.SignedOut => ("還沒登入", "AccentPartner"),
             _ => ("離線，點此重試", "Danger"),
         };
         LinkText.Text = text;
@@ -128,7 +129,11 @@ public partial class MainWindow : Window
         Logo.Mood = Chat.Thinking ? OrbMood.Thinking : State.Link == LinkState.Offline ? OrbMood.Asleep : OrbMood.Idle;
     }
 
-    void OnLinkClick(object? sender, RoutedEventArgs e) => _ = State.Refresh();
+    void OnLinkClick(object? sender, RoutedEventArgs e)
+    {
+        if (State.Link == LinkState.SignedOut) Go("Settings");
+        else _ = State.Refresh();
+    }
 
     public void Say(string text)
     {

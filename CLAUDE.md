@@ -99,6 +99,10 @@ GPT 逐塊產生，沒有加躁／去躁步驟），未訓練時只說明、不�
 使用者自己執行 `--download` 後才會啟用。語音辨識仍是自己從零訓練的。網頁／原生 App 用
 `POST /api/voice/transcribe`、`POST /api/voice/speak`（沒有模型時回 503）。
 
+**使用者版與管理員版**（2027-01-01）：同一份程式，登入後由後端決定（`accounts.py`、`admin_gui.is_admin()`）。一般使用者看不到
+信心度、連線、模型、錯誤原文；新增開發用的畫面或路由時，畫面要用 `_is_admin()`（網頁）或 `app.simple`（手機）包起來，後端也要擋。
+給使用者的錯誤不可以出現檔案路徑或指令。手機加 `--dart-define=SINCO_SERVER=https://…` 建置就是公開版。
+
 **會算很久的工作不要直接寫在 async 路由裡**（`web/backend/app.py`）：否則算完之前整個後端都停住。用
 `_run_on()` 交給專用執行緒：聊天模型 `_ANSWERING`、看圖 `_LOOKING`、`/data` 等檔案處理 `_FILES`，同類工作依序做，
 不會同時搶顯示卡。讀寫 JSON 紀錄檔則留在事件迴圈，才不會互相覆寫。
@@ -326,6 +330,7 @@ python tranning/circuit_rule_check.py output/mega.kicad_sch      # ERC + overlap
 
 # 網頁版管理員（自訂背景／使用量，見 to_do_list.md #55）：先設定密碼，再啟動後端並點側邊欄「管理員」
 python web/backend/admin_gui.py --set-password   # 設定帳號與密碼；--set-username 只改帳號
+python web/backend/accounts.py --list            # 使用者帳號；忘記密碼用 --reset 帳號
 python web/backend/app.py
 
 # 打包安裝前置檢查 exe

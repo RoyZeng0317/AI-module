@@ -6,6 +6,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
 import app as backend
 from lib.llm.local import Conversation, Reply, read_usage
+import pytest
+
+pytestmark = pytest.mark.usefixtures("as_admin")
 
 
 def local_client():

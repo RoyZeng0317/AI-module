@@ -633,6 +633,128 @@ void main() {
     });
   }
 
+  group('對外公開的版本', () {
+    /// 假的登入：帳號小明，密碼 password-1。
+    final sent = <String>[];
+    MockClient accounts({bool admin = false}) {
+      final inner = server(routes: [...voiceRoutes.take(1), '/api/detect']);
+      var valid = false;
+      return MockClient((r) async {
+        final path = r.url.path, cookie = r.headers['cookie'] ?? '';
+        sent.add('${r.method} $path');
+        final who = {'role': admin ? 'admin' : 'user', 'name': '小明'};
+        if (path == '/api/account/login') {
+          if ((jsonDecode(r.body) as Map)['password'] != 'password-1') return reply({'detail': '帳號或密碼不對'}, 401);
+          valid = true;
+          return http.Response.bytes(utf8.encode(jsonEncode(who)), 200,
+              headers: {'set-cookie': 'sinco_user=abc; HttpOnly; expires=Fri, 01 Jan 2027 00:00:00 GMT; Path=/,sinco_admin=""; Max-Age=0'});
+        }
+        final signedIn = valid && cookie == 'sinco_user=abc';
+        if (path == '/api/account/session') return reply(signedIn ? who : {'role': null, 'name': null});
+        if (path == '/api/account/logout') {
+          valid = false;
+          return reply({'role': null, 'name': null});
+        }
+        if (path == '/test/expire') valid = false;
+        if (!signedIn) return reply({'detail': '請先登入'}, 401);
+        if (path == '/api/detect') {
+          return reply({'detections': [{'label': 'cat', 'name': '貓', 'confidence': .91, 'box': [1, 2, 3, 4]}], 'width': 10, 'height': 10});
+        }
+        return inner.send(http.Request(r.method, r.url)..bodyBytes = r.bodyBytes).then(http.Response.fromStream);
+      });
+    }
+
+    Future<AppState> open(http.Client client, {String server = 'https://sinco.example', Map<String, Object> prefs = const {}}) async {
+      SharedPreferences.setMockInitialValues(prefs);
+      return AppState(await SharedPreferences.getInstance(), publicServer: server, apiFactory: (u) => SincoApi(u, client: client));
+    }
+
+    testWidgets('先登入才能用，而且看不到開發用的內容', (tester) async {
+      tester.view.physicalSize = const Size(412, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final app = await open(accounts());
+      await tester.pumpWidget(SincoApp(state: app));
+      Future<void> settle() async {
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 250));
+        }
+      }
+
+      await settle();
+      expect(find.text('登入'), findsOneWidget);
+      expect(find.text('首頁'), findsNothing);
+      await tester.enterText(find.byType(TextField).first, '小明');
+      await tester.enterText(find.byType(TextField).last, 'wrong');
+      await tester.tap(find.text('登入'));
+      await settle();
+      expect(find.text('帳號或密碼不對'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'password-1');
+      await tester.tap(find.text('登入'));
+      await settle();
+      expect(find.text('小明'), findsWidgets);
+      final dev = RegExp('連線|伺服器|網址|信心|門檻|模型|RTX|GB|CPU|電腦|角色|%.*%|後端');
+      for (final tab in ['首頁', '對話', '影像', '設定']) {
+        await tester.tap(find.bySemanticsLabel(tab).last);
+        await settle();
+        expect(find.textContaining(dev), findsNothing, reason: tab);
+        expect(find.byIcon(Icons.memory_rounded), findsNothing);
+      }
+      expect(sent, isNot(contains('GET /api/gpu_info')));
+      await tester.tap(find.text('登出'));
+      await settle();
+      expect(find.text('登入'), findsOneWidget);
+      expect(app.api!.cookie, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('登入會記住；過期就回到登入畫面', () async {
+      final client = accounts();
+      final app = await open(client);
+      expect(app.link, LinkState.signedOut);
+      await app.login('小明', 'password-1');
+      expect((app.link, app.account!.name, app.api!.cookie), (LinkState.online, '小明', 'sinco_user=abc'));
+      final again = AppState(await SharedPreferences.getInstance(), publicServer: 'https://sinco.example', apiFactory: (u) => SincoApi(u, client: client));
+      await again.refresh();
+      expect(again.link, LinkState.online);
+      final other = AppState(await SharedPreferences.getInstance(), publicServer: 'https://other.example', apiFactory: (u) => SincoApi(u, client: client));
+      expect(other.api!.cookie, isEmpty); // 憑證不會送給別台伺服器
+      await client.get(Uri.parse('https://sinco.example/test/expire'));
+      await expectLater(again.api!.chat('hi'), throwsA(isA<ApiException>()));
+      expect((again.link, again.account), (LinkState.signedOut, null));
+    });
+
+    test('一般使用者：已讀記在手機上，不能換模型，錯誤不提伺服器', () async {
+      final app = await open(accounts());
+      await app.login('小明', 'password-1');
+      expect(app.unread, 1);
+      await app.markNotificationsRead();
+      await app.refresh();
+      expect(app.unread, 0);
+      expect(sent, isNot(contains('POST /api/notifications/mark_all_read')));
+      final chat = ChatController(app);
+      await chat.send('/model code');
+      expect((app.mode, chat.messages.last.text), ('auto', '收到：/model code'));
+      for (final r in [http.Response('<html>', 502), http.Response('<html>', 200), reply({'detail': r'C:\secret.py'}, 500), reply([1])]) {
+        final api = SincoApi(Uri.parse('http://x'), client: MockClient((_) async => r))..plain = true;
+        await expectLater(api.chat('hi'), throwsA(predicate((e) => !RegExp('伺服器|電腦|secret|50').hasMatch('$e'))));
+      }
+    });
+
+    test('自己用的版本：登入管理員後才解鎖，換人登入就換一段對話', () async {
+      final app = await open(accounts(admin: true), server: '', prefs: {'server': 'http://pc:8080'});
+      await app.refresh();
+      expect((app.link, app.publicBuild), (LinkState.signedOut, false));
+      final chat = ChatController(app);
+      await app.login('小明', 'password-1');
+      expect((app.simple, app.gpu?.name), (false, 'RTX 4060'));
+      await chat.send('你好');
+      app.account = const Account('別人', admin: false);
+      app.setHaptics(false);
+      expect(chat.messages, isEmpty);
+    });
+  });
+
   test('辨識結果格式', () async {
     final api = SincoApi(Uri.parse('http://x'), client: MockClient((r) async => reply(r.url.queryParameters['conf'] == '0.15'
         ? {'detections': [{'label': 'cat', 'confidence': .9, 'box': [1, 2, 3, 4]}], 'width': 10, 'height': 10}

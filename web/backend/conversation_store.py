@@ -193,3 +193,12 @@ def append_message(conversation_id: str, role: str, content: str, persona: str |
     conv["updated_at"] = _now()
     _save(conversations, path)
     return conv
+
+
+def delete_all(owner: str, path: Path | None = None) -> int:
+    """刪除帳號時，一次移除這個人的全部對話；回傳刪了幾筆。"""
+    conversations = _load(path)
+    kept = [c for c in conversations if c.get("owner") != owner]
+    if len(kept) != len(conversations):
+        _save(kept, path)
+    return len(conversations) - len(kept)

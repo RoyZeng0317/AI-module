@@ -12,6 +12,11 @@ public sealed class ApiException(string message, int? status = null) : Exception
     public int? Status { get; } = status;
 }
 
+/// <param name="Role">admin、user，或 null（還沒登入）。</param>
+public sealed record Account(string? Role = null, string? Name = null)
+{
+    public bool Admin => Role == "admin";
+}
 public sealed record ChatReply(string Reply, string? Trace = null);
 public sealed record Conversation(string Id, string Title, DateTimeOffset? UpdatedAt = null);
 public sealed record StoredMessage(string Role, string Content);
@@ -46,13 +51,32 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
-    readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(5) })
+    readonly HttpClient _http = new(handler ?? new SocketsHttpHandler { UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(5) })
     {
         Timeout = Timeout.InfiniteTimeSpan,
     };
 
     /// <summary>伺服器網址，含子路徑（例如 https://pi.example.ts.net/AI-Module）。</summary>
     public Uri BaseUri { get; } = baseUri;
+
+    /// <summary>登入憑證（後端 set-cookie 給的），每次請求都帶著。</summary>
+    public string Cookie { get; set; } = "";
+
+    /// <summary>登入過期。</summary>
+    public event Action? SignedOut;
+
+    void Remember(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Set-Cookie", out var all)) return;
+        var kept = Cookie.Split("; ", StringSplitOptions.RemoveEmptyEntries).ToDictionary(c => c.Split('=')[0]);
+        foreach (var pair in all.Select(c => c.Split(';')[0].Trim()).Where(c => c.StartsWith("sinco_") && c.Contains('=')))
+        {
+            var name = pair.Split('=')[0];
+            if (pair[(name.Length + 1)..].Trim('"').Length == 0) kept.Remove(name);
+            else kept[name] = pair;
+        }
+        Cookie = string.Join("; ", kept.Values);
+    }
 
     public void Dispose() => _http.Dispose();
 
@@ -78,8 +102,10 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         try
         {
             using var request = new HttpRequestMessage(method, Url(path)) { Content = content };
+            if (Cookie.Length > 0) request.Headers.TryAddWithoutValidation("Cookie", Cookie);
             using var response = await _http.SendAsync(request, limit.Token);
             status = response.StatusCode;
+            Remember(response);
             body = await response.Content.ReadAsByteArrayAsync(limit.Token);
         }
         catch (OperationCanceledException)
@@ -93,6 +119,7 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
 
         if ((int)status >= 400)
         {
+            if (status == HttpStatusCode.Unauthorized && !path.StartsWith("/api/account/")) SignedOut?.Invoke();
             var detail = ReadDetail(Encoding.UTF8.GetString(body));
             if (status == HttpStatusCode.InternalServerError)
             {
@@ -144,6 +171,23 @@ public sealed class SincoApi(Uri baseUri, HttpMessageHandler? handler = null) : 
         if ((await Send<Health>(HttpMethod.Get, "/api/health")).Status != "ok")
             throw new ApiException("這個網址有回應，但不是 Sinco 伺服器");
     }
+
+    /// <summary>現在登入的人；Role 是 null 代表要先登入。</summary>
+    public async Task<Account> Session()
+    {
+        try
+        {
+            return await Send<Account>(HttpMethod.Get, "/api/account/session");
+        }
+        catch (ApiException e) when (e.Status == 404)
+        {
+            return new("admin"); // 還沒有登入功能的舊伺服器
+        }
+    }
+
+    public Task<Account> Login(string name, string password) =>
+        Send<Account>(HttpMethod.Post, "/api/account/login", Body(new { Username = name, Password = password }));
+    public Task Logout() => Send<JsonElement>(HttpMethod.Post, "/api/account/logout");
 
     /// <summary>伺服器有哪些路由。舊版伺服器沒有這支 API，就只當作有基本功能。</summary>
     public async Task<HashSet<string>> Routes()

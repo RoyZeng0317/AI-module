@@ -95,6 +95,7 @@ class _VisionPageState extends State<VisionPage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final simple = AppScope.of(context).simple;
     final shown = [
       for (final d in _result?.items ?? const <Detection>[])
         if (d.confidence >= _threshold) d,
@@ -146,20 +147,20 @@ class _VisionPageState extends State<VisionPage> with TickerProviderStateMixin {
           const SizedBox(height: 18),
           Text(shown.isEmpty ? '沒有找到認得的東西' : '找到 ${shown.length} 個', style: text.titleMedium),
           if (shown.isEmpty)
-            Text(_result!.items.isEmpty ? '換個角度，或讓主體更大、更亮一點再試' : '把門檻調低，可以看到比較沒把握的結果',
+            Text(simple || _result!.items.isEmpty ? '換個角度，或讓主體更大、更亮一點再試' : '把門檻調低，可以看到比較沒把握的結果',
                 style: text.bodySmall),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (i, d) in shown.indexed)
               Pill(
-                text: '${d.label}  ${(d.confidence * 100).round()}%',
+                text: simple ? d.label : '${d.label}  ${(d.confidence * 100).round()}%',
                 selected: _focus == i,
                 onTap: () => setState(() => _focus = _focus == i ? null : i),
               ),
           ]),
           const SizedBox(height: 10),
-          Text('信心門檻 ${(_threshold * 100).round()}%', style: text.bodySmall),
-          Slider(
+          if (!simple) Text('信心門檻 ${(_threshold * 100).round()}%', style: text.bodySmall),
+          if (!simple) Slider(
             value: _threshold,
             min: .15,
             max: .9,

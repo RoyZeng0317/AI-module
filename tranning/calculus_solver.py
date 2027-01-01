@@ -67,11 +67,28 @@ class SolveError(Exception):
     """
 
 
+# parse_expr() 會把整段文字當成 Python 執行，聊天訊息又直接送進來：先確認裡面只有數學，
+# 否則「__import__('os')… 的微分」就能在這台電腦上執行任何程式。
+_MATH_NAMES = {*_LOCAL_DICT, "y", "sec", "csc", "cot", "asinh", "acosh", "atanh", "abs", "Abs"}
+_MATH_CHARS = re.compile(r"[0-9A-Za-z+\-*/^().\s]{1,200}")
+# 9^9^9 這種次方塔會算到天荒地老，後面排隊的人全都要等
+_TOO_BIG = re.compile(r"\d[\s)]*\*\*[\s(]*\d+[\s)]*\*\*|\*\*[\s(+-]*\d{4,}")
+
+
+def _is_math(normalized: str) -> bool:
+    return (_MATH_CHARS.fullmatch(normalized) is not None
+            and not re.search(r"\.\s*[A-Za-z]|[A-Za-z)]\s*\.", normalized)   # 取屬性，例如 x.func
+            and set(re.findall(r"[A-Za-z]+", normalized)) <= _MATH_NAMES
+            and not _TOO_BIG.search(normalized))
+
+
 def _parse_expr_text(text: str):
     text = text.strip()
     if not text:
         return None
     normalized = text.replace("^", "**")
+    if not _is_math(normalized):
+        return None
     try:
         expr = parse_expr(normalized, local_dict=_LOCAL_DICT, transformations=_TRANSFORMATIONS)
     except (SyntaxError, TypeError, ValueError, sp.SympifyError):
@@ -93,6 +110,8 @@ def _parse_expr_text_xy(text: str):
     if not text:
         return None
     normalized = text.replace("^", "**")
+    if not _is_math(normalized):
+        return None
     try:
         expr = parse_expr(normalized, local_dict=_LOCAL_DICT_XY, transformations=_TRANSFORMATIONS)
     except (SyntaxError, TypeError, ValueError, sp.SympifyError):

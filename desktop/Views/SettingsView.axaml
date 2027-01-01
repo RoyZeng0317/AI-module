@@ -15,6 +15,22 @@
           <TextBlock Name="ConnectError" Classes="error" IsVisible="False" />
         </StackPanel>
       </Border>
+      <Border Name="AccountBox" Classes="panel">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h3" Text="帳號" />
+          <StackPanel Name="LoginBox" Spacing="12">
+            <TextBlock Classes="dim" Text="用管理員帳號登入，和網頁版的帳號密碼相同。" />
+            <TextBox Name="User" PlaceholderText="帳號" AutomationProperties.Name="帳號" />
+            <TextBox Name="Password" PlaceholderText="密碼" PasswordChar="●" AutomationProperties.Name="密碼" />
+            <Button Name="LoginButton" Classes="gel" Content="登入" Click="OnLogin" />
+            <TextBlock Name="LoginError" Classes="error" IsVisible="False" />
+          </StackPanel>
+          <Grid Name="SignedInBox" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Name="Who" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="soft" Content="登出" Click="OnLogout" />
+          </Grid>
+        </StackPanel>
+      </Border>
       <Border Classes="panel">
         <StackPanel Spacing="12">
           <TextBlock Classes="h3" Text="專案資料夾" />

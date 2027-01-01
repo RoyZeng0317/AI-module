@@ -87,13 +87,15 @@ public partial class HomeView : UserControl
         var hour = DateTime.Now.Hour;
         var hello = hour < 5 ? "還沒睡？" : hour < 11 ? "早安" : hour < 18 ? "午安" : "晚安";
         var canStart = LocalServer.IsProject(app.Settings.ProjectDir) && app.Api.BaseUri.IsLoopback;
-        Greeting.Text = online ? $"{hello}，想做什麼？" : _starting ? "正在叫醒 Sinco…" : app.Link == LinkState.Connecting ? "正在連線…" : "Sinco 還在睡";
+        Greeting.Text = online ? $"{hello}，想做什麼？" : _starting ? "正在叫醒 Sinco…" : app.Link == LinkState.Connecting ? "正在連線…" : app.Link == LinkState.SignedOut ? "請先登入" : "Sinco 還在睡";
         Hint.Text = online ? "可以直接問，或從下面挑一個功能"
             : _starting ? "第一次載入模型可能要一兩分鐘"
             : app.Link == LinkState.Connecting ? app.Settings.Server
+            : app.Link == LinkState.SignedOut ? "用管理員帳號登入，就能使用全部功能"
             : canStart ? "按一下，就會在這台電腦上啟動" : app.LinkError;
         AskBox.IsVisible = online;
         OfflineActions.IsVisible = app.Link == LinkState.Offline || _starting;
+        SignIn.IsVisible = app.Link == LinkState.SignedOut && !_starting;
         StartButton.IsVisible = canStart;
         StartButton.IsEnabled = !_starting;
         Big.Mood = online ? OrbMood.Idle : _starting || app.Link == LinkState.Connecting ? OrbMood.Thinking : OrbMood.Asleep;
@@ -112,14 +114,14 @@ public partial class HomeView : UserControl
 
         Status.IsVisible = online;
         var (usage, gpu) = (app.Usage, app.Gpu);
-        Set(0, usage is not null, "對話額度", usage is null ? "" : $"還能聊 {Math.Max(0, usage.CharLimit - usage.CharsUsed):N0} 字（每 {usage.WindowHours} 小時）", usage?.Ratio ?? 0);
+        Set(0, usage is not null, "對話額度", usage is null ? "" : app.Account?.Admin == true ? "管理員無上限" : $"還能聊 {Math.Max(0, usage.CharLimit - usage.CharsUsed):N0} 字（每 {usage.WindowHours} 小時）", usage?.Ratio ?? 0);
         if (gpu is { Available: true, UsedMemoryMb: { } used, TotalMemoryMb: > 0 and var total })
             Set(1, true, gpu.Name ?? "GPU", $"{used / 1024:0.0} / {total / 1024:0.0} GB{(gpu.TemperatureC is { } t ? $"　{t:0}°C" : "")}", used / total);
         else Set(1, gpu is not null, "運算裝置", "目前用 CPU", 0);
         _meters[1].Bar.IsVisible = gpu is { Available: true };
 
         Notices.Children.Clear();
-        ReadAll.IsVisible = app.Notices.Any(n => !n.Read);
+        ReadAll.IsVisible = app.Account?.Admin == true && app.Notices.Any(n => !n.Read);
         if (app.Notices.Length == 0) Notices.Children.Add(Ui.Text("目前沒有通知", "dim"));
         foreach (var n in app.Notices.Take(4))
             Notices.Children.Add(new StackPanel { Children = { Ui.Text(n.Read ? n.Message : "● " + n.Message), Ui.Text(ReplyText.Ago(n.CreatedAt), "dim") } });
