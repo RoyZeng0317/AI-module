@@ -27,6 +27,9 @@ sealed class FakeServer : HttpMessageHandler
     public List<string> Spoken = [];
     public string Title = "舊對話";
     public bool Down;
+    /// <summary>要登入的伺服器：帳號 roy、密碼 admin-pass；Token 是目前有效的憑證。</summary>
+    public bool NeedsLogin;
+    public string? Token;
     public int ChatCalls;
     public int Cleared, ClearStatus = 200;
     public TaskCompletionSource? Hold; // 讓讀取舊對話停在半路
@@ -38,6 +41,24 @@ sealed class FakeServer : HttpMessageHandler
     {
         if (Down) throw new HttpRequestException("down");
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(stop);
+        if (NeedsLogin)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/account/login")
+            {
+                if (!body.Contains("admin-pass")) return Json("""{"detail":"帳號或密碼不對"}""", 401);
+                Token = "t1";
+                var ok = Json("""{"role":"admin","name":"roy"}""");
+                ok.Headers.TryAddWithoutValidation("Set-Cookie", "sinco_admin=t1; HttpOnly; Path=/; SameSite=strict");
+                ok.Headers.TryAddWithoutValidation("Set-Cookie", "sinco_user=\"\"; Max-Age=0");
+                return ok;
+            }
+            var signedIn = Token is not null && request.Headers.TryGetValues("Cookie", out var sent) && sent.Single() == $"sinco_admin={Token}";
+            if (path == "/api/account/session") return Json(signedIn ? """{"role":"admin","name":"roy"}""" : """{"role":null,"name":null}""");
+            if (path == "/api/account/logout") Token = null;
+            if (path == "/api/account/logout") return Json("""{"role":null,"name":null}""");
+            if (!signedIn && path != "/api/health") return Json("""{"detail":"請先登入"}""", 401);
+        }
         const string now = "2026-12-25T00:00:00+00:00";
         switch (request.RequestUri!.AbsolutePath)
         {

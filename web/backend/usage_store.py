@@ -70,6 +70,13 @@ def add_usage(client_id: str, chars: int, path: Path | None = None) -> int:
     return sum(e["chars"] for e in entries)
 
 
+def forget(client_id: str, path: Path | None = None) -> None:
+    """刪除帳號時，連同用量紀錄一起移除。"""
+    data = _load(path)
+    if data.pop(client_id, None) is not None:
+        _save(data, path)
+
+
 def summarize(path: Path | None = None) -> dict:
     """全部使用者在時間窗內的用量總覽（管理員畫面用）。
 

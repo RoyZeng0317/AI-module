@@ -2,11 +2,13 @@ using System.Text.Json;
 
 namespace Sinco.Core;
 
-public enum LinkState { Connecting, Online, Offline }
+public enum LinkState { Connecting, Online, Offline, SignedOut }
 
 public sealed class Settings
 {
     public string Server { get; set; } = "http://localhost:8080";
+    /// <summary>登入憑證，只用在 Server 這台；過期或登出就清掉。</summary>
+    public string Session { get; set; } = "";
     public string ProjectDir { get; set; } = "";
     public string Accent { get; set; } = "薄荷";
     public bool ReduceMotion { get; set; }
@@ -39,12 +41,52 @@ public sealed class AppState
             Settings = new(); // 第一次啟動，或設定檔壞了：用預設值
         }
         if (!LocalServer.IsProject(Settings.ProjectDir)) Settings.ProjectDir = LocalServer.FindProject(AppContext.BaseDirectory) ?? "";
-        Api = _factory(SincoApi.ParseServer(Settings.Server) ?? new Uri("http://localhost:8080"));
+        Api = Use(SincoApi.ParseServer(Settings.Server) ?? new Uri("http://localhost:8080"));
+        Api.Cookie = Settings.Session;
+    }
+
+    SincoApi Use(Uri uri)
+    {
+        var api = _factory(uri);
+        api.SignedOut += () =>
+        {
+            if (api == Api) ShowSignedOut();
+        };
+        return api;
+    }
+
+    void ShowSignedOut()
+    {
+        (Account, Usage, Gpu, Notices, Link, Api.Cookie) = (null, null, null, [], LinkState.SignedOut, "");
+        if (Settings.Session.Length > 0) Update(s => s.Session = "");
+        else Changed?.Invoke();
+    }
+
+    public async Task Login(string name, string password)
+    {
+        await Api.Login(name, password);
+        Update(s => s.Session = Api.Cookie);
+        await Refresh();
+    }
+
+    /// <summary>就算伺服器沒回應，這台電腦也要登出。</summary>
+    public async Task Logout()
+    {
+        try
+        {
+            await Api.Logout();
+        }
+        catch (ApiException)
+        {
+        }
+        ShowSignedOut();
     }
 
     public Settings Settings { get; }
     public SincoApi Api { get; private set; }
     public LinkState Link { get; private set; } = LinkState.Connecting;
+    /// <summary>登入的人；還不知道或還沒登入時是 null。</summary>
+    public Account? Account { get; private set; }
     public string LinkError { get; private set; } = "";
     public HashSet<string> Routes { get; private set; } = [];
     public CommandCatalog Commands { get; private set; } = CommandCatalog.Empty;
@@ -77,7 +119,7 @@ public sealed class AppState
     public async Task Connect(string input)
     {
         var uri = SincoApi.ParseServer(input) ?? throw new ApiException("網址格式不對，例如 localhost:8080 或 https://名稱.ts.net/AI-Module");
-        var next = _factory(uri);
+        var next = Use(uri);
         try
         {
             await next.CheckHealth();
@@ -96,6 +138,8 @@ public sealed class AppState
             var old = Api;
             Api = next;
             old.Dispose();
+            Account = null;
+            Settings.Session = ""; // 登入憑證只給原本那台伺服器
         }
         Update(s => s.Server = uri.AbsoluteUri.TrimEnd('/'));
         await Refresh();
@@ -111,6 +155,14 @@ public sealed class AppState
         }
         try
         {
+            var who = await api.Session();
+            if (api != Api) return;
+            if (who.Role is null)
+            {
+                ShowSignedOut();
+                return;
+            }
+            Account = who;
             var routes = api.Routes();
             var commands = api.Commands();
             await Task.WhenAll(routes, commands);
@@ -119,7 +171,7 @@ public sealed class AppState
         }
         catch (ApiException e)
         {
-            if (api != Api) return;
+            if (api != Api || Link == LinkState.SignedOut && e.Status == 401) return;
             (Link, LinkError) = (LinkState.Offline, e.Message);
             Changed?.Invoke();
             return;

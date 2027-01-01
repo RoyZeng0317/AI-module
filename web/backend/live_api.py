@@ -97,9 +97,11 @@ def transcribe(data: bytes) -> str:
     return speech_to_text.recognize_waveform(waveform)
 
 
-def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: Callable, add_usage: Callable) -> None:
-    """detect(image) -> list、chat(text, history) -> (trace, reply)，兩個都要 await；
-    start_charge(connection) 檢查上限並回傳用量名稱，超過時丟 HTTPException；add_usage(名稱, chars) 累加用量。"""
+def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: Callable, add_usage: Callable,
+             logged_in: Callable, is_admin: Callable, clean: Callable, public_error: str) -> None:
+    """detect(image) -> list、chat(text, history, connection) -> (trace, reply)，兩個都要 await；
+    start_charge(connection) 檢查上限並回傳用量名稱，超過時丟 HTTPException；add_usage(名稱, chars) 累加用量。
+    不是管理員時，回答先經過 clean()，也不附處理過程，出錯只說 public_error。"""
 
     @router.get("/api/live/status")
     async def status():
@@ -107,6 +109,8 @@ def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: 
 
     @router.post("/api/live/listen")
     async def listen(request: Request):
+        if not logged_in(request):
+            raise HTTPException(401, "請先登入")
         data = bytearray()
         async for chunk in request.stream():
             data += chunk
@@ -119,10 +123,11 @@ def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: 
 
     @router.websocket("/ws/live")
     async def live(ws: WebSocket):
-        if not same_origin(ws):
+        if not same_origin(ws) or not logged_in(ws):
             await ws.close(code=1008)
             return
         await ws.accept()
+        admin = is_admin(ws)
         memory = live_vision.SceneMemory()
         history: list[tuple[str, str]] = []
         blocked: str | None = None
@@ -138,7 +143,9 @@ def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: 
                 if question.kind == "chat":
                     usage_id = start_charge(ws)
                     add_usage(usage_id, len(text))
-                    trace, reply = await chat(text, list(history))
+                    trace, reply = await chat(text, list(history), ws)
+                    if not admin:
+                        reply = clean(reply)
                     add_usage(usage_id, len(reply))
                     history.append((text, reply))
                     del history[:-CHAT_HISTORY_TURNS]
@@ -147,11 +154,11 @@ def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: 
                 else:
                     trace = "畫面偵測結果（YOLO＋規則計算，非語言模型生成）"
                     reply = live_vision.answer(question, memory.scene(time.monotonic()), target)
-                message = {"type": "answer", "text": reply, "trace": trace, "lang": "zh" if question.zh else "en"}
+                message = {"type": "answer", "text": reply, "trace": trace if admin else "", "lang": "zh" if question.zh else "en"}
             except HTTPException as exc:
-                message = {"type": "error", "text": str(exc.detail)}
+                message = {"type": "error", "text": str(exc.detail) if admin or exc.status_code < 500 else public_error}
             except Exception as exc:
-                message = {"type": "error", "text": f"回答失敗：{type(exc).__name__}"}
+                message = {"type": "error", "text": f"回答失敗：{type(exc).__name__}" if admin else public_error}
             await ws.send_json(message)
 
         try:
@@ -168,7 +175,7 @@ def register(router: APIRouter, detect: Callable, chat: Callable, start_charge: 
                         blocked, detections = await look(image)
                     except Exception as exc:
                         await ws.send_json({"type": "scene", "detections": [],
-                                            "error": f"偵測失敗：{type(exc).__name__}"})
+                                            "error": f"偵測失敗：{type(exc).__name__}" if admin else public_error})
                         continue
                     if blocked:
                         memory.clear()

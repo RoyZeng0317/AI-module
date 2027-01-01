@@ -22,6 +22,7 @@ public sealed record Feature(string Title, string Subtitle, string Icon, string 
     public string LockReason(AppState app) =>
         Page is null ? $"「{Title}」的電腦版畫面還沒接上"
         : LocalOnly ? "專案資料夾裡還沒有這個功能，更新 AI-module 後就會解鎖"
+        : app.Link == LinkState.SignedOut ? "請先到「設定」登入"
         : app.Link != LinkState.Online ? "目前連不上 Sinco 伺服器"
         : $"伺服器還沒有「{Title}」，更新 AI-module 後就會解鎖";
 }

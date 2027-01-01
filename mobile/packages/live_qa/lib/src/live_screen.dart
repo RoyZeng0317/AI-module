@@ -15,10 +15,13 @@ const maxQuestionChars = 200;
 
 /// 即時影像問答的完整畫面：看鏡頭、點物件、用說的或打字發問、朗讀答案。
 class LiveQaScreen extends StatefulWidget {
-  const LiveQaScreen({super.key, required this.server, @visibleForTesting this.client});
+  const LiveQaScreen({super.key, required this.server, this.cookie = '', @visibleForTesting this.client});
 
   /// 後端網址，可含子路徑。手機要連 https，相機與麥克風才能用。
   final Uri server;
+
+  /// 登入憑證，例如 `sinco_user=…`。
+  final String cookie;
   final LiveClient? client;
 
   @override
@@ -33,7 +36,7 @@ class _Turn {
 }
 
 class _LiveQaScreenState extends State<LiveQaScreen> with WidgetsBindingObserver {
-  late final LiveClient _client = widget.client ?? LiveClient(widget.server);
+  late final LiveClient _client = widget.client ?? LiveClient(widget.server, cookie: widget.cookie);
   final _recorder = VoiceRecorder();
   final _speaker = Speaker();
   final _input = TextEditingController();
@@ -223,7 +226,7 @@ class _LiveQaScreenState extends State<LiveQaScreen> with WidgetsBindingObserver
     text = text.trim();
     if (text.isEmpty) return;
     if (!_client.ask(text, target: _target?.box)) {
-      _notice(_client.online ? '上一個問題還在回答，請稍等。' : '還沒連上伺服器，連上後再問一次。');
+      _notice(_client.online ? '上一個問題還在回答，請稍等。' : '還在準備，請稍後再問一次。');
       return;
     }
     _speaker.stop();
@@ -270,7 +273,7 @@ class _LiveQaScreenState extends State<LiveQaScreen> with WidgetsBindingObserver
       return;
     }
     if (!_client.online) {
-      _notice('還沒連上伺服器，連上後再問一次。');
+      _notice('還在準備，請稍後再問一次。');
       return;
     }
     if (!_client.speechReady) {
@@ -388,7 +391,7 @@ class _LiveQaScreenState extends State<LiveQaScreen> with WidgetsBindingObserver
   Widget _topBar(BuildContext context) {
     final theme = Theme.of(context);
     final (color, text) = !_client.online
-        ? (theme.colorScheme.error, '連線中')
+        ? (theme.colorScheme.error, '準備中')
         : _camera == null
         ? (theme.colorScheme.outline, '相機未開')
         : (const Color(0xFF3DDC84), '即時');

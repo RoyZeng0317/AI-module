@@ -12,6 +12,8 @@ from web.backend import app as app_module      # 也把 tranning/ 加進 sys.pat
 
 import speech_to_text as stt  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("as_admin")
+
 client = TestClient(app_module.app)
 
 

@@ -15,6 +15,8 @@ from web.backend import app as app_module
 import live_api
 import live_vision as lv
 
+pytestmark = pytest.mark.usefixtures("as_admin")
+
 client = TestClient(app_module.app)
 
 
@@ -244,7 +246,7 @@ def test_chat_history_is_passed_on(monkeypatch):
     assert seen == [None, [("你好", "ok")]]
 
 
-def test_chat_rate_limit_applies(monkeypatch):
+def test_chat_rate_limit_applies(as_user, monkeypatch):
     monkeypatch.setattr(app_module, "CHAT_RATE_LIMIT", 1)
     with client.websocket_connect("/ws/live") as ws:
         assert _say(ws, "你好")["type"] == "answer"

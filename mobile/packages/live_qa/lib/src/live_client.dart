@@ -6,6 +6,8 @@ import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'socket_web.dart' if (dart.library.io) 'socket_io.dart';
+
 /// 後端路由都接在 [server] 後面，保留子路徑（例如 https://pi.ts.net/AI-Module）。
 Uri endpoint(Uri server, String path, {bool socket = false}) {
   final base = server.path.endsWith('/') ? server.path : '${server.path}/';
@@ -58,14 +60,18 @@ class Answer {
 
 /// 一條 /ws/live 連線：送畫面、收偵測結果、送問題、收答案；斷線自動重連。
 class LiveClient extends ChangeNotifier {
-  LiveClient(this.server, {WebSocketChannel Function(Uri)? connect, http.Client? httpClient})
-    : _connect = connect ?? WebSocketChannel.connect,
+  LiveClient(this.server, {String cookie = '', WebSocketChannel Function(Uri)? connect, http.Client? httpClient})
+    : _headers = {if (cookie.isNotEmpty) 'cookie': cookie},
+      _connect = connect ?? ((uri) => connectSocket(uri, {if (cookie.isNotEmpty) 'cookie': cookie})),
       _http = httpClient ?? http.Client();
 
   static const replyTimeout = Duration(seconds: 12);
   static const answerTimeout = Duration(seconds: 60);
 
   final Uri server;
+
+  /// 登入憑證；後端只服務登入的人。
+  final Map<String, String> _headers;
   final WebSocketChannel Function(Uri) _connect;
   final http.Client _http;
 
@@ -111,7 +117,7 @@ class LiveClient extends ChangeNotifier {
 
   Future<void> _checkSpeech() async {
     try {
-      final response = await _http.get(endpoint(server, 'api/live/status'));
+      final response = await _http.get(endpoint(server, 'api/live/status'), headers: _headers);
       speechReady = response.statusCode == 200 && jsonDecode(response.body)['speech_ready'] == true;
     } catch (_) {
       speechReady = false;
@@ -196,10 +202,10 @@ class LiveClient extends ChangeNotifier {
     final http.Response response;
     try {
       response = await _http
-          .post(endpoint(server, 'api/live/listen'), headers: {'content-type': 'audio/wav'}, body: wav)
+          .post(endpoint(server, 'api/live/listen'), headers: {..._headers, 'content-type': 'audio/wav'}, body: wav)
           .timeout(const Duration(seconds: 30));
     } catch (_) {
-      throw '語音送不出去，請檢查連線。';
+      throw '語音送不出去，請檢查網路。';
     }
     Object? body;
     try {

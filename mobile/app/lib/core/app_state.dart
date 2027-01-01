@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,11 +8,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'theme.dart';
 
-enum LinkState { unset, connecting, online, offline }
+enum LinkState { unset, connecting, online, offline, signedOut }
+
+/// 對外公開的版本在建置時就決定網址：`--dart-define=SINCO_SERVER=https://…`。
+/// 沒有設定時是自己用的版本，可以在「設定」改網址。
+const _builtInServer = String.fromEnvironment('SINCO_SERVER');
 
 /// 全 App 共用的狀態：設定、連線、伺服器提供的功能與用量。
 class AppState extends ChangeNotifier {
-  AppState(this._prefs, {SincoApi Function(Uri)? apiFactory}) : _apiFactory = apiFactory ?? SincoApi.new {
+  AppState(this._prefs, {SincoApi Function(Uri)? apiFactory, String publicServer = _builtInServer})
+      : _apiFactory = apiFactory ?? SincoApi.new,
+        publicBuild = publicServer.isNotEmpty {
     accent = Accent.values.asNameMap()[_prefs.getString('accent')] ?? Accent.mint;
     reduceMotion = _prefs.getBool('reduceMotion') ?? false;
     haptics = _prefs.getBool('haptics') ?? true;
@@ -19,15 +26,25 @@ class AppState extends ChangeNotifier {
     voiceAutoSend = _prefs.getBool('voiceAutoSend') ?? false;
     mode = _prefs.getString('mode') ?? 'auto';
     persona = _prefs.getString('persona') ?? 'sinco';
-    final saved = parseServer(_prefs.getString('server') ?? '');
+    final saved = parseServer(publicBuild ? publicServer : _prefs.getString('server') ?? '');
     if (saved != null) {
-      _api = _apiFactory(saved);
-      link = LinkState.connecting;
+      final api = _use(saved);
+      if (_prefs.getString('sessionServer') == '$saved') api.cookie = _prefs.getString('session') ?? '';
+      link = publicBuild && api.cookie.isEmpty ? LinkState.signedOut : LinkState.connecting;
     }
   }
 
   final SharedPreferences _prefs;
   final SincoApi Function(Uri) _apiFactory;
+
+  /// 對外公開的版本：固定網址、沒有任何連線設定。
+  final bool publicBuild;
+
+  /// 登入的人；還不知道或還沒登入時是 null。
+  Account? account;
+
+  /// 只顯示一般使用者需要的東西：沒有信心度、模型、顯示卡這些開發用的內容。
+  bool get simple => publicBuild || account?.admin == false;
 
   late Accent accent;
   late bool reduceMotion;
@@ -51,6 +68,56 @@ class AppState extends ChangeNotifier {
 
   bool hasRoute(String? route) => route == null || (link == LinkState.online && routes.contains(route));
 
+  SincoApi _use(Uri uri) {
+    final api = _apiFactory(uri)..plain = publicBuild;
+    api.onSignedOut = () {
+      if (api == _api) _signedOut();
+    };
+    return _api = api;
+  }
+
+  void _signedOut() {
+    account = null;
+    usage = null;
+    gpu = null;
+    notifications = const [];
+    link = LinkState.signedOut;
+    _saveSession('');
+    notifyListeners();
+  }
+
+  void _saveSession(String cookie) {
+    _api?.cookie = cookie;
+    _prefs.setString('session', cookie);
+    _prefs.setString('sessionServer', '${_api?.baseUri}');
+  }
+
+  Future<void> login(String name, String password, {bool register = false}) async {
+    final api = _api;
+    if (api == null) throw const ApiException('請先填入伺服器網址');
+    await api.login(name, password, register: register);
+    _saveSession(api.cookie);
+    await refresh();
+  }
+
+  /// 就算伺服器沒回應，這支手機也要登出。
+  Future<void> logout() async {
+    try {
+      await _api?.logout();
+    } on ApiException catch (_) {}
+    _signedOut();
+  }
+
+  Future<void> changePassword(String old, String next) async {
+    await _api!.changePassword(old, next);
+    _saveSession(_api!.cookie);
+  }
+
+  Future<void> deleteAccount(String password) async {
+    await _api!.deleteAccount(password);
+    _signedOut();
+  }
+
   /// 先測試再儲存；失敗時丟出 [ApiException]，原本的設定不變。
   Future<void> connect(String input) async {
     final uri = parseServer(input);
@@ -62,11 +129,12 @@ class AppState extends ChangeNotifier {
       next.close();
       rethrow;
     }
-    if (uri == _api?.baseUri) {
-      next.close(); // 同一台，不用換連線，也不會打斷正在進行的對話
-    } else {
+    next.close();
+    if (uri != _api?.baseUri) { // 同一台就不用換連線，也不會打斷正在進行的對話
       _api?.close();
-      _api = next;
+      _use(uri);
+      account = null;
+      _saveSession(''); // 登入憑證只給原本那台伺服器
     }
     await _prefs.setString('server', uri.toString());
     await refresh();
@@ -75,11 +143,22 @@ class AppState extends ChangeNotifier {
   Future<void> refresh() async {
     final api = _api;
     if (api == null) return;
-    if (link != LinkState.online) {
+    if (link != LinkState.online && link != LinkState.signedOut) {
       link = LinkState.connecting;
       notifyListeners();
     }
     try {
+      final who = await api.session();
+      if (api != _api) return;
+      if (who == null) {
+        _signedOut();
+        return;
+      }
+      account = who;
+      if (simple) {
+        mode = 'auto';
+        persona = 'sinco';
+      }
       final (nextRoutes, nextCommands) = await (api.routes(), api.commands()).wait;
       if (api != _api) return;
       routes = nextRoutes;
@@ -98,15 +177,29 @@ class AppState extends ChangeNotifier {
     // 這三項只是輔助資訊，任何一項失敗都不影響連線狀態。
     await Future.wait([
       api.usage().then((v) => api == _api ? usage = v : null).catchError((_) => null),
-      api.gpu().then((v) => api == _api ? gpu = v : null).catchError((_) => null),
-      api.notifications().then((v) => api == _api ? notifications = v : null).catchError((_) => null),
+      if (!simple) api.gpu().then((v) => api == _api ? gpu = v : null).catchError((_) => null),
+      api.notifications().then((v) => api == _api ? notifications = _seen(v) : null).catchError((_) => null),
     ]);
     if (api == _api) notifyListeners();
+  }
+
+  /// 伺服器上的已讀是全站共用的，只有管理員能改；一般使用者的已讀記在手機上。
+  List<AppNotification> _seen(List<AppNotification> items) {
+    if (!simple) return items;
+    final seen = _prefs.getInt('noticesSeen') ?? 0;
+    return [for (final n in items) AppNotification(n.message, n.createdAt, (n.createdAt?.millisecondsSinceEpoch ?? 0) <= seen)];
   }
 
   Future<void> markNotificationsRead() async {
     final api = _api;
     if (api == null || unread == 0) return;
+    if (simple) {
+      final latest = notifications.map((n) => n.createdAt?.millisecondsSinceEpoch ?? 0).reduce(math.max);
+      await _prefs.setInt('noticesSeen', latest);
+      notifications = _seen(notifications);
+      notifyListeners();
+      return;
+    }
     notifications = await api.markNotificationsRead();
     notifyListeners();
   }

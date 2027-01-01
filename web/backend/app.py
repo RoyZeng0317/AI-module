@@ -57,12 +57,14 @@ sys.path.insert(0, str(COMPONENTS_DIR))
 # 到沒有 owner 參數的舊函式而整個炸掉（TypeError）。
 sys.path.insert(0, str(BACKEND_DIR))
 
+import logging
 from typing import Optional
 
 import cv2
 import numpy as np
 from fastapi import (
     APIRouter,
+    Depends,
     FastAPI,
     File,
     HTTPException,
@@ -82,6 +84,7 @@ from starlette.concurrency import run_in_threadpool
 sys.path.insert(0, str(PROJECT_ROOT_DIR))
 import gemma_web
 
+import accounts
 import admin_gui
 import auto_learn
 import content_guard
@@ -97,6 +100,7 @@ import usage_store
 import region_signals
 from security_headers import PYSCRIPT_CSP, SecurityHeadersMiddleware, security_headers
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
+import tools
 from detector import detect, detect_photo, load_image
 from function import read_as_chat_content
 from gpu_info import get_gpu_info
@@ -114,6 +118,28 @@ PUBLIC_FILES = {"index.html", "style.css", "action.py", "script.js"}
 # 錄，行為跟改之前完全一樣。用環境變數帶入，不寫死在程式碼裡，才能同一份
 # app.py 同時給 Render 跟 Pi5 兩種部署方式用。
 MOUNT_PREFIX = os.environ.get("MOUNT_PREFIX", "").rstrip("/")
+
+
+# ═══════════════════════════════════════════════════════════════
+# 使用者版與管理員版：同一個網址、同一份程式，登入的管理員看到全部功能，其他人一律是使用者版。
+# 只在畫面上藏起來擋不住直接呼叫 API 的人，所以讀檔、記憶、選模型這些都在這裡擋。
+# ═══════════════════════════════════════════════════════════════
+PUBLIC_COMMANDS = ["chat", "clear", "help"]
+PUBLIC_ERROR = "Sinco 暫時沒辦法處理，請稍後再試一次"
+_log = logging.getLogger("sinco")
+# 程式回覆裡「請執行 python xxx.py」這類給開發者看的說明
+_DEV_HINT = re.compile(r"執行\s*`?python3? (?:-m )?(?:tranning|lib|web)[/.]")
+_NOT_TRAINED = ("模型尚未訓練", "Transformer 模型尚未訓練")
+
+
+def _public_reply(reply: str) -> str:
+    """使用者版的回答：拿掉給開發者看的說明；模型根本沒準備好就當成暫時不能用。"""
+    if reply.startswith(_NOT_TRAINED):
+        raise HTTPException(status_code=503, detail=reply)
+    if not _DEV_HINT.search(reply):
+        return reply
+    kept = "\n".join(line for line in reply.split("\n") if not _DEV_HINT.search(line)).strip()
+    return kept or "目前沒有這項資料，請換個方式問，或稍後再試。"
 
 
 class ChatRequest(BaseModel):
@@ -139,9 +165,26 @@ class NotificationCreateRequest(BaseModel):
     message: str
 
 
-def _resolve_client_id(request: Request) -> str:
-    """用連線 IP 識別呼叫端，聊天/對話紀錄/用量限制共用同一個 key。"""
-    return _client_ip(request)
+def _resolve_client_id(request: HTTPConnection) -> str:
+    """呼叫端是誰；對話紀錄、頻率與用量限制共用同一個 key。沒登入就不能用。
+
+    使用者用帳號分開，才不會在同一個反向代理後面看到別人的對話。管理員的對話沿用來源 IP，
+    以前存下來的紀錄才找得到。
+    """
+    if admin_gui.is_admin(request):
+        return _client_ip(request)
+    user = accounts.current_user(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="請先登入")
+    return accounts.client_id(user[0])
+
+
+def _require_login(request: Request) -> None:
+    _resolve_client_id(request)
+
+
+def _logged_in(connection: HTTPConnection) -> bool:
+    return admin_gui.is_admin(connection) or accounts.current_user(connection) is not None
 
 
 # 單一使用者一段時間內能送出的聊天請求數量上限。key 優先用 Google 帳號識別
@@ -178,7 +221,7 @@ def _start_charge(connection: HTTPConnection) -> str:
     """
     if admin_gui.is_admin(connection):
         return usage_store.ADMIN_CLIENT_ID
-    client_id = _client_ip(connection)
+    client_id = _resolve_client_id(connection)
     _check_chat_rate_limit(client_id)
     if usage_store.get_usage(client_id) >= usage_store.USAGE_CHAR_LIMIT:
         window_hours = usage_store.USAGE_WINDOW_SEC // 3600
@@ -294,7 +337,8 @@ async def _lifespan(_app):
         await run_in_threadpool(gemma_web.close)
 
 
-app = FastAPI(title="AI-module camera object detection", lifespan=_lifespan)
+# 不開放 /docs、/openapi.json：那是給開發者看的，會列出全部 API。
+app = FastAPI(title="Sinco", lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.state.region_assessments = deque(maxlen=200)
 router = APIRouter(prefix=MOUNT_PREFIX)
 
@@ -317,8 +361,19 @@ app.add_middleware(SecurityHeadersMiddleware, policy=PYSCRIPT_CSP)
 @app.exception_handler(Exception)
 async def json_error_handler(request: Request, exc: Exception):
     # 未處理的例外在 middleware 之外回應，標頭要自己補。
-    return JSONResponse(status_code=500, content={"detail": f"{type(exc).__name__}: {exc}"},
-                        headers=security_headers(PYSCRIPT_CSP))
+    # 例外內容可能有檔案路徑，只給管理員看；完整錯誤照樣會印在後端視窗。
+    detail = f"{type(exc).__name__}: {exc}" if admin_gui.is_admin(request) else PUBLIC_ERROR
+    return JSONResponse(status_code=500, content={"detail": detail}, headers=security_headers(PYSCRIPT_CSP))
+
+
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException):
+    """503 這類說明寫的是缺哪個模型、要執行什麼指令，使用者看不懂也處理不了。"""
+    detail = exc.detail
+    if exc.status_code >= 500 and not admin_gui.is_admin(request) and not request.url.path.startswith(f"{MOUNT_PREFIX}/api/admin/"):
+        _log.warning("%s %s：%s", exc.status_code, request.url.path, detail)
+        detail = PUBLIC_ERROR
+    return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=exc.headers)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -394,16 +449,18 @@ async def health():
 
 
 @router.get("/api/features")
-async def features_endpoint():
+async def features_endpoint(request: Request):
     """給原生 App（desktop/、mobile/app/）判斷這台伺服器有哪些功能：App 每個
     功能按鈕各自宣告需要的路由，這裡沒列出就鎖住。新增路由會自動出現，不用
     另外登記。路徑不含 MOUNT_PREFIX。"""
     paths = {getattr(route, "path", "") for route in router.routes}
     paths = {path.removeprefix(MOUNT_PREFIX) for path in paths}
+    if not admin_gui.is_admin(request):
+        paths = {path for path in paths if path != "/api/gpu_info" and not path.startswith("/api/admin/")}
     return {"api_version": 1, "routes": sorted(p for p in paths if p.startswith(("/api/", "/ws/")))}
 
 
-@router.get("/api/gpu_info")
+@router.get("/api/gpu_info", dependencies=[Depends(admin_gui.require_admin)])
 async def gpu_info_endpoint():
     return await run_in_threadpool(get_gpu_info)
 
@@ -412,6 +469,8 @@ async def gpu_info_endpoint():
 async def commands_endpoint(request: Request):
     """前端斜線指令自動完成的資料來源（打 "/" 跳清單、打「/指令 」後再跳
     引數選項），一次抓齊，不用每敲一個字就打一次 API。"""
+    if not admin_gui.is_admin(request):
+        return {"commands": PUBLIC_COMMANDS, "arg_suggestions": {}, "model_modes": ["auto"], "model_labels": {"auto": "自動"}}
     commands = _slash_commands()
     return {
         "commands": commands,
@@ -437,7 +496,7 @@ def _detect_payload(connection, data: bytes, conf: float, find) -> dict:
     return {"detections": find(image, conf=conf), "width": w, "height": h}
 
 
-@router.post("/api/detect")
+@router.post("/api/detect", dependencies=[Depends(_require_login)])
 async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = Query(0.25, ge=0, le=1)):
     """單張照片用較準、認得較多東西的 detect_photo()；即時畫面要快，用 detect()。"""
     data = await frame.read()
@@ -449,6 +508,9 @@ async def detect_stream(ws: WebSocket, conf: float = Query(0.35, ge=0, le=1)):
     # action.py 開一條連線就一直用（相機開著就不斷），取代原本 /api/detect
     # 每一格畫面都重開一次 HTTP 連線的做法——部署到 Pi5 這種效能較弱的裝置
     # 上，省掉的 TCP/TLS handshake 開銷對即時串流的延遲影響會比較明顯。
+    if not _logged_in(ws):
+        await ws.close(code=1008)
+        return
     await ws.accept()
     try:
         while True:
@@ -472,7 +534,7 @@ async def create_conversation_endpoint(request: Request):
 async def get_conversation_endpoint(conversation_id: str, request: Request):
     conv = convo_store.get_conversation(conversation_id, _resolve_client_id(request))
     if conv is None:
-        raise HTTPException(status_code=404, detail="conversation not found")
+        raise HTTPException(status_code=404, detail="這段對話已經不存在，請開一段新的對話")
     return conv
 
 
@@ -480,7 +542,7 @@ async def get_conversation_endpoint(conversation_id: str, request: Request):
 async def rename_conversation_endpoint(conversation_id: str, payload: ConversationRenameRequest, request: Request):
     conv = convo_store.rename_conversation(conversation_id, payload.title, _resolve_client_id(request))
     if conv is None:
-        raise HTTPException(status_code=404, detail="conversation not found")
+        raise HTTPException(status_code=404, detail="這段對話已經不存在，請開一段新的對話")
     return conv
 
 
@@ -488,25 +550,25 @@ async def rename_conversation_endpoint(conversation_id: str, payload: Conversati
 async def clear_conversation_endpoint(conversation_id: str, request: Request):
     conv = convo_store.clear_messages(conversation_id, _resolve_client_id(request))
     if conv is None:
-        raise HTTPException(status_code=404, detail="conversation not found")
+        raise HTTPException(status_code=404, detail="這段對話已經不存在，請開一段新的對話")
     return conv
 
 
 @router.delete("/api/conversations/{conversation_id}")
 async def delete_conversation_endpoint(conversation_id: str, request: Request):
     if not convo_store.delete_conversation(conversation_id, _resolve_client_id(request)):
-        raise HTTPException(status_code=404, detail="conversation not found")
+        raise HTTPException(status_code=404, detail="這段對話已經不存在，請開一段新的對話")
     return {"status": "deleted"}
 
 
 # 通知：action.py（admin 端）的「發送通知」彈窗呼叫 POST 寫入一筆，
 # python.py（使用者端）的通知面板輪詢 GET 讀出來顯示。
-@router.get("/api/notifications")
+@router.get("/api/notifications", dependencies=[Depends(_require_login)])
 async def list_notifications_endpoint():
     return notify_store.list_notifications()
 
 
-@router.post("/api/notifications")
+@router.post("/api/notifications", dependencies=[Depends(admin_gui.require_admin)])
 async def create_notification_endpoint(payload: NotificationCreateRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
@@ -514,7 +576,8 @@ async def create_notification_endpoint(payload: NotificationCreateRequest):
     return notify_store.create_notification(payload.message.strip())
 
 
-@router.post("/api/notifications/mark_all_read")
+# 已讀狀態全站共用一份，所以只有管理員能改；使用者版的已讀記在自己的裝置上。
+@router.post("/api/notifications/mark_all_read", dependencies=[Depends(admin_gui.require_admin)])
 async def mark_all_notifications_read_endpoint():
     return notify_store.mark_all_read()
 
@@ -678,7 +741,11 @@ def _run_local_command(message: str, admin: bool = False) -> tuple[str, str] | N
 
 async def _handle_local_command(message: str, admin: bool) -> tuple[str, str] | None:
     """會花時間的本機指令（看圖、資料分析、讀檔）移到執行緒；其他只讀寫小檔案，留在
-    事件迴圈依序執行，紀錄檔才不會被兩個請求同時改寫。"""
+    事件迴圈依序執行，紀錄檔才不會被兩個請求同時改寫。
+
+    這些指令會讀這台電腦的檔案、記憶和對話紀錄，只有管理員能用。"""
+    if not admin and message.startswith("/"):
+        return "reply", "沒有這個指令。輸入 /help 可以看到能用的指令。"
     name = message[1:].partition(" ")[0].strip().lower() if message.startswith("/") else ""
     if name == "see":
         return await _run_on(_LOOKING, _run_local_command, message, admin=admin)
@@ -715,7 +782,7 @@ _build_nvidia_history = _build_chat_history
 
 @router.post("/api/chat")
 async def chat_endpoint(payload: ChatRequest, request: Request):
-    client_id = _client_ip(request)
+    client_id = _resolve_client_id(request)
     usage_id = _start_charge(request)
 
     if not payload.message.strip():
@@ -723,13 +790,13 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 
     use_gemma = payload.force_mode == gemma_web.MODE
     if use_gemma:
-        if not gemma_web.allowed(request):
+        if not (admin_gui.is_admin(request) and gemma_web.allowed(request)):
             raise HTTPException(status_code=403, detail="Gemma 只能由本機 Web 啟動器開啟。")
         if len(payload.message.strip()) > gemma_web.MAX_INPUT or "\x00" in payload.message:
             raise HTTPException(status_code=400, detail=f"Gemma 每次可輸入 1 到 {gemma_web.MAX_INPUT} 個字，不可含空字元。")
 
     # 不採信body國別/IP或X-Forwarded-For；代理來源由ASGI部署設定決定。
-    assessment = region_signals.assess_region(payload.message, payload.client_timezone, client_id)
+    assessment = region_signals.assess_region(payload.message, payload.client_timezone, _client_ip(request))
     request.state.region_assessment = assessment
     app.state.region_assessments.append(assessment)
 
@@ -739,6 +806,22 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
         return await _answer_chat(payload, request, client_id, usage_id, use_gemma)
 
 
+# 「出一題」之後的「解題」「批改」要記得剛才那一題；tools.py 只記一題，多人同時使用時要分開記。
+_quizzes: dict[str, dict] = {}
+
+
+def _answer(owner: str, message: str, **options) -> tuple[str, str]:
+    """在 _ANSWERING 執行緒裡依序執行，所以換上這個人的題目時不會影響別人。"""
+    tools._last_quiz_problem = _quizzes.pop(owner, None)
+    try:
+        return smart_reply_traced(message, **options)
+    finally:
+        if tools._last_quiz_problem is not None:
+            _quizzes[owner] = tools._last_quiz_problem
+            if len(_quizzes) > 1000:
+                del _quizzes[next(iter(_quizzes))]
+
+
 async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, usage_id: str, use_gemma: bool) -> dict:
     conversation_id = payload.conversation_id
     if conversation_id is not None:
@@ -746,7 +829,7 @@ async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, u
         # 這筆對話真的屬於目前這個呼叫端（用 IP 識別），不能讓別的呼叫端對
         # 別人的對話寫入訊息。沒帶 conversation_id 的舊式無狀態呼叫不受影響。
         if convo_store.get_conversation(conversation_id, client_id) is None:
-            raise HTTPException(status_code=404, detail="conversation not found")
+            raise HTTPException(status_code=404, detail="這段對話已經不存在，請開一段新的對話")
 
     if conversation_id is not None and not use_gemma:
         # 上一次問到一半失敗時，問題已經存進紀錄了；App 按「再試一次」不要再存一份。
@@ -754,15 +837,17 @@ async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, u
         if not previous or (previous[0]["role"], previous[0]["content"]) != ("user", payload.message):
             convo_store.append_message(conversation_id, "user", payload.message)
 
-    persona = payload.persona.strip() or DEFAULT_PERSONA
-    force_mode = gemma_web.MODE if use_gemma else (payload.force_mode if payload.force_mode in MODEL_MODES else "auto")
+    admin = admin_gui.is_admin(request)
+    persona = (payload.persona.strip() if admin else "") or DEFAULT_PERSONA
+    force_mode = gemma_web.MODE if use_gemma else "auto" if not admin else (
+        payload.force_mode if payload.force_mode in MODEL_MODES else "auto")
     # 目前只有一個共用的 character_chat_runs（見 CLAUDE.md to-do #14），還沒
     # 做到「一個角色各自獨立聊天 checkpoint」——跟 cli.py 的 switch_character()
     # 同一個現況，sinco/預設人格才用 chat_runs，其餘角色一律共用同一個目錄。
     out_dir = DEFAULT_OUT_DIR if persona.lower() in ("sinco", "default", "reset") else CHARACTER_CHAT_DIR
 
     trace = "本機指令處理"
-    outcome = await _handle_local_command(payload.message.strip(), admin=admin_gui.is_admin(request))
+    outcome = await _handle_local_command(payload.message.strip(), admin=admin)
     if outcome is not None and outcome[0] == "reply":
         reply = outcome[1]
     else:
@@ -777,14 +862,19 @@ async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, u
             trace = gemma_web.usage_trace(result)
         else:
             history = _build_chat_history(conversation_id, client_id) if conversation_id and force_mode in ("auto", "sinco", "nvidia") else None
-            trace, reply = await _run_on(_ANSWERING, smart_reply_traced, model_message, out_dir=out_dir,
+            trace, reply = await _run_on(_ANSWERING, _answer, client_id, model_message, out_dir=out_dir,
                                          force_mode=force_mode, history=history,
-                                         character=None if out_dir == DEFAULT_OUT_DIR else persona)
+                                         character=None if out_dir == DEFAULT_OUT_DIR else persona,
+                                         **({} if admin else {"public": True}))
+            if not admin:
+                reply = _public_reply(reply)
         # /open、app/command/*.md 提示詞指令這兩種才會真的問模型，比照 CLI
         # 的 ask_model()：只有「真的問過模型」的這一輪才落地到 session.json，
         # /memory、/learn、/resume 這種純本機指令不記錄（跟 CLI 行為一致，
         # 避免 /resume 重播畫面混進一堆指令雜訊）。
-        session_store.record_turn(model_message, reply, persona=persona, mode=force_mode)
+        # 那份紀錄是你自己的桌面版、CLI 共用的，其他人的對話不能混進去。
+        if admin:
+            session_store.record_turn(model_message, reply, persona=persona, mode=force_mode)
 
     # 用量算輸入+輸出的字元總和，比較貼近實際運算量——sinco 是字元級模型，
     # 沒有 subword/BPE token 這種單位（見 usage_store.py 開頭說明）。
@@ -801,7 +891,7 @@ async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, u
             if current and current["messages"][-1:] and current["messages"][-1]["role"] == "user":
                 convo_store.append_message(conversation_id, "assistant", reply)
 
-    return {"reply": reply, "conversation_id": conversation_id, "trace": trace}
+    return {"reply": reply, "conversation_id": conversation_id, "trace": trace if admin else ""}
 
 
 # 手機即時影像問答（/ws/live、/api/live/*）；接在通用靜態檔案路由之前。
@@ -809,7 +899,13 @@ async def _answer_chat(payload: ChatRequest, request: Request, client_id: str, u
 live_api.register(
     router,
     detect=lambda image: _run_on(_LOOKING, detect, image),
-    chat=lambda text, history: _run_on(_ANSWERING, smart_reply_traced, text, history=history or None),
+    chat=lambda text, history, connection: _run_on(
+        _ANSWERING, _answer, _resolve_client_id(connection), text, history=history or None,
+        **({} if admin_gui.is_admin(connection) else {"public": True})),
+    logged_in=_logged_in,
+    is_admin=lambda connection: admin_gui.is_admin(connection),
+    clean=_public_reply,
+    public_error=PUBLIC_ERROR,
     # 即時影像問答跟 /api/chat 共用同一份頻率限制與用量上限
     start_charge=_start_charge,
     add_usage=lambda usage_id, chars: usage_store.add_usage(usage_id, chars),
@@ -822,12 +918,15 @@ async def usage_endpoint(request: Request):
     （例如手動測試，或之後接進 admin 端畫面）。"""
     admin = admin_gui.is_admin(request)
     return {
-        "chars_used": usage_store.get_usage(usage_store.ADMIN_CLIENT_ID if admin else _client_ip(request)),
+        "chars_used": usage_store.get_usage(usage_store.ADMIN_CLIENT_ID if admin else _resolve_client_id(request)),
         "unlimited": admin,
         "char_limit": usage_store.USAGE_CHAR_LIMIT,
         "window_hours": usage_store.USAGE_WINDOW_SEC // 3600,
     }
 
+
+# 使用者註冊與登入（/api/account/*）
+router.include_router(accounts.router)
 
 # 管理員登入、自訂背景、使用量總覽（/api/admin/*）
 admin_gui.register(router)

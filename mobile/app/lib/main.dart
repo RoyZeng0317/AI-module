@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/app_state.dart';
 import 'core/theme.dart';
+import 'pages/login.dart';
 import 'pages/shell.dart';
 
 Future<void> main() async {
@@ -25,7 +26,7 @@ class SincoApp extends StatelessWidget {
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             debugShowCheckedModeBanner: false,
             theme: sincoTheme(AppScope.of(context).accent),
-            home: const Shell(),
+            home: AppScope.of(context).publicBuild && AppScope.of(context).link == LinkState.signedOut ? const LoginPage() : const Shell(),
           ),
         ),
       );

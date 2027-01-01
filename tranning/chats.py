@@ -649,7 +649,7 @@ def _emotion_trace_suffix(message: str) -> str:
 def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
                         force_mode: str = "auto", temperature: float = 0.0,
                         history: list[tuple[str, str]] | None = None,
-                        character: str | None = None) -> tuple[str, str]:
+                        character: str | None = None, public: bool = False) -> tuple[str, str]:
     """Like smart_reply(), but also returns *why* that path answered the
     message — the actual rule/pattern that fired, not a decorative label and
     not a fabricated reasoning chain (sinco is a small memorization model,
@@ -677,6 +677,8 @@ def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
     character（2026-09-30，to_do_list.md #45）：/character 選到的角色名字，
     None 或 "sinco" = 一般模式。有值且找得到角色卡時，一般聊天分支改走
     persona_chat.persona_reply()（角色範例 → 依性格挑選改寫 sinco 候選）。
+    public=True（對外公開的使用者版）：不執行指令、不讀這台電腦上的檔案、不寫入候選訓練資料。
+
     修的是 2026-09-10 換成 Transformer 後一般聊天分支忽略 out_dir、導致選了
     角色回覆仍是 sinco 本人的 bug；程式碼/nvidia/即時查詢分支不受角色影響。
     """
@@ -687,12 +689,12 @@ def smart_reply_traced(message: str, out_dir: Path = DEFAULT_OUT_DIR,
     urgent = empathy.respond(message, history, safety_only=True)
     if urgent is not None:
         return urgent
-    routed = route_reply(message)
+    routed = route_reply(message, public=True) if public else route_reply(message)
     if routed is not None:
         return routed
     # 資料分析／拆分（to-do #53）：提到存在的資料檔＋分析/拆分字眼才觸發，數字由程式計算
     import data_analysis
-    routed = data_analysis.route_data_request(message)
+    routed = None if public else data_analysis.route_data_request(message)
     if routed is not None:
         return routed
     if force_mode == "nvidia":

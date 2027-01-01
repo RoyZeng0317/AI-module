@@ -29,6 +29,9 @@ memory/conversations.json
 # 網頁版管理員密碼雜湊、自訂介面設定與背景圖片（個人資料，不進版控）
 memory/admin_*
 
+# 使用者版的帳號（密碼雜湊與登入狀態，不進版控）
+memory/accounts.db*
+
 # 可重新下載/重新產生的訓練資料與訓練產物（不進版控）
 tranning/commonvoice_zhTW/
 tranning/commonvoice_tw/

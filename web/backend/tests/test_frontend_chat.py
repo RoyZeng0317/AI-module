@@ -30,6 +30,7 @@ def load_functions(*names):
 def test_send_prevents_duplicate_requests_and_resets_after_initialization_failure():
     async def scenario():
         ns = load_functions("send_chat")
+        ns["_why"] = str
         started, release = asyncio.Event(), asyncio.Event()
         calls, errors = [], []
 

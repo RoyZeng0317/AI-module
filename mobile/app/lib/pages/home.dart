@@ -17,7 +17,11 @@ class HomePage extends StatelessWidget {
   Future<void> _open(BuildContext context, Feature f) async {
     final app = AppScope.read(context);
     if (app.link != LinkState.online) {
-      toast(context, app.link == LinkState.unset ? '先到「設定」連上你的電腦' : '目前連不上伺服器');
+      toast(context, switch (app.link) {
+        LinkState.unset => '先到「設定」連上你的電腦',
+        LinkState.signedOut => '先到「設定」登入',
+        _ => app.simple ? 'Sinco 還在睡，請稍後再試' : '目前連不上伺服器',
+      });
     } else if (!f.built) {
       toast(context, '「${f.title}」的手機畫面還沒接上');
     } else if (!app.hasRoute(f.route)) {
@@ -43,7 +47,7 @@ class HomePage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
         children: [
           Row(children: [
-            Expanded(child: Align(alignment: Alignment.centerLeft, child: _LinkChip(onTap: () => onOpenTab(3)))),
+            Expanded(child: Align(alignment: Alignment.centerLeft, child: app.simple ? Pill(text: app.account?.name ?? 'Sinco', icon: Icons.person_rounded, onTap: () => onOpenTab(3)) : _LinkChip(onTap: () => onOpenTab(3)))),
             RoundButton(
               icon: Icons.notifications_rounded,
               label: '通知',
@@ -59,27 +63,36 @@ class HomePage extends StatelessWidget {
                 LinkState.connecting => OrbMood.thinking,
                 _ => OrbMood.asleep,
               },
-              onTap: () => onOpenTab(online ? 1 : 3),
+              onTap: () => !online && app.simple ? app.refresh() : onOpenTab(online ? 1 : 3),
             ),
           ),
           Rise(
             child: Column(children: [
-              Text(online ? '$greeting，想做什麼？' : '我在等你連線', style: text.headlineMedium, textAlign: TextAlign.center),
+              Text(switch (app.link) {
+                LinkState.online => '$greeting，想做什麼？',
+                LinkState.signedOut => '請先登入',
+                _ => !app.simple ? '我在等你連線' : app.link == LinkState.offline ? 'Sinco 還在睡' : '正在叫醒 Sinco…',
+              }, style: text.headlineMedium, textAlign: TextAlign.center),
               const SizedBox(height: 6),
               Text(
                 switch (app.link) {
                   LinkState.online => '點我就能開始聊',
-                  LinkState.connecting => '正在連線…',
+                  LinkState.connecting => app.simple ? '馬上就好' : '正在連線…',
+                  LinkState.signedOut => '登入後就能用手機和 Sinco 說話',
                   LinkState.unset => '輸入電腦的網址，就能用手機和 Sinco 說話',
                   LinkState.offline => app.linkError,
                 },
                 style: text.bodyMedium!.copyWith(color: Hue.dim),
                 textAlign: TextAlign.center,
               ),
+              if (app.link == LinkState.signedOut) ...[
+                const SizedBox(height: 18),
+                GelButton(text: '登入', icon: Icons.person_rounded, onTap: () => onOpenTab(3)),
+              ],
               if (app.link == LinkState.unset || app.link == LinkState.offline) ...[
                 const SizedBox(height: 18),
                 GelButton(
-                  text: app.link == LinkState.unset ? '連接我的電腦' : '重新連線',
+                  text: app.link == LinkState.unset ? '連接我的電腦' : app.simple ? '再試一次' : '重新連線',
                   icon: app.link == LinkState.unset ? Icons.link_rounded : Icons.refresh_rounded,
                   onTap: () => app.link == LinkState.unset ? onOpenTab(3) : app.refresh(),
                 ),
@@ -92,7 +105,7 @@ class HomePage extends StatelessWidget {
             final columns = MediaQuery.textScalerOf(context).scale(1) > 1.35 ? 1 : (box.maxWidth > 620 ? 4 : 2);
             final width = (box.maxWidth - 12 * (columns - 1)) / columns;
             return Wrap(spacing: 12, runSpacing: 12, children: [
-              for (final (i, f) in features.indexed)
+              for (final (i, f) in features.where((f) => !app.simple || !online || app.hasRoute(f.route)).indexed)
                 SizedBox(
                   width: width,
                   child: Rise(
@@ -171,6 +184,7 @@ class _LinkChip extends StatelessWidget {
       LinkState.connecting => ('連線中', Theme.of(context).colorScheme.secondary),
       LinkState.offline => ('離線', Hue.danger),
       LinkState.unset => ('尚未設定', Hue.dim),
+      LinkState.signedOut => ('還沒登入', Theme.of(context).colorScheme.secondary),
     };
     return Pressable(
       onTap: onTap,

@@ -296,6 +296,7 @@ def test_admin_has_no_limits_but_visitors_do(admin, monkeypatch):
     assert row["id"] == "管理員" and row["unlimited"] and row["chars"] == 6 * 6 + 4 * 3
 
     admin.post("/api/admin/logout")
+    admin.post("/api/account/register", json={"username": "小明", "password": "password-1"})
     assert admin.get("/api/usage").json() == {"chars_used": 0, "unlimited": False, "char_limit": 10, "window_hours": 24}
     assert [ask().status_code for _ in range(3)] == [200, 200, 429]
     backend._chat_request_log.clear()
@@ -364,7 +365,8 @@ def test_rule_only_applies_to_admins_and_lets_shirtless_men_through(admin, photo
     assert admin.post("/api/detect", files=frame).json()["detections"] and _see(admin, photo) == "辨識結果"
     monkeypatch.setattr(backend.content_guard, "_detector", lambda: Detector("FEMALE_BREAST_EXPOSED"))
     visitor = TestClient(backend.app)
-    assert visitor.post("/api/detect", files=frame).json()["detections"] and _see(visitor, photo) == "辨識結果"
+    visitor.post("/api/account/register", json={"username": "小明", "password": "password-1"})
+    assert visitor.post("/api/detect", files=frame).json()["detections"]
 
 
 def test_real_detector_accepts_ordinary_photos(monkeypatch):

@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from web.backend import app as backend
 from web.backend.security_headers import PYSCRIPT_CSP
 
+pytestmark = pytest.mark.usefixtures("as_admin")
+
 ROOT = Path(__file__).resolve().parents[3]
 PAYLOAD = '<img src=x onerror="window.__xss=1"> <script>window.__xss=2</script> 中文 `x < 3`'
 

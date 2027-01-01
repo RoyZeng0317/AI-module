@@ -21,6 +21,7 @@
             <Button Name="StartButton" Classes="gel" Click="OnStart" Content="啟動 Sinco" />
             <Button Classes="soft" Click="OnSettings" Content="連線設定" />
           </StackPanel>
+          <Button Name="SignIn" Classes="gel" Margin="0,14,0,0" Click="OnSettings" Content="登入" />
         </StackPanel>
         <c:Orb Name="Big" Grid.Column="1" Width="300" Height="300" />
       </Grid>

@@ -54,6 +54,42 @@ public class ViewTests
     }
 
     [AvaloniaFact]
+    public async Task 先登入才能用而且重開還記得()
+    {
+        using var temp = new Temp();
+        var server = new FakeServer { NeedsLogin = true };
+        var w = await Open(temp, server);
+        Assert.Contains("請先登入", Texts(w));
+        w.Go("Settings");
+        await Settle();
+        Find<TextBox>(w, "User").Text = "roy";
+        foreach (var (password, seen) in new[] { ("wrong", "帳號或密碼不對"), ("admin-pass", "roy（管理員）") })
+        {
+            Find<TextBox>(w, "Password").Text = password;
+            Find<TextBox>(w, "Password").Focus();
+            w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Settle();
+            Assert.Contains(seen, Texts(w));
+        }
+        Assert.Equal(LinkState.Online, w.State.Link);
+        await w.Chat.Send("你好");
+
+        var again = temp.State(server);
+        await again.Refresh();
+        Assert.Equal(LinkState.Online, again.Link);
+        await Assert.ThrowsAsync<ApiException>(() => again.Connect("沒有 這台"));
+        await again.Connect("other:9000");
+        Assert.Equal((LinkState.SignedOut, ""), (again.Link, again.Api.Cookie)); // 憑證不會送給別台伺服器
+
+        server.Token = "換掉了"; // 後端重開，登入失效
+        await w.Chat.Send("還在嗎");
+        await Settle();
+        Assert.Equal(LinkState.SignedOut, w.State.Link);
+        Assert.Contains("請先登入", Texts(w) + string.Join("", w.Chat.Messages.Select(m => m.Text)));
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task 從首頁提問到看見回答()
     {
         using var temp = new Temp();

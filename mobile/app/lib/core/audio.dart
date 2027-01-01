@@ -56,7 +56,7 @@ class Sound {
   }
 
   factory Sound.fromWav(Uint8List wav) {
-    const bad = ApiException('伺服器傳來的聲音檔看不懂');
+    const bad = ApiException('收到的聲音檔看不懂');
     final data = ByteData.sublistView(wav);
     String text(int at) => String.fromCharCodes(wav, at, at + 4);
     if (wav.length < 12 || text(0) != 'RIFF' || text(8) != 'WAVE') throw bad;

@@ -5,6 +5,7 @@ import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import 'login.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -13,9 +14,15 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final _server = TextEditingController(text: AppScope.read(context).api?.baseUri.toString() ?? '');
+  final _server = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _server.text = AppScope.read(context).api?.baseUri.toString() ?? '';
+  }
 
   @override
   void dispose() {
@@ -33,7 +40,7 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       await app.connect(_server.text);
       _server.text = app.api!.baseUri.toString();
-      if (mounted) toast(context, '連上了');
+      if (mounted) toast(context, app.link == LinkState.signedOut ? '連上了，請在下面登入' : '連上了');
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -51,7 +58,7 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         Text('設定', style: text.titleLarge),
         const SizedBox(height: 14),
-        Panel(
+        if (!app.publicBuild) Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('你的電腦', style: text.titleMedium),
             const SizedBox(height: 4),
@@ -78,7 +85,8 @@ class _SettingsPageState extends State<SettingsPage> {
             GelButton(text: _busy ? '連線中' : '測試並連線', icon: Icons.bolt_rounded, busy: _busy, onTap: _connect),
           ]),
         ),
-        const SizedBox(height: 12),
+        if (!app.publicBuild) const SizedBox(height: 12),
+        if (app.account != null || app.link == LinkState.signedOut) ...[const AccountPanel(), const SizedBox(height: 12)],
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('顏色', style: text.titleMedium),
@@ -88,7 +96,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ]),
           ]),
         ),
-        if (personas.length > 1) ...[
+        if (!app.simple && personas.length > 1) ...[
           const SizedBox(height: 12),
           Panel(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
