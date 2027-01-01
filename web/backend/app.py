@@ -183,6 +183,13 @@ def _require_login(request: Request) -> None:
     _resolve_client_id(request)
 
 
+def _require_admin(request: Request) -> None:
+    """已登入的一般使用者回 403：App 看到 401 會當成登入過期而登出。"""
+    if not admin_gui.is_admin(request) and accounts.current_user(request) is not None:
+        raise HTTPException(status_code=403, detail="這個功能只有管理員能用")
+    admin_gui.require_admin(request)
+
+
 def _logged_in(connection: HTTPConnection) -> bool:
     return admin_gui.is_admin(connection) or accounts.current_user(connection) is not None
 
@@ -460,7 +467,7 @@ async def features_endpoint(request: Request):
     return {"api_version": 1, "routes": sorted(p for p in paths if p.startswith(("/api/", "/ws/")))}
 
 
-@router.get("/api/gpu_info", dependencies=[Depends(admin_gui.require_admin)])
+@router.get("/api/gpu_info", dependencies=[Depends(_require_admin)])
 async def gpu_info_endpoint():
     return await run_in_threadpool(get_gpu_info)
 
@@ -568,7 +575,7 @@ async def list_notifications_endpoint():
     return notify_store.list_notifications()
 
 
-@router.post("/api/notifications", dependencies=[Depends(admin_gui.require_admin)])
+@router.post("/api/notifications", dependencies=[Depends(_require_admin)])
 async def create_notification_endpoint(payload: NotificationCreateRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
@@ -577,7 +584,7 @@ async def create_notification_endpoint(payload: NotificationCreateRequest):
 
 
 # 已讀狀態全站共用一份，所以只有管理員能改；使用者版的已讀記在自己的裝置上。
-@router.post("/api/notifications/mark_all_read", dependencies=[Depends(admin_gui.require_admin)])
+@router.post("/api/notifications/mark_all_read", dependencies=[Depends(_require_admin)])
 async def mark_all_notifications_read_endpoint():
     return notify_store.mark_all_read()
 

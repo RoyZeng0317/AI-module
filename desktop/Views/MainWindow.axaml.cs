@@ -110,8 +110,9 @@ public partial class MainWindow : Window
     void OnState()
     {
         var who = State.Account?.Name ?? _who; // 登入過期時先留著，同一個人登入後可以接著聊
-        if (_server != State.Api || _who is not null && who != _who) Chat.New(); // 對話屬於原本那台伺服器上的那個人
-        (_server, _who) = (State.Api, who);
+        var moved = _server != State.Api || _who is not null && who != _who;
+        (_server, _who) = (State.Api, who); // 先記下來：Chat.New() 會再觸發這個函式
+        if (moved) Chat.New(); // 對話屬於原本那台伺服器上的那個人
         Classes.Set("calm", Calm);
         Marker.Transitions = Calm ? null : [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(420), Easing = new BackEaseOut() }];
         Host.PageTransition = Calm ? null : new CrossFade(TimeSpan.FromMilliseconds(170));

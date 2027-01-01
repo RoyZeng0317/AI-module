@@ -163,9 +163,9 @@ def test_commands_that_touch_this_computer_are_admin_only(tmp_path, command):
 
 def test_admin_functions_refuse_members():
     client = member()
-    assert client.get("/api/gpu_info").status_code == 401
-    assert client.post("/api/notifications", json={"message": "假通知"}).status_code == 401
-    assert client.post("/api/notifications/mark_all_read").status_code == 401
+    assert client.get("/api/gpu_info").status_code == 403
+    assert client.post("/api/notifications", json={"message": "假通知"}).status_code == 403
+    assert client.post("/api/notifications/mark_all_read").status_code == 403
     assert client.get("/api/admin/usage").status_code == 401
     assert client.get("/api/commands").json() == {"commands": ["chat", "clear", "help"], "arg_suggestions": {}, "model_modes": ["auto"],
                                                  "model_labels": {"auto": "自動"}}

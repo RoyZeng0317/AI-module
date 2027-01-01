@@ -121,7 +121,7 @@ public partial class HomeView : UserControl
         _meters[1].Bar.IsVisible = gpu is { Available: true };
 
         Notices.Children.Clear();
-        ReadAll.IsVisible = app.Notices.Any(n => !n.Read);
+        ReadAll.IsVisible = app.Account?.Admin == true && app.Notices.Any(n => !n.Read);
         if (app.Notices.Length == 0) Notices.Children.Add(Ui.Text("目前沒有通知", "dim"));
         foreach (var n in app.Notices.Take(4))
             Notices.Children.Add(new StackPanel { Children = { Ui.Text(n.Read ? n.Message : "● " + n.Message), Ui.Text(ReplyText.Ago(n.CreatedAt), "dim") } });

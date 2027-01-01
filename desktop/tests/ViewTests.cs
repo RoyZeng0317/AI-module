@@ -90,6 +90,27 @@ public class ViewTests
     }
 
     [AvaloniaFact]
+    public async Task 一般使用者不會被登出而且換人或換伺服器就換一段對話()
+    {
+        using var temp = new Temp();
+        var server = new FakeServer { NeedsLogin = true, Role = "user", Name = "小明" };
+        var w = await Open(temp, server);
+        await w.State.Login("小明", "admin-pass");
+        await w.State.Refresh();
+        await w.State.MarkNoticesRead();
+        Assert.Equal((LinkState.Online, "小明"), (w.State.Link, w.State.Account?.Name));
+        await w.Chat.Send("你好");
+        Assert.NotEmpty(w.Chat.Messages);
+        server.Name = "小華";
+        await w.State.Login("小華", "admin-pass");
+        Assert.Empty(w.Chat.Messages);
+        await w.Chat.Send("你好");
+        await w.State.Connect("other:9000");
+        Assert.Empty(w.Chat.Messages);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task 從首頁提問到看見回答()
     {
         using var temp = new Temp();

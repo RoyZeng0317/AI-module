@@ -153,9 +153,10 @@ public sealed class AppState
             Link = LinkState.Connecting;
             Changed?.Invoke();
         }
+        Account who;
         try
         {
-            var who = await api.Session();
+            who = await api.Session();
             if (api != Api) return;
             if (who.Role is null)
             {
@@ -180,7 +181,7 @@ public sealed class AppState
         // 這三項只是輔助資訊，任何一項失敗都不影響連線狀態。
         await Task.WhenAll(
             Optional(api, api.Usage(), v => Usage = v),
-            Optional(api, api.Gpu(), v => Gpu = v),
+            who.Admin ? Optional(api, api.Gpu(), v => Gpu = v) : Task.CompletedTask, // 只有管理員能查
             Optional(api, api.Notifications(), v => Notices = v));
         if (api == Api) Changed?.Invoke();
     }
@@ -213,7 +214,7 @@ public sealed class AppState
 
     public async Task MarkNoticesRead()
     {
-        if (Notices.All(n => n.Read)) return;
+        if (Account?.Admin != true || Notices.All(n => n.Read)) return; // 已讀是全站共用的，只有管理員能改
         await Optional(Api, Api.MarkNotificationsRead(), v => Notices = v);
         Changed?.Invoke();
     }
