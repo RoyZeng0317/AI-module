@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 目錄(超連結)
 01. [To do list](to_do_list.md)
 02. [Error Log](ErrorLog.md)
+03. [檔案總大綱](檔案總大綱.md)：找檔案先看這份；搬動或新增資料夾時一起更新
 ## Rules
 01. 不可離開與本專案其他的資料夾內容，本專案資料夾為: "C:\Users\roy\Documents\GitHub\AI-module" 以外的內容進行任意修改，除非我本人同意授權後才可以進行
 02. 我會使用繁體中文與英文進行交流討論，當我輸入中文就用中文回應，英文就用英文回應，不可以問 A 答 B ，以免 token 用量的浪費
@@ -392,9 +393,9 @@ AI-module/
 ├── install/install.ps1             # 安裝腳本
 ├── lib/                            # 前端殼（GUI / CLI / 影像）
 │   ├── main.py                     # 桌面 GUI 入口 (python -m lib.main)
-│   ├── GUI.py  img.py  img_analyize.py  AI_formula.py  basic.py
+│   ├── GUI.py
 │   ├── NVIDIA.py  nvidia_api.py    # /model nvidia 用 (Rule 06 例外)
-│   ├── faces_encoding.dat  logits, temperature and softmax.py
+│   ├── faces_encoding.dat
 │   ├── test_NVIDIA.py  test_RAG.py  test_img.py
 │   ├── components/                 # GUI / CLI 元件
 │   │   ├── cli.py  command.py  conversation.py  gui.py  function.py
@@ -456,6 +457,7 @@ AI-module/
 ├── 猜拳/                           # main.py  test_main.py  models/{labels.txt,model.tflite}
 ├── CLAUDE.md  README.MD  ErrorLog.md  to_do_list.md  UserPersonality.md   # 規則與紀錄
 ├── yolo11n.pt  yolo26n.pt  face_landmarker.task  pose_landmarker.task     # 預訓練權重
-├── example_text_generation.py  package.json  pyrightconfig.json  前端部屬scp.md
-└── 人工智慧模型-Sinco研發報告.docx  result.png  torch_install.log  .csv
+├── 檔案總大綱.md                   # 找檔案先看這份（最新）
+├── 封存/                           # 重複副本與暫存檔，程式沒有使用
+└── package.json  pyrightconfig.json
 ```

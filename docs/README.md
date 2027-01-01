@@ -5,10 +5,12 @@
 ## 專案與整理
 
 - [Markdown 檔案分類清冊](MARKDOWN_CATALOG.md)：全專案 Markdown 路徑、用途與分類狀態，供 AI 工具索引。
+- [檔案總大綱](../檔案總大綱.md)：目前每個資料夾的用途，找檔案先看這份。
 - [專案檔案分類計畫](PROJECT_LAYOUT.md)：全專案分類原則、遷移批次與依賴檢查規則。
 
 ## 教材與操作
 
+- [操作說明](操作說明/)：個人助理、Gemma 網頁、電路工作台
 - [AI／機器學習課程筆記](tutorials/重點筆記/README.md)
 - [Raspberry Pi 部署手冊](deployment/前端部屬scp.md)
 
