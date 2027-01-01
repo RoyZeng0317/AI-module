@@ -40,6 +40,7 @@ NOTIFY_URL = _api_url("api/notifications")
 USAGE_URL = _api_url("api/usage")
 DETECT_URL = _api_url("api/detect")
 COMMANDS_URL = _api_url("api/commands")
+SPEAK_URL = _api_url("api/voice/speak")
 ADMIN_URL = _api_url("api/admin")
 ACCOUNT_URL = _api_url("api/account")
 DETECT_INTERVAL_MS = 500
@@ -107,6 +108,9 @@ ICONS = {
         "edit": "M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z",
         "clear": "M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z",
         "copy": "M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z",
+        "speak": "M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z",
+        "mute": "M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z",
+        "stop": "M18,18H6V6H18V18Z",
         "download": "M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 15L17.55 9.54L16.13 8.13L13 11.25V2H11V11.25L7.88 8.13L6.46 9.55L12 15Z",
         "bell": "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21",
         "close": "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
@@ -445,6 +449,7 @@ _state = {
     "page": None,  # 目前頁面，見 go()
     "online": None,  # None＝還在連線；True／False＝後端有沒有回應
     "thinking": False,  # 正在等 Sinco 回答
+    "auto_speak": True,  # 瀏覽器禁止儲存設定時才用這個值，見 _auto_speak()
     "pending_reply": None,  # 等回答時的（對話 id、等待中的泡泡）
     "photo": None,  # 影像辨識頁目前的照片（JPEG Blob）
     "photo_job": 0,  # 換照片時加一，晚到的舊結果就不會蓋掉新照片
@@ -474,6 +479,8 @@ def go(page):
     leaving, _state["page"] = _state["page"], page
     if leaving == "vision" and _state["stream"]:
         stop_camera()  # 離開影像辨識就關相機，避免鏡頭在看不到的情況下繼續佔用
+    if leaving == "chat":
+        stop_speaking()  # 停止按鈕在對話頁，離開後就按不到了
     if str(window.location.hash) != f"#{page}" and (leaving or page != "home"):
         window.location.hash = page
     for name, view in _dom["pages"].items():
@@ -1051,6 +1058,161 @@ def _copy_markdown(raw_text, btn):
     asyncio.ensure_future(_go())
 
 
+# ═══════════════════════════════════════════════════════════════
+# 把回覆唸出來：後端一次合成一小段，邊播邊準備下一段，不用等整篇合成完才有聲音
+# ═══════════════════════════════════════════════════════════════
+_SILENCE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="
+_voice = {"audio": None, "task": None, "ended": None, "unlocked": False, "warned": False}
+
+
+def _auto_speak():
+    """要不要自動唸出新的回覆；沒選過時預設會唸。"""
+    try:
+        return str(window.localStorage.getItem("sinco-speak") or "1") == "1"
+    except Exception:  # 瀏覽器禁止儲存
+        return _state["auto_speak"]
+
+
+def _on_speak_toggle(_event):
+    on = not _auto_speak()
+    _state["auto_speak"] = on
+    try:
+        window.localStorage.setItem("sinco-speak", "1" if on else "0")
+    except Exception as exc:
+        console.error(f"save speak setting failed: {exc}")
+    if not on:
+        stop_speaking()
+    _voice["warned"] = False
+    _sync_speak_toggle()
+
+
+def _sync_speak_toggle():
+    on = _auto_speak()
+    button = _dom["speak_toggle"]
+    button.innerHTML = f'{ICONS["speak" if on else "mute"]}<span>{"唸出回覆" if on else "不唸出聲"}</span>'
+    button.setAttribute("aria-pressed", "true" if on else "false")
+    button.setAttribute("aria-label", "自動唸出回覆")
+
+
+def _voice_audio():
+    if _voice["audio"] is None:
+        audio = document.createElement("audio")
+
+        def _finished(event):
+            ended = _voice["ended"]
+            if ended and not ended.done():
+                ended.set_result(event.type == "ended")
+
+        finished = create_proxy(_finished)
+        audio.addEventListener("ended", finished)
+        audio.addEventListener("error", finished)
+        _voice["audio"] = audio
+    return _voice["audio"]
+
+
+def _unlock_audio(_event=None):
+    """手機瀏覽器只准「點擊當下」播放過的播放器出聲；回覆要等幾秒才來，所以先播一段無聲的。"""
+    if _voice["unlocked"] or _voice["task"]:
+        return
+    audio = _voice_audio()
+    audio.src = _SILENCE
+    playing = audio.play()
+
+    async def _check():
+        try:
+            await playing
+            _voice["unlocked"] = True
+        except Exception:
+            pass  # 下一次點擊再試
+
+    asyncio.ensure_future(_check())
+
+
+def stop_speaking():
+    task, _voice["task"] = _voice["task"], None
+    if task:
+        task.cancel()
+
+
+def speak(text, button, auto=False):
+    """唸出一則回覆；正在唸的會先停下來。"""
+    stop_speaking()
+    if text.strip():
+        _voice["task"] = asyncio.ensure_future(_speak(text[:20000], button, auto))
+
+
+def _mark_speaking(button, on):
+    button.classList.toggle("is-speaking", on)
+    button.innerHTML = ICONS["stop" if on else "speak"]
+    button.title = "停止" if on else "唸出來"
+    button.setAttribute("aria-label", button.title)
+
+
+class NothingToSay(ApiError):
+    """整則回覆都是表情符號之類的，沒有字可以唸。"""
+
+
+async def _fetch_speech(text, part, signal):
+    """第 part 段的聲音網址，以及總共有幾段。"""
+    resp = await window.fetch(SPEAK_URL, _js_opts({
+        "method": "POST", "headers": {"Content-Type": "application/json"},
+        "body": _json.dumps({"text": text, "part": part}), "signal": signal}))
+    if resp.status == 400:
+        raise NothingToSay("這則回覆沒有可以唸的內容")
+    if not resp.ok:
+        await _read_api(resp)
+    return _JsURL.createObjectURL(await resp.blob()), int(resp.headers.get("X-Voice-Parts") or 1)
+
+
+async def _speak(text, button, auto):
+    me = asyncio.current_task()
+    audio, abort = _voice_audio(), window.AbortController.new()
+    part, url, upcoming = 0, None, asyncio.ensure_future(_fetch_speech(text, 0, abort.signal))
+    _mark_speaking(button, True)
+    try:
+        while upcoming:
+            # shield：按停止時只取消這支函式。直接取消還沒結束的瀏覽器請求，Pyodide 會丟 InvalidStateError
+            url, total = await asyncio.shield(upcoming)
+            part += 1
+            upcoming = asyncio.ensure_future(_fetch_speech(text, part, abort.signal)) if part < total else None
+            _voice["ended"] = asyncio.get_running_loop().create_future()
+            audio.src = url
+            try:
+                await asyncio.shield(asyncio.ensure_future(audio.play()))
+            except Exception as exc:
+                console.error(f"play speech failed: {exc}")
+                toast("瀏覽器擋住了聲音，按回覆旁的喇叭就能聽")
+                return
+            if not await _voice["ended"]:
+                raise ApiError("聲音播放到一半中斷了")
+            _JsURL.revokeObjectURL(url)
+            url = None
+    except NothingToSay as exc:
+        if not auto:
+            toast(str(exc))
+    except Exception as exc:
+        console.error(f"speak failed: {exc}")
+        if not (auto and _voice["warned"]):  # 自動唸的時候，同樣的問題不用每則回覆都講一次
+            toast(f"沒辦法唸出來：{_why(exc)}")
+        _voice["warned"] = _voice["warned"] or auto
+    finally:
+        abort.abort()
+        if upcoming:
+            upcoming.add_done_callback(_drop_speech)
+        if url:
+            audio.pause()
+            _JsURL.revokeObjectURL(url)
+        _mark_speaking(button, False)
+        if _voice["task"] is me:
+            _voice["task"] = None
+
+
+def _drop_speech(future):
+    """沒用到的下一段：釋放記憶體；被取消的請求不算錯誤。"""
+    if not future.cancelled() and not future.exception():
+        _JsURL.revokeObjectURL(future.result()[0])
+
+
 def _build_message_element(role, content):
     """組出一則訊息的 DOM，結構對齊 default.html 的
     `.message.{role}-message > .message-bubble`（外層負責左右靠齊，
@@ -1077,7 +1239,20 @@ def _build_message_element(role, content):
             _copy_markdown(b.getAttribute("data-raw-md") or "", btn)
 
         copy_btn.addEventListener("click", create_proxy(_on_copy))
-        wrapper.appendChild(copy_btn)
+        speak_btn = el("button", cls="msg-copy-btn msg-speak-btn", type="button")
+        _mark_speaking(speak_btn, False)
+
+        def _on_speak(_e, b=bubble, btn=speak_btn):
+            if btn.classList.contains("is-speaking"):
+                stop_speaking()
+            elif not b.classList.contains("is-pending"):
+                speak(b.getAttribute("data-raw-md") or "", btn)
+
+        speak_btn.addEventListener("click", create_proxy(_on_speak))
+        actions = el("div", cls="msg-actions")
+        actions.appendChild(speak_btn)
+        actions.appendChild(copy_btn)
+        wrapper.appendChild(actions)
     else:
         bubble.textContent = content
         wrapper.appendChild(bubble)
@@ -1103,6 +1278,7 @@ def _append_chat(role, content, pending=False):
 def _render_messages(messages):
     """切換/新增/清除對話時，整批重繪 chat_log——取代掉目前畫面上顯示的
     那一批訊息，不是附加。"""
+    stop_speaking()
     chat_log = _dom["chat_log"]
     chat_log.innerHTML = ""
     _dom["chat_panel"].classList.toggle("is-empty", not bool(messages))
@@ -1122,6 +1298,7 @@ async def send_chat(text):
     if _state.get("chat_busy"):
         return
     _state["chat_busy"] = True
+    stop_speaking()
     _dom["chat_send"].disabled = True
     _dom["input_status"].textContent = "正在處理訊息…"
     _dom["chat_log"].setAttribute("aria-busy", "true")
@@ -1223,6 +1400,8 @@ async def _send_chat_once(text):
             # 等待時切走又切回來，畫面是舊的；重新載入才看得到這則回答
             _state["conversation_id"] = None
             await switch_conversation(conversation_id)
+        if _auto_speak() and pending.isConnected and _state["page"] == "chat":
+            speak(data["reply"], pending.parentNode.querySelector(".msg-speak-btn"), auto=True)
         await refresh_history_list()
         asyncio.ensure_future(refresh_admin_usage())
     except Exception as exc:
@@ -3016,6 +3195,11 @@ def _build_chat_card():
     if _is_admin():
         input_footer.appendChild(model_entry)
 
+    _dom["speak_toggle"] = icon_button("speak", "唸出回覆", on_click=_on_speak_toggle, cls="btn-soft", btn_id="speakToggle",
+                                       type="button", title="有新的回覆時自動唸出來")
+    _sync_speak_toggle()
+    input_footer.appendChild(_dom["speak_toggle"])
+
     send_btn = el("button", cls="btn-send", id="chatSend", html=ICONS["send"])
     send_btn.setAttribute("type", "submit")
     send_btn.setAttribute("aria-label", "送出訊息")
@@ -3151,6 +3335,8 @@ async def _boot():
         return
     build_ui()
     document.addEventListener("click", create_proxy(lambda _e: _close_open_menu()))
+    for event in ("click", "keydown"):
+        document.addEventListener(event, create_proxy(_unlock_audio))
     asyncio.ensure_future(_load_commands())
     _start_conversations()
     asyncio.ensure_future(check_health())
