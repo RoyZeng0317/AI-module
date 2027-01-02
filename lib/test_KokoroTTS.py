@@ -74,9 +74,9 @@ class _Response:
 
 def test_download_refuses_paths_outside_and_truncated_files(tmp_path, monkeypatch):
     listing = b'{"siblings": [{"rfilename": "%s", "size": 5}]}'
-    monkeypatch.setattr(kokoro.urllib.request, "urlretrieve", lambda url, p: p.write_bytes(b"abc"))
     for name, message in ((b"../evil", "路徑"), (b"model.onnx", "不完整")):
-        monkeypatch.setattr(kokoro.urllib.request, "urlopen", lambda url, n=name: _Response(listing % n))
+        monkeypatch.setattr(kokoro.urllib.request, "urlopen", lambda url, timeout, n=name:
+                            _Response(b"abc" if "/resolve/" in url else listing % n))
         with pytest.raises(RuntimeError, match=message):
             kokoro.download(tmp_path / "k")
     assert not (tmp_path / "k" / "model.onnx").exists() and not (tmp_path / "evil").exists()
