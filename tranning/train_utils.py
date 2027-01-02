@@ -209,6 +209,25 @@ def limit_cpu(share: float) -> int:
     return cores
 
 
+def resolve_device(device: str | None = None) -> str:
+    """CUDA (NVIDIA) > XPU (Intel Arc, via PyTorch's native `torch.xpu`
+    backend) > CPU. This is what lets a checkpoint trained on today's NVIDIA
+    card also pick up an accelerator automatically on a future machine with
+    an Intel Arc Pro card instead of silently falling back to CPU-only
+    inference there -- `torch.xpu` exists as an attribute on modern PyTorch
+    builds even without any Intel GPU present (confirmed: `hasattr`
+    succeeds, `is_available()` just returns False), so this check is safe to
+    run unconditionally on any machine/build.
+    """
+    if device is not None:
+        return device
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch, "xpu") and torch.xpu.is_available():
+        return "xpu"
+    return "cpu"
+
+
 class GpuLimit:
     """讓訓練不要占滿顯示卡：限制顯存比例，並在每一步之後休息，降低溫度與風扇噪音。
 

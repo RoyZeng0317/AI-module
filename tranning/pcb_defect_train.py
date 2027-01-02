@@ -26,58 +26,19 @@ import argparse
 import sys
 from pathlib import Path
 
-from ultralytics import YOLO
-
 from circuit_diagram_train import build_data_yaml
-from yolo_train_utils import summarize_overfitting
+from yolo_train_utils import detach_train, finetune, status
 
+TRAIN_LOG = Path(__file__).resolve().parent / "pcb_defect_runs" / "train.log"
 DEFAULT_WEIGHTS = Path(__file__).resolve().parents[1] / "web" / "backend" / "yolo11n.pt"
 DEFAULT_CLASSES = ["missing_hole", "mouse_bite", "open_circuit", "short", "spur", "spurious_copper"]
 
 
 def train(data: Path, out_dir: Path, epochs: int, batch: int, imgsz: int, patience: int,
-          freeze: int, lr0: float, weight_decay: float, device, weights: Path,
+          freeze: int, lr0: float, weight_decay: float, device: str | None, weights: Path,
           mosaic: float = 1.0, fliplr: float = 0.5, flipud: float = 0.0):
-    model = YOLO(str(weights))
-    model.train(
-        data=str(data), epochs=epochs, batch=batch, imgsz=imgsz, patience=patience,
-        freeze=freeze if freeze > 0 else None, lr0=lr0, weight_decay=weight_decay,
-        cos_lr=True, mosaic=mosaic, fliplr=fliplr, flipud=flipud,
-        device=device, project=str(out_dir.parent), name=out_dir.name,
-        exist_ok=True, verbose=False, plots=False,
-    )
-    save_dir = Path(model.trainer.save_dir)
-    summary = summarize_overfitting(save_dir / "results.csv")
-    if summary:
-        print(summary)
-    print(f"best weights: {model.trainer.best}")
-    return model, save_dir
-
-
-def detach_train(argv: list[str]) -> int:
-    """背景訓練，跟 circuit_diagram_train.py/yolo_custom.py 同一套做法。"""
-    import subprocess
-    root = Path(__file__).resolve().parent
-    log_path = root / "pcb_defect_runs" / "train.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
-    with open(log_path, "ab") as log:
-        return subprocess.Popen([sys.executable, __file__, *[a for a in argv if a != "--detach"]],
-                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                 creationflags=flags, cwd=str(root.parent)).pid
-
-
-def status(out_dir: Path) -> str:
-    import csv
-
-    import yaml
-    csv_path, args_path = out_dir / "results.csv", out_dir / "args.yaml"
-    if not csv_path.exists():
-        return "尚無訓練紀錄（還沒開始，或第一個 epoch 還沒跑完）。"
-    rows = [{k.strip(): v.strip() for k, v in r.items()} for r in csv.DictReader(open(csv_path, encoding="utf-8"))]
-    total = yaml.safe_load(open(args_path, encoding="utf-8")).get("epochs", "?") if args_path.exists() else "?"
-    last = rows[-1]
-    return f"epoch {last['epoch']}/{total}  mAP50={float(last['metrics/mAP50(B)']):.3f}  mAP50-95={float(last['metrics/mAP50-95(B)']):.3f}"
+    return finetune(data, out_dir, epochs, batch, imgsz, patience, freeze, lr0, weight_decay, device, weights,
+                    mosaic=mosaic, fliplr=fliplr, flipud=flipud)
 
 
 def main():
@@ -115,7 +76,7 @@ def main():
         parser.error("pass either --data <data.yaml> or --dataset-dir (with --classes defaulting to PKU-Market-PCB's 6)")
 
     if args.detach:
-        print(f"已在背景啟動（PID {detach_train(sys.argv[1:])}），用 --status 查看進度")
+        print(f"已在背景啟動（PID {detach_train(__file__, TRAIN_LOG, sys.argv[1:])}），用 --status 查看進度")
         return
 
     train(data_path, args.out_dir, args.epochs, args.batch, args.imgsz, args.patience,

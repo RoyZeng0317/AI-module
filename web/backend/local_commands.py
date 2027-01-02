@@ -2,10 +2,10 @@
 
 這些指令會讀這台電腦的檔案，權限與排隊由 app.py 的 _handle_local_command() 檢查，不要在別處直接呼叫。
 """
-import json
 from pathlib import Path
 import auto_learn
 import content_guard
+from character_cards import character_names
 import session_store
 from detector import load_image
 from function import read_as_chat_content
@@ -35,17 +35,7 @@ def _character_names() -> list[str]:
     """人物卡的 name 清單，來自 character_model.py --build 產生的
     tranning/characters/*.json——跟 cli.py 的 _character_names() 讀的是同一批
     檔案。"""
-    if not CHARACTERS_DIR.exists():
-        return []
-    names = []
-    for path in CHARACTERS_DIR.glob("*.json"):
-        try:
-            card = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if card.get("name"):
-            names.append(card["name"])
-    return sorted(names)
+    return character_names(CHARACTERS_DIR)
 
 
 def _markdown_commands() -> list[str]:

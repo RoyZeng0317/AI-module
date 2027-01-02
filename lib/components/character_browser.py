@@ -14,13 +14,13 @@ to-do #14 的已知限制、跟 app/components/cli.py 的 switch_character() 一
 還沒做到「一個角色各自獨立聊天 checkpoint」）。
 """
 
-import json
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
 import persona_chat
 from chats import DEFAULT_OUT_DIR
+from lib.components.character_cards import load_character_cards as read_character_cards
 
 TRANNING_DIR = Path(__file__).resolve().parents[2] / "tranning"
 CHARACTERS_DIR = TRANNING_DIR / "characters"
@@ -36,17 +36,7 @@ WARN = "#c98b3a"
 
 
 def load_character_cards() -> list[dict]:
-    if not CHARACTERS_DIR.exists():
-        return []
-    cards = []
-    for path in sorted(CHARACTERS_DIR.glob("*.json")):
-        try:
-            card = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if card.get("name"):
-            cards.append(card)
-    return cards
+    return read_character_cards(CHARACTERS_DIR)
 
 
 def _build_card_row(parent: tk.Widget, card: dict, on_switch) -> tk.Frame:

@@ -9,7 +9,6 @@ Usage:
 """
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -61,6 +60,7 @@ from rich.text import Text
 
 from chats import DEFAULT_OUT_DIR, is_code_request, smart_reply_traced, tokenize
 import lib.components.conversation_store as convo_store
+from lib.components.character_cards import character_names
 from lib.components.function import read_as_chat_content
 from lib.components.image_search_viewer import open_previews
 from lib.components.memory_store import CATEGORIES as MEMORY_CATEGORIES
@@ -108,17 +108,7 @@ def _markdown_commands() -> list[str]:
 
 def _character_names() -> list[str]:
     """人物卡的 name 清單，來自 character_model.py --build 產生的 tranning/characters/*.json。"""
-    if not CHARACTERS_DIR.exists():
-        return []
-    names = []
-    for path in CHARACTERS_DIR.glob("*.json"):
-        try:
-            card = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if card.get("name"):
-            names.append(card["name"])
-    return sorted(names)
+    return character_names(CHARACTERS_DIR)
 
 
 _BUILTIN_SLASH_COMMANDS = {

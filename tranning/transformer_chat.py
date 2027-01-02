@@ -120,7 +120,7 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 from bpe_tokenizer import BPETokenizer, PAD, SEP
-from train_utils import save_torch
+from train_utils import resolve_device as _resolve_device, save_torch
 from context_format import FORMAT_VERSION, RESPONSE_BUDGET, build_prompt
 from transformer_model import ARCHES, GPT, gpt_from_config
 from transformer_data import ChatSFTDataset, LMChunkDataset, _RehearsalDataset, _split_sft_pairs
@@ -140,25 +140,6 @@ DEFAULT_FINETUNE_DIR = Path(__file__).resolve().parent / "gpt_chat_runs"
 # for the desktop/OS and other GPU consumers, not just a number that still
 # lets PyTorch claim nearly the whole card before anything else notices.
 DEFAULT_GPU_MEM_FRACTION = 0.5
-
-
-def _resolve_device(device: str | None = None) -> str:
-    """CUDA (NVIDIA) > XPU (Intel Arc, via PyTorch's native `torch.xpu`
-    backend) > CPU. This is what lets a checkpoint trained on today's NVIDIA
-    card also pick up an accelerator automatically on a future machine with
-    an Intel Arc Pro card instead of silently falling back to CPU-only
-    inference there -- `torch.xpu` exists as an attribute on modern PyTorch
-    builds even without any Intel GPU present (confirmed: `hasattr`
-    succeeds, `is_available()` just returns False), so this check is safe to
-    run unconditionally on any machine/build.
-    """
-    if device is not None:
-        return device
-    if torch.cuda.is_available():
-        return "cuda"
-    if hasattr(torch, "xpu") and torch.xpu.is_available():
-        return "xpu"
-    return "cpu"
 
 
 def _cap_gpu_memory(device: str, fraction: float | None) -> None:
