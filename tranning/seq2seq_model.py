@@ -120,10 +120,10 @@ class ChatPairsDataset(Dataset):
         self.typo_prob = typo_prob
         self.typo_char_pool = typo_char_pool or []
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.pairs)
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
         pair = self.pairs[idx]
         prompt = pair["prompt"]
         if self.typo_prob > 0 and random.random() < self.typo_prob:
@@ -143,7 +143,7 @@ class Encoder(nn.Module):
         # unaffected; chats.py's own train()/load path passes a real value.
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, src):
+    def forward(self, src: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         embedded = self.dropout(self.embedding(src))
         outputs, hidden = self.gru(embedded)
         outputs = self.dropout(outputs)
@@ -168,7 +168,7 @@ class Attention(nn.Module):
         super().__init__()
         self.attn = nn.Linear(hidden_size, hidden_size, bias=False)
 
-    def forward(self, decoder_hidden, encoder_outputs, src_mask):
+    def forward(self, decoder_hidden: torch.Tensor, encoder_outputs: torch.Tensor, src_mask: torch.Tensor) -> torch.Tensor:
         # decoder_hidden: (batch, hidden_size); encoder_outputs: (batch, src_len, hidden_size)
         # src_mask: (batch, src_len) bool, True where the source position is PAD
         energy = torch.bmm(self.attn(encoder_outputs), decoder_hidden.unsqueeze(2)).squeeze(2)
@@ -187,7 +187,8 @@ class Decoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.out = nn.Linear(hidden_size * 2, vocab_size)
 
-    def forward(self, input_step, hidden, encoder_outputs, src_mask):
+    def forward(self, input_step: torch.Tensor, hidden: torch.Tensor, encoder_outputs: torch.Tensor,
+                src_mask: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         # input_step: (batch, 1)
         embedded = self.dropout(self.embedding(input_step))  # (batch, 1, embed_size)
         context = self.attention(hidden.squeeze(0), encoder_outputs, src_mask)  # (batch, hidden_size)
@@ -205,7 +206,7 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
           embed_size: int, hidden_size: int, lr: float, max_len: int,
           teacher_forcing_ratio: float, dropout: float = 0.3, weight_decay: float = 1e-4,
           device: str | None = None, gpu_mem_fraction: float = DEFAULT_GPU_MEM_FRACTION,
-          typo_noise_prob: float = 0.4):
+          typo_noise_prob: float = 0.4) -> tuple[Encoder, Decoder, dict[str, int], list[dict]]:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     if device.startswith("cuda") and torch.cuda.is_available():
         torch.cuda.set_per_process_memory_fraction(gpu_mem_fraction, torch.cuda.current_device())
@@ -239,7 +240,7 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
     # 都會因為 embedding 維度對不上而直接 Error(s) in loading state_dict。
     # 四個檔案綁在同一個函式裡一次寫完，讓 out_dir 隨時只會是「完整的舊
     # checkpoint」或「完整的新 checkpoint」兩種狀態之一。
-    def save_checkpoint():
+    def save_checkpoint() -> None:
         (out_dir / "vocab.json").write_text(json.dumps(vocab, ensure_ascii=False, indent=2), encoding="utf-8")
         (out_dir / "config.json").write_text(
             json.dumps({"embed_size": embed_size, "hidden_size": hidden_size, "max_len": max_len}, indent=2), encoding="utf-8"
@@ -251,7 +252,7 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
     # "現在跑到哪" 的單一快照，不用整份讀完再自己找最後一筆），訓練跑到一半
     # 也能隨時打開看目前 epoch/loss/預估剩餘時間，不用等 epochs 全部跑完
     # （原本 history.json 只在迴圈結束後才寫一次，訓練中途完全看不到進度）。
-    def save_progress(epoch: int, avg_loss: float | None, elapsed: float, eta: float, done: bool):
+    def save_progress(epoch: int, avg_loss: float | None, elapsed: float, eta: float, done: bool) -> None:
         (out_dir / "progress.json").write_text(json.dumps({
             "epoch": epoch,
             "epochs": epochs,
@@ -327,7 +328,7 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
 _loaded_models: dict = {}
 
 
-def _load(out_dir: Path):
+def _load(out_dir: Path) -> tuple[Encoder, Decoder, dict[str, int], dict[int, str], int] | None:
     key = str(out_dir)
     if key in _loaded_models:
         return _loaded_models[key]

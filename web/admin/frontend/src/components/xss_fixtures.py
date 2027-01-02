@@ -1,6 +1,7 @@
 """Export actual Python renderer outputs and dynamic sinks for Chromium XSS tests.
 No app startup, model loading, network, or real conversation storage is used.
 """
+from __future__ import annotations  # 只取出部分函式執行，型別註記不需要載入
 import ast, html, json, re, sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,7 +58,7 @@ def load_renderer(path):
              isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in n.targets)]
     ns = {"_re": re, "document": SimpleNamespace(createElement=Element), "create_proxy": lambda f:f,
           "_state": {}, "_is_admin": lambda: True, "_close_open_menu":lambda:None, "stop_speaking":lambda:None, "_make_command_pick_handler": lambda i:lambda e:None}
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), ns)
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec", annotations.compiler_flag), ns)
     return ns
 
 

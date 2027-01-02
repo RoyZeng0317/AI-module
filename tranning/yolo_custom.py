@@ -53,7 +53,7 @@ def make_synthetic(out: Path, n: int = 200, size: int = 320, seed: int = 0) -> P
     return yaml
 
 
-def train(data_yaml: Path = None, epochs: int = 30, imgsz: int = 320, base: str = "yolo26n.pt", resume: bool = False,
+def train(data_yaml: Path | None = None, epochs: int = 30, imgsz: int = 320, base: str = "yolo26n.pt", resume: bool = False,
           hsv_h: float = 0.015, hsv_s: float = 0.7, hsv_v: float = 0.4, degrees: float = 0.0,
           translate: float = 0.1, scale: float = 0.5, mosaic: float = 1.0,
           fliplr: float = 0.5, flipud: float = 0.0) -> Path:
@@ -100,7 +100,7 @@ def apply_rules(detections: list[dict], expect: dict[str, int]) -> dict:
     return {"ok": not issues, "counts": got, "issues": issues, "unsure": unsure}
 
 
-def inspect(image_path: Path, expect: dict[str, int], weights: str = None, conf: float = 0.25) -> str:
+def inspect(image_path: Path, expect: dict[str, int], weights: str | None = None, conf: float = 0.25) -> str:
     """檢測一張圖 -> 規則判斷 -> 固定格式中文報告（確定性輸出，不交給小模型生成，避免編造）。"""
     from detector import detect, load_image
     image = load_image(image_path)
@@ -112,7 +112,7 @@ def inspect(image_path: Path, expect: dict[str, int], weights: str = None, conf:
     return "\n".join(lines)
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser(description="自訂 YOLO 檢測系統（合成資料 / 微調 / 規則檢測）")
     p.add_argument("--make-data", type=Path); p.add_argument("--n", type=int, default=200)
     p.add_argument("--train", type=Path); p.add_argument("--epochs", type=int, default=30)

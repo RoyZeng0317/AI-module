@@ -113,6 +113,7 @@ import argparse
 import json
 import logging
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -204,7 +205,7 @@ def _freeze_for_finetune(model: GPT, freeze_embeddings: bool, freeze_layers: int
 
 # --- shared training loop -----------------------------------------------
 
-def _evaluate_loss(model, loader, device):
+def _evaluate_loss(model: GPT, loader: DataLoader, device: str) -> float:
     """Plain CE per scored token, independent of batch size and padding."""
     model.eval()
     total, count = 0.0, 0
@@ -223,9 +224,11 @@ def _evaluate_loss(model, loader, device):
 
 
 def _run_epochs(model: GPT, train_loader: DataLoader, val_loader: DataLoader,
-                 optimizer: torch.optim.Optimizer, scheduler, epochs: int, patience: int,
+                 optimizer: torch.optim.Optimizer,
+                 scheduler: torch.optim.lr_scheduler.ReduceLROnPlateau, epochs: int, patience: int,
                  device: str, tag: str, baseline_loss: float,
-                 checkpoint_every: int = 0, save_checkpoint=None, train_eval_loader=None) -> list[dict]:
+                 checkpoint_every: int = 0, save_checkpoint: Callable[[GPT, list[dict]], None] | None = None,
+                 train_eval_loader: DataLoader | None = None) -> list[dict]:
     """`baseline_loss` is ln(vocab_size) -- the loss an untrained model
     with a uniform random output distribution would score. Unlike OCR.py's
     CTC loss (where the warning thresholds this loop's structure was copied
@@ -327,7 +330,7 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
              vocab_size: int = 8000, val_split: float = 0.1, patience: int = 5,
              device: str | None = None, gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION,
              checkpoint_every: int = 0, segmenter_dir: Path | None = None,
-             arch: str = "gpt2", n_kv_head: int | None = None):
+             arch: str = "gpt2", n_kv_head: int | None = None) -> tuple[GPT, BPETokenizer, list[dict]]:
     """arch="modern"（2026-12-29）：RoPE＋RMSNorm＋SwiGLU＋GQA＋QK-norm，見 ModernAttention 上方說明；
     n_kv_head 是 GQA 的 key/value 頭數（預設與 n_head 相同）。設定會寫進 config.json，
     之後 finetune()/reply()/lora.py 都依 config 自動選對架構。
@@ -372,7 +375,7 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
     if arch == "modern":
         config["n_kv_head"] = n_kv_head or n_head
 
-    def save_checkpoint(ckpt_model, ckpt_history):
+    def save_checkpoint(ckpt_model: GPT, ckpt_history: list[dict]) -> None:
         ckpt_dir = out_dir / "checkpoint"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         tokenizer.save(ckpt_dir)
@@ -408,7 +411,7 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
              checkpoint_every: int = 0, freeze_embeddings: bool = False, freeze_layers: int = 0,
              label_smoothing: float = 0.0, typo_noise_prob: float = 0.0,
              lm_corpus: Path | None = None, lm_mix_ratio: float = 0.5, split_seed: int = 42,
-             allow_val_overlap: bool = False):
+             allow_val_overlap: bool = False) -> tuple[GPT, BPETokenizer, list[dict]]:
     """Anti-overfitting knobs (freeze_embeddings/freeze_layers/
     label_smoothing/typo_noise_prob/lm_corpus+lm_mix_ratio) all default
     off here -- see the module docstring's 2026-09-30 note for what each
@@ -470,7 +473,7 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
         "lm_mix_ratio": lm_mix_ratio if lm_corpus is not None else 0.0,
     })
 
-    def save_checkpoint(ckpt_model, ckpt_history):
+    def save_checkpoint(ckpt_model: GPT, ckpt_history: list[dict]) -> None:
         ckpt_dir = out_dir / "checkpoint"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         tokenizer.save(ckpt_dir)
@@ -496,7 +499,7 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
 
 # --- inference -------------------------------------------------------------
 
-def finetune_context(*args, **kwargs):
+def finetune_context(*args: Any, **kwargs: Any) -> Any:
     """獨立多輪SFT入口；詳見context_training.finetune_context。"""
     from context_training import finetune_context as train_context
     return train_context(*args, **kwargs)
@@ -509,7 +512,7 @@ def context_enabled(out_dir: Path = DEFAULT_FINETUNE_DIR) -> bool:
     return path.is_file() and json.loads(path.read_text(encoding="utf-8")).get("context_format") == FORMAT_VERSION
 
 
-def _load_corrector(model_dir: Path, tokenizer: BPETokenizer):
+def _load_corrector(model_dir: Path, tokenizer: BPETokenizer) -> Any:
     """model_dir/segmenter/ 有錯字統計時回傳 TypoCorrector，否則 None（舊 checkpoint
     沒有這個資料夾，行為跟以前完全一樣）。"""
     seg_dir = Path(model_dir) / "segmenter"
@@ -532,12 +535,12 @@ def _load_corrector(model_dir: Path, tokenizer: BPETokenizer):
 _loaded_correctors: dict[str, Any] = {}
 
 
-def _typo_confusion(model_dir: Path, tokenizer: BPETokenizer):
+def _typo_confusion(model_dir: Path, tokenizer: BPETokenizer) -> Callable[[str], list[str]] | None:
     corrector = _load_corrector(model_dir, tokenizer)
     return corrector.confusion_fn() if corrector is not None else None
 
 
-def _load_gpt(out_dir: Path, device: str | None = None):
+def _load_gpt(out_dir: Path, device: str | None = None) -> tuple[GPT, BPETokenizer, int, str] | None:
     device = _resolve_device(device)
     key = (str(out_dir), device)
     if key in _loaded_gpt:
@@ -631,7 +634,7 @@ def complete(prompt: str, out_dir: Path = DEFAULT_PRETRAIN_DIR, max_new_tokens: 
 
 # --- CLI -------------------------------------------------------------------
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="From-scratch decoder-only Transformer chat model (pretrain + fine-tune)"
     )

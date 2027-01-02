@@ -25,9 +25,13 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from circuit_diagram_train import build_data_yaml
 from yolo_train_utils import detach_train, finetune, status
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    from ultralytics import YOLO
 
 TRAIN_LOG = Path(__file__).resolve().parent / "materials_yolo_runs" / "train.log"
 DEFAULT_WEIGHTS = Path(__file__).resolve().parents[1] / "web" / "backend" / "yolo11n.pt"
@@ -36,12 +40,12 @@ DEFAULT_CLASSES = ["resistor", "capacitor"]
 
 def train(data: Path, out_dir: Path, epochs: int, batch: int, imgsz: int, patience: int,
           freeze: int, lr0: float, weight_decay: float, device: str | None, weights: Path,
-          mosaic: float = 1.0, fliplr: float = 0.5, flipud: float = 0.5):
+          mosaic: float = 1.0, fliplr: float = 0.5, flipud: float = 0.5) -> "tuple[YOLO, Path]":
     return finetune(data, out_dir, epochs, batch, imgsz, patience, freeze, lr0, weight_decay, device, weights,
                     mosaic=mosaic, fliplr=fliplr, flipud=flipud)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune a local YOLO resistor/capacitor locator")
     parser.add_argument("--data", type=Path, help="existing Ultralytics data.yaml")
     parser.add_argument("--dataset-dir", type=Path, help="dataset root with images/{train,val}, labels/{train,val}")

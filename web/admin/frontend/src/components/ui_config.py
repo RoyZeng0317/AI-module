@@ -4,6 +4,7 @@ _state 與 _dom 由各模組共用同一個字典，只改內容，不要重新�
 """
 from pyscript import window
 from js import URL as _JsURL
+from typing import Any
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -20,7 +21,7 @@ from js import URL as _JsURL
 BACKEND_URL = ""
 
 
-def _api_url(path):
+def _api_url(path: str) -> str:
     if BACKEND_URL:
         return f"{BACKEND_URL}/{path}"
     return path
@@ -50,7 +51,7 @@ PAYPAL_PLAN_ID = "P-04G02444S95683939NLPYFPI"
 PAYPAL_CONTAINER_ID = f"paypal-button-container-{PAYPAL_PLAN_ID}"
 
 
-def _detect_ws_url():
+def _detect_ws_url() -> str:
     """算出 /ws/detect 的 ws(s) 網址。
 
     原本借 `new URL("ws/detect", 目前頁面網址)` 做相對路徑解析，但這個
@@ -85,7 +86,7 @@ DETECT_WS_URL = _detect_ws_url()
 # ═══════════════════════════════════════════════════════════════
 # 全域狀態
 # ═══════════════════════════════════════════════════════════════
-_state = {
+_state: dict[str, Any] = {
     # 登入後由後端決定："admin" 看到全部功能，"user" 是對外公開的使用者版，None 是還沒登入。
     "role": None,
     "name": "",
@@ -119,4 +120,4 @@ _state = {
 }
 
 # DOM 引用（build_ui 時填入）
-_dom = {}
+_dom: dict[str, Any] = {}

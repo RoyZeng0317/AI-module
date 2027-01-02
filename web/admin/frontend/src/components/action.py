@@ -9,6 +9,7 @@ from pyscript import document, window
 from js import console
 from pyodide.ffi import create_proxy
 import asyncio
+from typing import Any
 from ui_config import ACCOUNT_URL, REFRESH_INTERVAL_MS, _dom, _state
 from ui_icons import ICONS
 from ui_dom import _is_admin, _set_box, api_get, api_post, el
@@ -28,7 +29,7 @@ from ui_panels import (
 )
 
 
-def build_ui():
+def build_ui() -> None:
     root = document.getElementById("root")
     root.innerHTML = ""
 
@@ -40,7 +41,7 @@ def build_ui():
     backdrop = el("button", cls="sidebar-backdrop", type="button", aria_label="關閉功能選單")
     backdrop.addEventListener("click", create_proxy(_close_mobile_sidebar))
 
-    def _on_escape(event):
+    def _on_escape(event: Any) -> None:
         if event.key != "Escape":
             return
         _close_open_menu()
@@ -89,7 +90,7 @@ def build_ui():
 # 登入與啟動
 # ═══════════════════════════════════════════════════════════════
 
-def _build_login(register=False, name=""):
+def _build_login(register: bool = False, name: str = "") -> None:
     """登入／註冊畫面。管理員也從這裡登入，登入後看到哪一版由後端決定。"""
     root = document.getElementById("root")
     root.innerHTML = ""
@@ -98,7 +99,7 @@ def _build_login(register=False, name=""):
     page.appendChild(el("h1", text="Sinco"))
     page.appendChild(el("p", text="建立帳號，開始和 Sinco 聊天" if register else "登入後繼續和 Sinco 聊天"))
 
-    async def _enter(username, password):
+    async def _enter(username: str, password: str) -> str:
         _state["name"] = username
         await api_post(f"{ACCOUNT_URL}/{'register' if register else 'login'}", {"username": username, "password": password})
         window.location.reload()
@@ -118,7 +119,7 @@ def _build_login(register=False, name=""):
     inputs[0].focus()
 
 
-async def _boot():
+async def _boot() -> None:
     """先問後端這個人是誰，再決定要畫登入畫面、使用者版還是管理員版。"""
     while True:
         try:

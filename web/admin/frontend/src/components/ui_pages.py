@@ -2,13 +2,14 @@
 from pyscript import window
 from js import console
 import asyncio
+from typing import Any
 from ui_config import GPU_INFO_URL, NOTIFY_URL, USAGE_URL, _dom, _state
 from ui_dom import _is_admin, _why, api_get, api_post, el, toast
 from ui_vision import stop_camera
 from ui_messages import stop_speaking
 
 
-def go(page):
+def go(page: str) -> None:
     """切換頁面。網址的 # 跟著變，瀏覽器的上一頁／重新整理才會回到同一頁。"""
     _close_mobile_sidebar()
     if page not in _dom["pages"]:
@@ -39,11 +40,11 @@ def go(page):
         asyncio.ensure_future(refresh_home())
 
 
-def _on_hash_change(_event=None):
+def _on_hash_change(_event: Any = None) -> None:
     go(str(window.location.hash).lstrip("#") or "home")
 
 
-def _render_greeting():
+def _render_greeting() -> None:
     online = _state["online"]
     hour = window.Date.new().getHours()
     hello = "還沒睡？" if hour < 5 else "早安，" if hour < 11 else "午安，" if hour < 18 else "晚安，"
@@ -56,12 +57,12 @@ def _render_greeting():
     _dom["home_status"].hidden = online is False
 
 
-async def refresh_home():
+async def refresh_home() -> None:
     if _state["online"] and _state["page"] == "home":
         await asyncio.gather(_refresh_usage(), _refresh_notices(), *([_refresh_gpu()] if _is_admin() else []))
 
 
-def _set_meter(name, label, value, ratio=None):
+def _set_meter(name: str, label: str, value: str, ratio: float | None = None) -> None:
     meter = _dom["meters"][name]
     meter["label"].textContent = label
     meter["value"].textContent = value
@@ -70,7 +71,7 @@ def _set_meter(name, label, value, ratio=None):
         meter["fill"].style.transform = f"scaleX({min(max(ratio, 0), 1):.3f})"
 
 
-async def _refresh_usage():
+async def _refresh_usage() -> None:
     try:
         usage = await api_get(USAGE_URL)
     except Exception as exc:
@@ -85,7 +86,7 @@ async def _refresh_usage():
                    used / limit if limit else 1)
 
 
-async def _refresh_gpu():
+async def _refresh_gpu() -> None:
     """顯卡資訊由後端 gpu_info.py 查詢；瀏覽器摸不到主機顯卡。"""
     try:
         gpu = await api_get(GPU_INFO_URL)
@@ -103,7 +104,7 @@ async def _refresh_gpu():
     _set_meter("gpu", gpu.get("name") or "GPU", " · ".join(parts), used / total if total else None)
 
 
-def _ago(iso):
+def _ago(iso: str) -> str:
     """ISO 時間轉成「幾分鐘前」；看不懂的格式就不顯示。"""
     minutes = (window.Date.now() - window.Date.parse(iso)) / 60000
     if minutes != minutes:
@@ -117,7 +118,7 @@ def _ago(iso):
     return f"{int(minutes / 1440)} 天前"
 
 
-def _seen_notices(mark=None):
+def _seen_notices(mark: str | None = None) -> str:
     """使用者版的已讀時間記在這台裝置上；後端那份已讀是全站共用的，只有管理員能改。"""
     try:
         if mark:
@@ -127,7 +128,7 @@ def _seen_notices(mark=None):
         return mark or ""
 
 
-def _render_notices(notices):
+def _render_notices(notices: list[dict]) -> None:
     box = _dom["notices"]
     box.textContent = ""
     _dom["notices_read"].hidden = all(n["read"] for n in notices)
@@ -140,7 +141,7 @@ def _render_notices(notices):
         box.appendChild(row)
 
 
-async def _refresh_notices(mark_read=False):
+async def _refresh_notices(mark_read: bool = False) -> None:
     try:
         if mark_read and _is_admin():
             await api_post(f"{NOTIFY_URL}/mark_all_read", {})
@@ -155,19 +156,19 @@ async def _refresh_notices(mark_read=False):
             toast(f"沒有標成已讀：{_why(exc)}")
 
 
-def _sync_sidebar_accessibility(_e=None):
+def _sync_sidebar_accessibility(_e: Any = None) -> None:
     mobile = window.matchMedia("(max-width: 760px)").matches
     classes = _dom["shell"].classList
     expanded = classes.contains("sidebar-open") if mobile else not classes.contains("sidebar-collapsed")
     _dom["sidebar_toggle"].setAttribute("aria-expanded", str(expanded).lower())
 
 
-def _close_mobile_sidebar(_e=None):
+def _close_mobile_sidebar(_e: Any = None) -> None:
     _dom["shell"].classList.remove("sidebar-open")
     _sync_sidebar_accessibility()
 
 
-def _toggle_sidebar(_e=None):
+def _toggle_sidebar(_e: Any = None) -> None:
     mobile = window.matchMedia("(max-width: 760px)").matches
     state = "sidebar-open" if mobile else "sidebar-collapsed"
     active = not _dom["shell"].classList.contains(state)

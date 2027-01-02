@@ -4,6 +4,10 @@ import csv
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    from ultralytics import YOLO
 
 
 def summarize_overfitting(results_csv: Path, loss_ratio_warn: float = 1.5, map_warn: float = 0.1) -> str | None:
@@ -37,7 +41,7 @@ def summarize_overfitting(results_csv: Path, loss_ratio_warn: float = 1.5, map_w
 
 def finetune(data: Path, out_dir: Path, epochs: int, batch: int, imgsz: int, patience: int,
              freeze: int, lr0: float, weight_decay: float, device: str | None, weights: Path,
-             **augment: float):
+             **augment: float) -> "tuple[YOLO, Path]":
     """微調 YOLO 並印出過擬合摘要，回傳 (model, 輸出資料夾)。augment 是各領域自己的影像增強設定。"""
     from ultralytics import YOLO
     model = YOLO(str(weights))

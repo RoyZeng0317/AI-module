@@ -1,6 +1,7 @@
 """聊天用 Transformer 的訓練資料：語料切段、問答配對（遮住提問的損失）、複習語料，以及訓練／驗證拆分。"""
 import math
 import random
+from collections.abc import Callable
 import torch
 from torch.utils.data import Dataset
 from bpe_tokenizer import BPETokenizer, EOS, PAD, SEP
@@ -22,7 +23,7 @@ class LMChunkDataset(Dataset):
     def __len__(self) -> int:
         return max(1, math.ceil(max(len(self.ids) - 1, 1) / self.block_size))
 
-    def __getitem__(self, idx: int):
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
         start = idx * self.block_size
         chunk = self.ids[start:start + self.block_size + 1]
         if len(chunk) < self.block_size + 1:
@@ -42,7 +43,7 @@ class ChatSFTDataset(Dataset):
     """
 
     def __init__(self, pairs: list[dict], tokenizer: BPETokenizer, block_size: int,
-                 typo_prob: float = 0.0, confusion=None):
+                 typo_prob: float = 0.0, confusion: Callable[[str], list[str]] | None = None):
         self.block_size = block_size
         # confusion: typo_corrector 的同音／形近字函式（可選），讓訓練噪聲像真實錯字
         self.confusion = confusion
@@ -67,7 +68,7 @@ class ChatSFTDataset(Dataset):
     def __len__(self) -> int:
         return len(self.examples)
 
-    def __getitem__(self, idx: int):
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
         seq, prompt_len = self.examples[idx]
         if self.typo_prob > 0 and self.typo_char_pool and self._rng.random() < self.typo_prob:
             pair = self.pairs[idx]
@@ -98,13 +99,14 @@ class _RehearsalDataset(Dataset):
     def __len__(self) -> int:
         return self.size
 
-    def __getitem__(self, idx: int):
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
         return self.lm_dataset[random.randrange(len(self.lm_dataset))]
 
 
-def _split_sft_pairs(pairs, val_split, seed, val_pairs=None, allow_overlap=False):
+def _split_sft_pairs(pairs: list[dict], val_split: float, seed: int, val_pairs: list[dict] | None = None,
+                     allow_overlap: bool = False) -> tuple[list[dict], list[dict]]:
     """Keep identical prompts together; never validate on training data."""
-    def key(pair):
+    def key(pair: dict) -> str:
         return pair["prompt"].strip().casefold()
 
     if not pairs:

@@ -4,6 +4,7 @@ from js import console, WebSocket
 from pyodide.ffi import create_once_callable, create_proxy
 import asyncio
 import json as _json
+from typing import Any
 from ui_config import (
     CAPTURE_WIDTH, DETECT_INTERVAL_MS, DETECT_URL, DETECT_WS_URL, PHOTO_MAX_SIDE, _dom, _state,
 )
@@ -12,14 +13,14 @@ from ui_markdown import _escape
 from ui_dom import _is_admin, _js_opts, _read_api, _why, el, icon_button, toast
 
 
-def start_camera():
+def start_camera() -> None:
     video = _dom["video"]
     overlay = _dom["overlay"]
     stage_empty = _dom["stage_empty"]
     toggle_btn = _dom["toggle_btn"]
     results_el = _dom["results"]
 
-    async def _go():
+    async def _go() -> None:
         try:
             # 跟 _js_opts() 同一個坑：pyodide 把 Python dict 轉成 JS Map，
             # getUserMedia() 是用 constraints.video/constraints.audio 這種
@@ -84,7 +85,7 @@ def start_camera():
     asyncio.ensure_future(_go())
 
 
-def _open_detect_socket(conf):
+def _open_detect_socket(conf: str | float) -> None:
     """開一條 /ws/detect 連線，相機開著就一直用同一條連線送畫面、收偵測
     結果，取代原本「每一格畫面都重新 fetch 一次 /api/detect」的作法。
 
@@ -96,11 +97,11 @@ def _open_detect_socket(conf):
     ws = WebSocket.new(f"{DETECT_WS_URL}?conf={conf}")
     ws.binaryType = "arraybuffer"
 
-    def _on_open(_evt):
+    def _on_open(_evt: Any) -> None:
         _state["ws_ready"] = True
         _dom["results"].textContent = "正在看…"
 
-    def _on_message(evt):
+    def _on_message(evt: Any) -> None:
         if _state["stream"] is None:
             return  # 相機關掉後才到的結果
         _state["in_flight"] = False
@@ -119,7 +120,7 @@ def _open_detect_socket(conf):
         overlay = _dom["overlay"]
         _draw_detections(data, overlay.getContext("2d"), overlay, _dom["results"])
 
-    def _on_close(_evt):
+    def _on_close(_evt: Any) -> None:
         if _state["ws"] is not None and _state["ws"] is not ws:
             return  # 已經換成新的連線（例如調整信心值）
         _state["ws_ready"] = False
@@ -137,7 +138,7 @@ def _open_detect_socket(conf):
             lambda: _open_detect_socket(_dom["conf_slider"].value) if _state["stream"] and _state["ws"] is None else None),
             1000 * retries)
 
-    def _on_error(_evt):
+    def _on_error(_evt: Any) -> None:
         console.error("detect ws error")
         _dom["results"].textContent = "偵測連線發生錯誤" if _is_admin() else "畫面中斷了，請關閉相機再開一次"
 
@@ -150,7 +151,7 @@ def _open_detect_socket(conf):
     _state["ws_ready"] = False
 
 
-def stop_camera():
+def stop_camera() -> None:
     handle = _state.get("loop_handle")
     if handle is not None:
         window.clearInterval(handle)
@@ -178,14 +179,14 @@ def stop_camera():
     _dom["latency"].textContent = ""
 
 
-def toggle_camera():
+def toggle_camera() -> None:
     if _state["stream"]:
         stop_camera()
     else:
         start_camera()
 
 
-async def _canvas_jpeg(canvas, quality):
+async def _canvas_jpeg(canvas: Any, quality: float) -> Any:
     """把 canvas 編成 JPEG Blob。
 
     toBlob() 是 callback API，要包成 Promise（pyodide 建構 JS 物件用 `.new(...)`）。
@@ -197,7 +198,7 @@ async def _canvas_jpeg(canvas, quality):
         lambda resolve, _reject: canvas.toBlob(create_once_callable(resolve), "image/jpeg", quality))
 
 
-async def snap_photo():
+async def snap_photo() -> None:
     """把相機目前這一格當成照片辨識：即時偵測求快，只認得 80 種東西，照片認得比較多。"""
     video = _dom["video"]
     if not _state["stream"] or not video.videoWidth:
@@ -208,7 +209,7 @@ async def snap_photo():
     await open_photo(await _canvas_jpeg(canvas, 0.92))
 
 
-async def capture_and_send():
+async def capture_and_send() -> None:
     ws = _state.get("ws")
     if ws is None or not _state["ws_ready"] or _state["in_flight"]:
         return
@@ -235,7 +236,7 @@ async def capture_and_send():
         _dom["results"].textContent = f"偵測錯誤：{_why(exc)}"
 
 
-def _draw_detections(data, ctx, overlay, results_el):
+def _draw_detections(data: dict, ctx: Any, overlay: Any, results_el: Any) -> None:
     ctx.clearRect(0, 0, overlay.width, overlay.height)
     if data.get("error"):
         results_el.textContent = "讀不出這張圖片，請換一張" if data["error"] == "could not decode image" else data["error"]
@@ -279,7 +280,7 @@ def _draw_detections(data, ctx, overlay, results_el):
                                   if _state["photo"] is not None else "沒有偵測到物件")
 
 
-def _clear_photo():
+def _clear_photo() -> None:
     _state["photo"] = None
     _state["photo_job"] += 1
     _dom["stage"].classList.remove("has-photo")
@@ -289,7 +290,7 @@ def _clear_photo():
     _dom["stage_empty"].style.display = "flex"
 
 
-async def open_photo(file):
+async def open_photo(file: Any) -> None:
     """顯示使用者選的、拖進來的或貼上的圖片，並開始辨識。"""
     if not str(file.type).startswith("image/"):
         toast("這不是圖片檔")
@@ -321,7 +322,7 @@ async def open_photo(file):
         await detect_photo()
 
 
-async def detect_photo():
+async def detect_photo() -> None:
     _state["photo_job"] += 1
     job, blob, stage = _state["photo_job"], _state["photo"], _dom["stage"]
     form = window.FormData.new()
@@ -342,7 +343,7 @@ async def detect_photo():
             stage.classList.remove("is-busy")
 
 
-def _on_conf_change(event):
+def _on_conf_change(event: Any) -> None:
     """放開滑桿後用新的信心值重新辨識。"""
     if _state["photo"] is not None:
         asyncio.ensure_future(detect_photo())
@@ -351,7 +352,7 @@ def _on_conf_change(event):
         _open_detect_socket(event.target.value)
 
 
-def _build_vision_page():
+def _build_vision_page() -> Any:
     """影像辨識：照片（選檔、拖放、貼上）走 POST /api/detect，相機走 /ws/detect 即時串流。"""
     page = el("section", cls="page vision-page", aria_label="影像辨識")
     head = el("div", cls="page-head rise")
@@ -373,7 +374,7 @@ def _build_vision_page():
     picker = el("input", id="photoFile", type="file", accept="image/*")
     picker.hidden = True
 
-    def _on_pick(_event):
+    def _on_pick(_event: Any) -> None:
         file = picker.files.item(0)
         if file is not None:
             asyncio.ensure_future(open_photo(file))
@@ -410,11 +411,11 @@ def _build_vision_page():
     grid.appendChild(side)
     page.appendChild(grid)
 
-    def _on_drag(event):
+    def _on_drag(event: Any) -> None:
         event.preventDefault()  # 沒擋掉的話，瀏覽器會直接打開那張圖、離開這個頁面
         stage.classList.toggle("is-drop", event.type == "dragover")
 
-    def _on_drop(event):
+    def _on_drop(event: Any) -> None:
         _on_drag(event)
         file = event.dataTransfer.files.item(0) if event.dataTransfer else None
         if file is not None:
@@ -424,7 +425,7 @@ def _build_vision_page():
     page.addEventListener("dragleave", create_proxy(_on_drag))
     page.addEventListener("drop", create_proxy(_on_drop))
 
-    def _on_paste(event):
+    def _on_paste(event: Any) -> None:
         files = event.clipboardData.files if event.clipboardData else None
         if _state["page"] == "vision" and files is not None and files.length:
             event.preventDefault()

@@ -380,7 +380,7 @@ def smart_reply(message: str, out_dir: Path = DEFAULT_OUT_DIR) -> str:
     return reply
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Train or chat with a from-scratch seq2seq chat model")
     parser.add_argument("--data", type=Path, help='JSON file of [{"prompt": ..., "reply": ...}, ...] pairs')
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)

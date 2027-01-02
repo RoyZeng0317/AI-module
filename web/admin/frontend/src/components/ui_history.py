@@ -7,6 +7,8 @@ from js import console, Blob
 from js import URL as _JsURL
 from pyodide.ffi import create_proxy, to_js
 import asyncio
+from collections.abc import Callable
+from typing import Any
 from ui_config import CONVERSATIONS_URL, _dom, _state
 from ui_icons import ICONS
 from ui_dom import _js_opts, _why, api_delete, api_get, api_patch, api_post, el, svg_span, toast
@@ -14,11 +16,11 @@ from ui_messages import _render_messages
 from ui_pages import _close_mobile_sidebar, go
 
 
-async def fetch_conversations():
+async def fetch_conversations() -> list[dict]:
     return await api_get(CONVERSATIONS_URL)
 
 
-async def refresh_history_list():
+async def refresh_history_list() -> None:
     """重新抓一次清單、重繪側邊欄，並把目前對話的標題同步回標題列——
     第一則訊息送出後後端會自動幫對話取標題（見 conversation_store.py 的
     append_message()），這裡是唯一需要把新標題套回畫面的地方。"""
@@ -35,7 +37,7 @@ async def refresh_history_list():
             break
 
 
-async def switch_conversation(conversation_id):
+async def switch_conversation(conversation_id: str) -> None:
     if _state.get("conversation_id") == conversation_id:
         _close_mobile_sidebar()
         return
@@ -57,7 +59,7 @@ async def switch_conversation(conversation_id):
     await refresh_history_list()
 
 
-async def new_conversation():
+async def new_conversation() -> None:
     conv = await api_post(CONVERSATIONS_URL, {})
     _state["conversation_id"] = conv["id"]
     _disarm_clear()
@@ -66,7 +68,7 @@ async def new_conversation():
     await refresh_history_list()
 
 
-async def delete_conversation_item(conversation_id):
+async def delete_conversation_item(conversation_id: str) -> None:
     try:
         await api_delete(f"{CONVERSATIONS_URL}/{conversation_id}")
     except Exception as exc:
@@ -86,7 +88,7 @@ async def delete_conversation_item(conversation_id):
         await new_conversation()
 
 
-async def rename_conversation_item(conversation_id, title):
+async def rename_conversation_item(conversation_id: str, title: str) -> None:
     try:
         await api_patch(f"{CONVERSATIONS_URL}/{conversation_id}", {"title": title})
     except Exception as exc:
@@ -96,7 +98,7 @@ async def rename_conversation_item(conversation_id, title):
     await refresh_history_list()
 
 
-def _close_open_menu():
+def _close_open_menu() -> None:
     """關掉目前開著的 chat-item 下拉選單（重新命名／刪除），沒有開著的話
     就什麼都不做——document 層級的關閉監聽器跟每次開新選單前都會呼叫這支，
     所以要能在「本來就沒開」的情況下安全地重複呼叫。"""
@@ -107,7 +109,7 @@ def _close_open_menu():
     _state["open_menu_id"] = None
 
 
-def _start_rename(title_el, conversation_id, current_title):
+def _start_rename(title_el: Any, conversation_id: str, current_title: str) -> None:
     """把標題 <span> 換成一個輸入框，Enter/失焦送出、Esc 取消。
 
     `settled` 是為了擋掉「Enter/Esc 換掉輸入框」跟「換掉輸入框造成瀏覽器
@@ -122,7 +124,7 @@ def _start_rename(title_el, conversation_id, current_title):
     input_el.focus()
     input_el.select()
 
-    def _finish(commit):
+    def _finish(commit: bool) -> None:
         if settled["done"]:
             return
         settled["done"] = True
@@ -136,7 +138,7 @@ def _start_rename(title_el, conversation_id, current_title):
         else:
             asyncio.ensure_future(refresh_history_list())
 
-    def _on_keydown(e):
+    def _on_keydown(e: Any) -> None:
         e.stopPropagation()
         if e.isComposing or e.keyCode == 229:
             return  # 注音選字的 Enter 不是送出
@@ -152,19 +154,19 @@ def _start_rename(title_el, conversation_id, current_title):
     input_el.addEventListener("click", create_proxy(lambda e: e.stopPropagation()))
 
 
-def _open_item_menu(item, title_el, conversation_id, current_title, anchor_btn):
+def _open_item_menu(item: Any, title_el: Any, conversation_id: str, current_title: str, anchor_btn: Any) -> None:
     _close_open_menu()
 
     menu = el("div", cls="chat-item-menu")
     rename_btn = el("button", cls="chat-item-menu-item", html=f'{ICONS["edit"]}<span>重新命名</span>')
     delete_btn = el("button", cls="chat-item-menu-item danger", html=f'{ICONS["clear"]}<span>刪除對話</span>')
 
-    def _on_rename(e):
+    def _on_rename(e: Any) -> None:
         e.stopPropagation()
         _close_open_menu()
         _start_rename(title_el, conversation_id, current_title)
 
-    def _on_delete(e):
+    def _on_delete(e: Any) -> None:
         e.stopPropagation()
         _close_open_menu()
         asyncio.ensure_future(delete_conversation_item(conversation_id))
@@ -190,7 +192,7 @@ def _open_item_menu(item, title_el, conversation_id, current_title, anchor_btn):
     _state["open_menu_id"] = conversation_id
 
 
-def _render_history_list(conversations):
+def _render_history_list(conversations: list[dict]) -> None:
     # 每次重繪都先關掉舊選單——舊選單掛在舊的 DOM 節點上，innerHTML = ""
     # 會把它一起清空，_state 裡的參照卻還留著、後續 _close_open_menu()
     # 會去 remove() 一個早就不在文件裡的節點。
@@ -215,14 +217,14 @@ def _render_history_list(conversations):
 
         more_btn = el("button", cls="chat-item-more", title="更多選項", html=ICONS["dots"])
 
-        def _make_switch_handler(cid):
-            def _handler(_e):
+        def _make_switch_handler(cid: str) -> Callable[[Any], None]:
+            def _handler(_e: Any) -> None:
                 go("chat")
                 asyncio.ensure_future(switch_conversation(cid))
             return _handler
 
-        def _make_more_handler(it, t_el, cid, title, btn):
-            def _handler(e):
+        def _make_more_handler(it: Any, t_el: Any, cid: str, title: str, btn: Any) -> Callable[[Any], None]:
+            def _handler(e: Any) -> None:
                 e.stopPropagation()
                 if _state.get("open_menu_id") == cid:
                     _close_open_menu()
@@ -241,7 +243,7 @@ def _render_history_list(conversations):
         history_list.appendChild(item)
 
 
-async def _init_conversations():
+async def _init_conversations() -> None:
     try:
         conversations = await fetch_conversations()
         if conversations:
@@ -252,11 +254,11 @@ async def _init_conversations():
         console.error(f"init conversations failed: {exc}")
 
 
-def _start_conversations():
+def _start_conversations() -> None:
     _state["conversations_ready"] = asyncio.ensure_future(_init_conversations())
 
 
-def _on_clear_click(_event):
+def _on_clear_click(_event: Any) -> None:
     """清除會刪掉伺服器上的訊息，所以要按兩次。"""
     button = _dom["clear_btn"]
     if button.classList.contains("is-armed"):
@@ -268,12 +270,12 @@ def _on_clear_click(_event):
     window.setTimeout(_dom["clear_disarm"], 3000)
 
 
-def _disarm_clear(*_args):
+def _disarm_clear(*_args: Any) -> None:
     _dom["clear_btn"].classList.remove("is-armed")
     _dom["clear_btn"].lastElementChild.textContent = "清除"
 
 
-async def clear_chat():
+async def clear_chat() -> None:
     conversation_id = _state.get("conversation_id")
     if conversation_id is None:
         return
@@ -287,7 +289,7 @@ async def clear_chat():
     await refresh_history_list()
 
 
-def _download_text_file(filename, text):
+def _download_text_file(filename: str, text: str) -> None:
     blob = Blob.new(to_js([text]), _js_opts({"type": "text/markdown;charset=utf-8"}))
     url = _JsURL.createObjectURL(blob)
     anchor = el("a")
@@ -299,7 +301,7 @@ def _download_text_file(filename, text):
     _JsURL.revokeObjectURL(url)
 
 
-def _build_markdown_from_chat_log():
+def _build_markdown_from_chat_log() -> str:
     """使用者訊息讀 bubble.textContent，助理回覆讀 bubble 的 "data-raw-md"
     屬性（_build_message_element() 設定的原始 Markdown，不是 render_markdown()
     轉出來的 HTML）——這樣匯出的檔案裡程式碼區塊/表格語法才不會被拆散。"""
@@ -328,7 +330,7 @@ def _build_markdown_from_chat_log():
     return "\n".join(lines)
 
 
-def export_conversation_markdown():
+def export_conversation_markdown() -> None:
     chat_log = _dom.get("chat_log")
     if chat_log is None or chat_log.querySelector(".message") is None:
         return

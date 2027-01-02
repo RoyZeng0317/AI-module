@@ -59,10 +59,14 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 
 from yolo_train_utils import detach_train, finetune, status
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    from ultralytics import YOLO
 
 TRAIN_LOG = Path(__file__).resolve().parent / "circuit_diagram_runs" / "train.log"
 DEFAULT_WEIGHTS = Path(__file__).resolve().parents[1] / "web" / "backend" / "yolo11n.pt"
@@ -99,12 +103,12 @@ def build_data_yaml(dataset_dir: Path, classes: list) -> Path:
 
 def train(data: Path, out_dir: Path, epochs: int, batch: int, imgsz: int, patience: int,
           freeze: int, lr0: float, weight_decay: float, device: str | None, weights: Path,
-          mosaic: float = 1.0, copy_paste: float = 0.0):
+          mosaic: float = 1.0, copy_paste: float = 0.0) -> "tuple[YOLO, Path]":
     return finetune(data, out_dir, epochs, batch, imgsz, patience, freeze, lr0, weight_decay, device, weights,
                     fliplr=0.0, flipud=0.0, degrees=10.0, mosaic=mosaic, copy_paste=copy_paste)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune a local YOLO circuit-component detector")
     parser.add_argument("--data", type=Path, help="existing Ultralytics data.yaml")
     parser.add_argument("--dataset-dir", type=Path,

@@ -11,6 +11,11 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    import numpy as np
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile: __file__ resolves inside the temp extraction dir
@@ -49,6 +54,7 @@ for _stream in (sys.stdout, sys.stderr, sys.stdin):
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
+from prompt_toolkit.document import Document
 from prompt_toolkit.formatted_text import HTML
 from prompt_toolkit.history import FileHistory
 from rich.console import Console
@@ -154,7 +160,7 @@ class SlashCommandCompleter(Completer):
     另外刻 Listbox。
     """
 
-    def get_completions(self, document, _complete_event):
+    def get_completions(self, document: Document, _complete_event: object) -> Iterator[Completion]:
         text = document.text_before_cursor
         if not text.startswith("/"):
             return
@@ -175,7 +181,7 @@ class SlashCommandCompleter(Completer):
                 yield Completion(cmd, start_position=-len(query))
 
 
-def print_banner():
+def print_banner() -> None:
     body = Text()
     body.append(MODULE, style="bold cyan")
     body.append("  自建 AI 助理 CLI\n", style="dim")
@@ -189,7 +195,7 @@ def print_banner():
     console.print(Panel(body, border_style="cyan", expand=False, title="●", title_align="left"))
 
 
-def print_help(state: dict):
+def print_help(state: dict) -> None:
     lines = Text()
     lines.append("內建指令\n", style="bold underline")
     lines.append("  /help", style="bold")
@@ -237,7 +243,7 @@ def print_help(state: dict):
     console.print(Panel(lines, border_style="cyan", expand=False))
 
 
-def switch_character(name: str, state: dict):
+def switch_character(name: str, state: dict) -> None:
     name = name.strip()
     if not name:
         names = _character_names()
@@ -281,7 +287,7 @@ def switch_character(name: str, state: dict):
 # 儲存檔——這是使用者自己選分類寫入、可查詢/刪除的持久資料，跟 /open、
 # app/command/*.md（讀出來整份塞給模型當提示詞）是不同機制，不會被拿去訓練
 # 或影響 chats.py 的 checkpoint。
-def run_memory(arg: str):
+def run_memory(arg: str) -> None:
     sub, _, rest = arg.partition(" ")
     sub, rest = sub.strip().lower(), rest.strip()
 
@@ -322,7 +328,7 @@ def run_memory(arg: str):
 # /model <auto|sinco|code|nvidia>：手動覆蓋 smart_reply_traced() 的自動
 # chat/code 判斷，跟 GUI（command.py 的 CommandPalette._run_model）同一套
 # force_mode 機制。沒帶引數就顯示目前模式＋可用選項。
-def run_model(arg: str, state: dict):
+def run_model(arg: str, state: dict) -> None:
     if not arg:
         current: str = state["force_mode"]
         label = MODEL_LABELS.get(current, current)
@@ -345,7 +351,7 @@ def run_model(arg: str, state: dict):
 # 明確選用的NVIDIA模式能接上這段還原的歷史當
 # 多輪對話上下文（見 chats.smart_reply_traced()）——跟 GUI（command.py 的
 # CommandPalette._run_resume）同一套 session_store.py、同一份檔案，兩邊互通。
-def run_resume(arg: str, state: dict):
+def run_resume(arg: str, state: dict) -> None:
     sub = arg.strip().lower()
     if sub in ("clear", "reset"):
         clear_session()
@@ -375,7 +381,7 @@ def run_resume(arg: str, state: dict):
 # /chat [路徑]：把 session_store 記錄的對話（跟 /resume 讀的是同一份
 # session.json）下載成 Markdown 檔案。CLI 沒有檔案總管可以跳出存檔視窗，
 # 沒帶路徑就直接存到預設位置 output/chats/chat_<時間戳>.md。
-def run_chat(arg: str):
+def run_chat(arg: str) -> None:
     entries = load_session()
     path = Path(arg).expanduser() if arg else None
     saved = save_chat_export(entries, path)
@@ -387,7 +393,7 @@ def run_chat(arg: str):
 # 只給斷電還原用）是不同機制——這裡才是永久、可以開多筆的對話紀錄，跟 GUI
 # （command.py 的 CommandPalette._run_conversations）、網頁側邊欄三端寫的是
 # 同一份 memory/conversations.json，彼此互通。
-def run_conversations(arg: str, state: dict):
+def run_conversations(arg: str, state: dict) -> None:
     sub, _, rest = arg.partition(" ")
     sub, rest = sub.strip().lower(), rest.strip()
 
@@ -450,7 +456,7 @@ def run_conversations(arg: str, state: dict):
 # 沒有「讀懂一份文件再重新排版吐回來」的能力，硬塞進去只會產生答非所問的回覆；
 # 這裡要的只是排版預覽，所以直接用 rich.markdown.Markdown 渲染原始檔案內容，
 # 跟聊天回覆用的是同一顆渲染器（見下面 console.print(Markdown(reply))），畫面風格一致。
-def run_preview(arg: str):
+def run_preview(arg: str) -> None:
     if not arg:
         console.print("[red]用法：/preview <檔案路徑>[/red]")
         return
@@ -468,7 +474,7 @@ def run_preview(arg: str):
     console.print()
 
 
-def ask_model(message: str, state: dict, check_code: bool = False, speak: bool = False):
+def ask_model(message: str, state: dict, check_code: bool = False, speak: bool = False) -> None:
     # 輸入的 token 數在送進模型前就已經知道，所以在「思考中」狀態列上就先顯示，
     # 不用等模型回覆完成；輸出 token 數要等 smart_reply_traced() 回傳才算得出來
     # （見下面 out_tokens），這部分還是只能在思考完成後才印出。
@@ -538,7 +544,7 @@ def ask_model(message: str, state: dict, check_code: bool = False, speak: bool =
 MIN_UTTERANCE_SECONDS = 0.2
 
 
-def record_until_enter():
+def record_until_enter() -> "np.ndarray | None":
     """Enter 開始前已經按過；這裡錄到下一次 Enter 為止，回傳 16kHz 單聲道波形。"""
     import numpy as np
     import sounddevice as sd
@@ -554,7 +560,7 @@ def record_until_enter():
     return waveform if waveform.size >= SAMPLE_RATE * MIN_UTTERANCE_SECONDS else None
 
 
-def _speak_reply(reply: str, state: dict):
+def _speak_reply(reply: str, state: dict) -> None:
     from syllable_tts import speak
     try:
         msg = speak(reply, block=True)    # 唸完才回到錄音，避免把自己的聲音錄進去
@@ -565,7 +571,7 @@ def _speak_reply(reply: str, state: dict):
         console.print(Text(f"[語音] {msg}", style="yellow"))
 
 
-def run_voice(state: dict):
+def run_voice(state: dict) -> None:
     try:
         from speech_to_text import recognize_waveform
     except ImportError as exc:
@@ -693,7 +699,7 @@ def process_input(text: str, state: dict) -> bool:
     return True
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=f"{MODULE} 終端機聊天介面（自建模型，無雲端 API）")
     parser.add_argument("--character", help="啟動時就切換到指定角色人格")
     args = parser.parse_args()
