@@ -46,7 +46,7 @@
 | NVIDIA 雲端模型 | `lib/NVIDIA.py` | 唯一的雲端 AI。只有手動切換 `/model nvidia` 才呼叫；`auto`、`sinco`、`code` 不碰外部 AI |
 | YOLO 預訓練權重 | `web/backend/detector.py`、`lib/yolo/` | 物件辨識與微調 |
 | NudeNet | `web/backend/content_guard.py` | 只在管理員辨識影像時檢查內容 |
-| Kokoro | `lib/KokoroTTS.py` | 語音回覆，離線、CPU，自己執行 `--download` 後才啟用。語音辨識仍是自己訓練的 |
+| 語音回覆 | `lib/TaiwanTTS.py`、`lib/KokoroTTS.py` | 離線、CPU，自己執行 `--download` 後才啟用。預設是台灣口音（聯發科 vits-mr）加上 Roy 選的音色 `sine`，不要改回公開模型的原音；沒下載才退回 Kokoro（大陸口音）。都從 `TaiwanTTS.reply_stream()` 呼叫。語音辨識仍是自己訓練的 |
 | 本機 Gemma | `lib/llm/`、`lib/agent_cor/`、`web/backend/gemma_web.py` | 只由 `start_*.ps1` 啟動 |
 | BGE 中文向量 | `tranning/prepare_contextual_model.py` | 詞義辨識 |
 | IndexTTS2、SDXL、LTX-Video | `lib/IndexTTS2.py`、`lib/SDXL.py`、`lib/LTXVideo.py` | 只有後端與測試，沒接到指令 |
@@ -94,7 +94,7 @@ Rule 06 寫「不考量對外公布」，但 Roy 在 2027-01-01 決定另外做�
 |---|---|---|
 | 桌面 GUI | `lib/main.py`、`lib/GUI.py`、`lib/components/conversation.py` | 模型在背景執行緒跑，不要卡住 Tk 主迴圈 |
 | 斜線指令 | `lib/components/command.py`（GUI）、`cli.py`（CLI）、`web/backend/app.py` 的 `_run_local_command()`（網頁） | 三邊各自登記。`app/command/*.md` 只放給模型的提示詞 |
-| 8080 網頁 | `web/admin/frontend/src/components/` | `action.py` 產生內容，`script.js` 只放每秒重畫的動畫，外觀跟 `desktop/` 一致 |
+| 8080 網頁 | `web/admin/frontend/src/components/` | `action.py` 產生內容，`script.js` 只放每秒重畫的動畫，外觀跟 `desktop/` 一致。自動唸回覆用 `/api/voice/speak` 的 `part` 一段一段拿 |
 | 後端路由 | `web/backend/app.py` | 耗時工作用 `_run_on()`；會耗用量的走 `_start_charge()` |
 | 帳號與權限 | `accounts.py`（使用者）、`admin_gui.py`（管理員） | 前端藏起來不夠，後端也要擋 |
 | App 新功能 | 後端路由＋`desktop/Core/Feature.cs`＋`mobile/app/lib/core/features.dart` | `/api/features` 自動列出路由，按鈕跟著解鎖 |
