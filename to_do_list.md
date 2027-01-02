@@ -643,3 +643,10 @@
     - [x] 前 50 大成交值股票、24 次、每次 20 個交易日；落在範圍比例、方向命中率、範圍寬度，輸出 CSV 與圖表
     - [x] 結論：沒有操作價值，不接到股票預測或聊天
     - [ ] 在自己的電腦上試過
+
+73. [ ] 正式上線準備（2027-01-02），紀錄見 [報告](Agent/ErrorLog/2027-01-02-正式上線準備.md)
+    - [x] Dockerfile、docker compose、`.env.example`、固定套件版本
+    - [x] `/api/health/ready`、紀錄格式統一、GitHub Actions、README 部署章節
+    - [x] 在雲端 Linux 實際建置、啟動、弄壞再修好
+    - [ ] 在自己的 Windows 電腦用 Docker Desktop 試過，接上真正的聊天主模型
+    - [ ] 決定主機與網址；要不要把映像檔放到 GitHub（`PUBLISH_IMAGE`）

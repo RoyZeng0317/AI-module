@@ -24,7 +24,8 @@ ADD --chmod=644 --checksum=sha256:21ffa3718c577ac23e708e4c0544c49a20682efa03914d
 # CPU 版的 torch 比預設的小好幾 GB。版本固定在 constraints.txt，每次建置的結果才會一樣
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 COPY web/backend/requirements.txt web/backend/constraints.txt web/backend/
-RUN pip install --no-cache-dir -c web/backend/constraints.txt torch torchvision --index-url "$TORCH_INDEX" \
+# （--no-deps：那個來源的其他套件版本不齊，相依套件由下一行從 PyPI 安裝）
+RUN pip install --no-cache-dir --no-deps -c web/backend/constraints.txt torch torchvision --index-url "$TORCH_INDEX" \
     && pip install --no-cache-dir -c web/backend/constraints.txt -r web/backend/requirements.txt \
     # ultralytics 帶進來的 opencv-python 需要桌面圖形函式庫，又和 headless 版放在同一個資料夾；只留 headless
     && pip uninstall -y opencv-python opencv-python-headless \

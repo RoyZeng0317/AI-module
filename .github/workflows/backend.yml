@@ -54,7 +54,7 @@ jobs:
           cache-dependency-path: |
             requirements-dev.txt
             web/backend/constraints.txt
-      - run: pip install -c web/backend/constraints.txt torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install --no-deps -c web/backend/constraints.txt torch torchvision --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -c web/backend/constraints.txt -r requirements-dev.txt
       - run: ${{ matrix.run }}
 
