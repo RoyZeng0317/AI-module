@@ -44,7 +44,7 @@ STYLES = {
     "calm": (0.92, 0.96, 2, -1, 0.0),        # 沉穩溫柔
     "sine": (0.86, 1.0, 1, 1, 0.22),         # 中性，帶一點像正弦波疊在一起的共鳴
 }
-STYLE = "original"
+STYLE = "sine"           # 2027-01-02 Roy 選定
 
 _lock = threading.Lock()
 _voice = None
