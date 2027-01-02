@@ -446,7 +446,7 @@ def clone_voice(text: str, out_dir: Path = DEFAULT_OUT_DIR):
         for _ in range(config["max_frames"]):
             frame, stop_logit, hidden = decoder(prev_frame, hidden, encoder_outputs, src_mask)
             frames.append(frame)
-            if torch.sigmoid(stop_logit).item() > 0.5:
+            if len(frames) > 1 and torch.sigmoid(stop_logit).item() > 0.5:  # 一格還原不了聲音
                 break
             prev_frame = frame
 

@@ -84,6 +84,7 @@ def test_tk_window_shows_boxes_names_empty_and_error(tmp_path, monkeypatch):
         return image, result
     monkeypatch.setattr(predictor, 'detect_image', detect)
     monkeypatch.setattr(messagebox, 'showerror', lambda *args, **kwargs: errors.append(args[1]))
+    other = tk.Tk(); other.withdraw()      # 已經有別的視窗時，圖片也要畫在自己的視窗上
     root = tk.Tk(); root.withdraw()
     app = predictor.CharacterImageWindow(root)
     def wait():
@@ -110,5 +111,6 @@ def test_tk_window_shows_boxes_names_empty_and_error(tmp_path, monkeypatch):
         assert not app.busy and '門檻' in errors[-1]
         app.close()
     finally:
-        try: root.destroy()
-        except tk.TclError: pass
+        for window in (root, other):
+            try: window.destroy()
+            except tk.TclError: pass
