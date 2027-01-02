@@ -5,16 +5,17 @@ from js import URL as _JsURL
 from pyodide.ffi import create_proxy
 import asyncio
 import json as _json
+from typing import Any
 from ui_config import SPEAK_URL, _dom, _state
 from ui_icons import ICONS
 from ui_markdown import render_markdown
 from ui_dom import ApiError, _js_opts, _read_api, _why, el, toast
 
 
-def _copy_markdown(raw_text, btn):
+def _copy_markdown(raw_text: str, btn: Any) -> None:
     """把一則回覆的原始 Markdown 文字（沒經過 render_markdown() 轉成 HTML
     的版本）複製到剪貼簿，按鈕短暫顯示 ✓ 當作回饋。"""
-    async def _go():
+    async def _go() -> None:
         try:
             await window.navigator.clipboard.writeText(raw_text)
         except Exception as exc:
@@ -30,10 +31,10 @@ def _copy_markdown(raw_text, btn):
 # 把回覆唸出來：後端一次合成一小段，邊播邊準備下一段，不用等整篇合成完才有聲音
 # ═══════════════════════════════════════════════════════════════
 _SILENCE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="
-_voice = {"audio": None, "task": None, "ended": None, "unlocked": False, "warned": False}
+_voice: dict[str, Any] = {"audio": None, "task": None, "ended": None, "unlocked": False, "warned": False}
 
 
-def _auto_speak():
+def _auto_speak() -> bool:
     """要不要自動唸出新的回覆；沒選過時預設會唸。"""
     try:
         return str(window.localStorage.getItem("sinco-speak") or "1") == "1"
@@ -41,7 +42,7 @@ def _auto_speak():
         return _state["auto_speak"]
 
 
-def _on_speak_toggle(_event):
+def _on_speak_toggle(_event: Any) -> None:
     on = not _auto_speak()
     _state["auto_speak"] = on
     try:
@@ -54,7 +55,7 @@ def _on_speak_toggle(_event):
     _sync_speak_toggle()
 
 
-def _sync_speak_toggle():
+def _sync_speak_toggle() -> None:
     on = _auto_speak()
     button = _dom["speak_toggle"]
     button.innerHTML = f'{ICONS["speak" if on else "mute"]}<span>{"唸出回覆" if on else "不唸出聲"}</span>'
@@ -62,11 +63,11 @@ def _sync_speak_toggle():
     button.setAttribute("aria-label", "自動唸出回覆")
 
 
-def _voice_audio():
+def _voice_audio() -> Any:
     if _voice["audio"] is None:
         audio = document.createElement("audio")
 
-        def _finished(event):
+        def _finished(event: Any) -> None:
             ended = _voice["ended"]
             if ended and not ended.done():
                 ended.set_result(event.type == "ended")
@@ -78,7 +79,7 @@ def _voice_audio():
     return _voice["audio"]
 
 
-def _unlock_audio(_event=None):
+def _unlock_audio(_event: Any = None) -> None:
     """手機瀏覽器只准「點擊當下」播放過的播放器出聲；回覆要等幾秒才來，所以先播一段無聲的。"""
     if _voice["unlocked"] or _voice["task"]:
         return
@@ -86,7 +87,7 @@ def _unlock_audio(_event=None):
     audio.src = _SILENCE
     playing = audio.play()
 
-    async def _check():
+    async def _check() -> None:
         try:
             await playing
             _voice["unlocked"] = True
@@ -96,20 +97,20 @@ def _unlock_audio(_event=None):
     asyncio.ensure_future(_check())
 
 
-def stop_speaking():
+def stop_speaking() -> None:
     task, _voice["task"] = _voice["task"], None
     if task:
         task.cancel()
 
 
-def speak(text, button, auto=False):
+def speak(text: str, button: Any, auto: bool = False) -> None:
     """唸出一則回覆；正在唸的會先停下來。"""
     stop_speaking()
     if text.strip():
         _voice["task"] = asyncio.ensure_future(_speak(text[:20000], button, auto))
 
 
-def _mark_speaking(button, on):
+def _mark_speaking(button: Any, on: bool) -> None:
     button.classList.toggle("is-speaking", on)
     button.innerHTML = ICONS["stop" if on else "speak"]
     button.title = "停止" if on else "唸出來"
@@ -120,7 +121,7 @@ class NothingToSay(ApiError):
     """整則回覆都是表情符號之類的，沒有字可以唸。"""
 
 
-async def _fetch_speech(text, part, signal):
+async def _fetch_speech(text: str, part: int, signal: Any) -> tuple[str, int]:
     """第 part 段的聲音網址，以及總共有幾段。"""
     resp = await window.fetch(SPEAK_URL, _js_opts({
         "method": "POST", "headers": {"Content-Type": "application/json"},
@@ -132,7 +133,7 @@ async def _fetch_speech(text, part, signal):
     return _JsURL.createObjectURL(await resp.blob()), int(resp.headers.get("X-Voice-Parts") or 1)
 
 
-async def _speak(text, button, auto):
+async def _speak(text: str, button: Any, auto: bool) -> None:
     me = asyncio.current_task()
     audio, abort = _voice_audio(), window.AbortController.new()
     part, url, upcoming = 0, None, asyncio.ensure_future(_fetch_speech(text, 0, abort.signal))
@@ -175,13 +176,13 @@ async def _speak(text, button, auto):
             _voice["task"] = None
 
 
-def _drop_speech(future):
+def _drop_speech(future: asyncio.Future) -> None:
     """沒用到的下一段：釋放記憶體；被取消的請求不算錯誤。"""
     if not future.cancelled() and not future.exception():
         _JsURL.revokeObjectURL(future.result()[0])
 
 
-def _build_message_element(role, content):
+def _build_message_element(role: str, content: str) -> tuple[Any, Any]:
     """組出一則訊息的 DOM，結構對齊 default.html 的
     `.message.{role}-message > .message-bubble`（外層負責左右靠齊，
     內層才是真正的氣泡/文字），不是自創的 `.chat-message` 扁平結構。
@@ -203,14 +204,14 @@ def _build_message_element(role, content):
         copy_btn = el("button", cls="msg-copy-btn", title="複製", html=ICONS["copy"])
         copy_btn.setAttribute("type", "button")
 
-        def _on_copy(_e, b=bubble, btn=copy_btn):
+        def _on_copy(_e: Any, b: Any = bubble, btn: Any = copy_btn) -> None:
             _copy_markdown(b.getAttribute("data-raw-md") or "", btn)
 
         copy_btn.addEventListener("click", create_proxy(_on_copy))
         speak_btn = el("button", cls="msg-copy-btn msg-speak-btn", type="button")
         _mark_speaking(speak_btn, False)
 
-        def _on_speak(_e, b=bubble, btn=speak_btn):
+        def _on_speak(_e: Any, b: Any = bubble, btn: Any = speak_btn) -> None:
             if btn.classList.contains("is-speaking"):
                 stop_speaking()
             elif not b.classList.contains("is-pending"):
@@ -227,7 +228,7 @@ def _build_message_element(role, content):
     return wrapper, bubble
 
 
-def _append_chat(role, content, pending=False):
+def _append_chat(role: str, content: str, pending: bool = False) -> Any:
     chat_log = _dom["chat_log"]
     chat_empty = _dom.get("chat_empty")
     if chat_empty is not None:
@@ -243,7 +244,7 @@ def _append_chat(role, content, pending=False):
     return bubble
 
 
-def _render_messages(messages):
+def _render_messages(messages: list[dict]) -> None:
     """切換/新增/清除對話時，整批重繪 chat_log——取代掉目前畫面上顯示的
     那一批訊息，不是附加。"""
     stop_speaking()
@@ -262,14 +263,14 @@ def _render_messages(messages):
     chat_log.scrollTop = chat_log.scrollHeight
 
 
-def _append_trace(bubble, trace):
+def _append_trace(bubble: Any, trace: dict) -> None:
     if not isinstance(trace, (dict, str)) or not trace:
         return
     details = el("details", cls="reply-trace")
     if isinstance(trace, dict) and trace.get("type") == "local_gemma_usage":
         details.appendChild(el("summary", text="查看本輪 Token 用量"))
 
-        def count(key):
+        def count(key: str) -> str:
             value = trace.get(key)
             return f"{value:,}" if type(value) is int and value >= 0 else "未提供"
 
@@ -293,7 +294,7 @@ def _append_trace(bubble, trace):
     bubble.parentNode.appendChild(details)
 
 
-def _build_chat_empty():
+def _build_chat_empty() -> Any:
     empty = el("div", cls="chat-empty", id="chatEmpty")
     # 切到新對話時 Sinco 的狀態可能正在變，直接沿用側邊欄那一顆的表情
     logo = document.querySelector(".sidebar-brand sinco-orb")
@@ -303,7 +304,7 @@ def _build_chat_empty():
     for question in ("你懂得股票投資嗎？", "什麼是交叉熵損失？", "名詞解釋什麼是 RAG"):
         button = el("button", cls="btn-soft", type="button", text=question)
 
-        def _choose(_e, value=question):
+        def _choose(_e: Any, value: str = question) -> None:
             _dom["chat_input"].value = value
             _dom["chat_input"].focus()
 

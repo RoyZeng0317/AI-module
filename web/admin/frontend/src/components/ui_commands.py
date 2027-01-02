@@ -16,6 +16,8 @@ lib/components/command.py 的 CommandPalette 同一套構想（CLAUDE.md「指�
 """
 from js import console
 from pyodide.ffi import create_proxy
+from collections.abc import Callable
+from typing import Any
 from ui_config import COMMANDS_URL, _dom, _state
 from ui_markdown import _escape
 from ui_dom import _is_admin, api_get, el
@@ -30,19 +32,19 @@ _FRONTEND_ONLY_COMMANDS = {"model", "character", "clear", "chat", "conversations
 _PUBLIC_COMMANDS = {"clear", "chat", "help"}
 
 
-def _model_modes():
+def _model_modes() -> list[str]:
     return ((_state.get("commands") or {}).get("model_modes")) or ["auto", "sinco", "code", "nvidia"]
 
 
-def _model_labels():
+def _model_labels() -> dict[str, str]:
     return ((_state.get("commands") or {}).get("model_labels")) or {}
 
 
-def _character_names():
+def _character_names() -> list[str]:
     return (((_state.get("commands") or {}).get("arg_suggestions")) or {}).get("character") or []
 
 
-async def _load_commands():
+async def _load_commands() -> None:
     """開頁就先抓一次 /api/commands，快取進 _state["commands"]——斜線指令
     自動完成（見下面 _cmd_menu_options_for()）跟 /model、/character、/help
     都要用到這份清單，不用每打一個字就打一次 API。"""
@@ -52,7 +54,7 @@ async def _load_commands():
         console.error(f"load commands failed: {exc}")
 
 
-def _set_model(mode):
+def _set_model(mode: str) -> None:
     _state["current_model"] = mode
     header_model = _dom.get("header_model")
     if header_model:
@@ -65,7 +67,7 @@ def _set_model(mode):
         select.value = mode
 
 
-def _run_model_command(arg):
+def _run_model_command(arg: str) -> str:
     modes = _model_modes()
     labels = _model_labels()
     if not arg:
@@ -79,7 +81,7 @@ def _run_model_command(arg):
     return f"已切換模式：{mode}（{labels.get(mode, mode)}）"
 
 
-def _run_character_command(arg):
+def _run_character_command(arg: str) -> str:
     name = arg.strip()
     if not name:
         current = _state["persona"]
@@ -102,7 +104,7 @@ def _run_character_command(arg):
     return f"已切換人格：{matched}"
 
 
-def _run_clear_command():
+def _run_clear_command() -> None:
     """比照 CLI 的 /clear：只清掉目前畫面上顯示的內容，不會動到後端存的
     對話紀錄（跟側邊欄「清除對話」按鈕的 clear_chat() 不是同一件事，那個
     會真的清空/覆寫伺服器端的訊息）。"""
@@ -110,12 +112,12 @@ def _run_clear_command():
     return None
 
 
-async def _run_chat_command():
+async def _run_chat_command() -> str:
     export_conversation_markdown()
     return "已下載目前對話為 Markdown 檔案。"
 
 
-async def _run_conversations_command(arg):
+async def _run_conversations_command(arg: str) -> str | None:
     sub, _, rest = arg.partition(" ")
     sub, rest = sub.strip().lower(), rest.strip()
 
@@ -151,7 +153,7 @@ async def _run_conversations_command(arg):
     )
 
 
-def _run_help_command():
+def _run_help_command() -> str:
     if not _is_admin():
         return ("直接打字問我就可以，例如天氣、股市、名詞解釋、數學題，或寫一段程式。\n\n"
                 "- /clear　清空目前畫面\n- /chat　把這段對話存成檔案\n- /help　顯示這個說明")
@@ -181,7 +183,7 @@ def _run_help_command():
     return "\n".join(lines)
 
 
-async def _run_frontend_command(name, arg):
+async def _run_frontend_command(name: str, arg: str) -> tuple[bool, str | None]:
     """name 是前端可以獨立處理的指令就回傳 (True, 回覆文字或 None)，不是
     就回傳 (False, None) 交給 send_chat() 照原本流程打 /api/chat。"""
     if name == "model":
@@ -199,7 +201,7 @@ async def _run_frontend_command(name, arg):
     return False, None
 
 
-def _cmd_menu_options_for(text):
+def _cmd_menu_options_for(text: str) -> tuple[str | None, list[str]]:
     """text 是目前輸入框內容（已確認以 "/" 開頭）。回傳 (kind, options)：
     kind="name" 時 options 是指令名稱候選；kind="arg" 時是引數候選；都沒有
     建議就回傳 (None, [])。"""
@@ -216,7 +218,7 @@ def _cmd_menu_options_for(text):
     return "name", options
 
 
-def _close_command_menu():
+def _close_command_menu() -> None:
     menu = _dom.get("cmd_menu")
     if menu is not None:
         menu.hidden = True
@@ -226,7 +228,7 @@ def _close_command_menu():
     _state["cmd_menu_kind"] = None
 
 
-def _highlight_command_menu_item(index):
+def _highlight_command_menu_item(index: int) -> None:
     menu = _dom.get("cmd_menu")
     if menu is None:
         return
@@ -236,7 +238,7 @@ def _highlight_command_menu_item(index):
     _state["cmd_menu_index"] = index
 
 
-def _apply_command_menu_selection(index):
+def _apply_command_menu_selection(index: int) -> None:
     options = _state.get("cmd_menu_options") or []
     if not (0 <= index < len(options)):
         return
@@ -263,14 +265,14 @@ def _apply_command_menu_selection(index):
         _close_command_menu()
 
 
-def _make_command_pick_handler(index):
-    def _handler(e):
+def _make_command_pick_handler(index: int) -> Callable[[Any], None]:
+    def _handler(e: Any) -> None:
         e.preventDefault()
         _apply_command_menu_selection(index)
     return _handler
 
 
-def _render_command_menu(kind, options):
+def _render_command_menu(kind: str | None, options: list[str]) -> None:
     menu = _dom.get("cmd_menu")
     if menu is None:
         return
@@ -294,7 +296,7 @@ def _render_command_menu(kind, options):
     _state["cmd_menu_kind"] = kind
 
 
-def _update_command_menu():
+def _update_command_menu() -> None:
     text = _dom["chat_input"].value
     if not text.startswith("/") or "\n" in text:
         _close_command_menu()
@@ -306,7 +308,7 @@ def _update_command_menu():
     _render_command_menu(kind, options)
 
 
-def _move_command_menu_selection(delta):
+def _move_command_menu_selection(delta: int) -> None:
     options = _state.get("cmd_menu_options") or []
     if not options:
         return
@@ -314,11 +316,11 @@ def _move_command_menu_selection(delta):
     _highlight_command_menu_item(index)
 
 
-def _on_model_change(event):
+def _on_model_change(event: Any) -> None:
     _set_model(event.target.value)
 
 
-def _on_character_click():
+def _on_character_click() -> None:
     """有角色卡就直接跳出清單讓人選，沒有的話說明目前狀態。"""
     go("chat")
     if _character_names():

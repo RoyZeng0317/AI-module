@@ -2,6 +2,7 @@
 from pyscript import document, window
 from pyodide.ffi import create_proxy
 import asyncio
+from typing import Any
 from ui_config import CHAT_URL, _dom, _state
 from ui_icons import ICONS
 from ui_markdown import render_markdown
@@ -22,7 +23,7 @@ from ui_commands import (
 from ui_admin import refresh_admin_usage
 
 
-async def send_chat(text):
+async def send_chat(text: str) -> None:
     if _state.get("chat_busy"):
         return
     stop_speaking()
@@ -42,7 +43,7 @@ async def send_chat(text):
         _dom["chat_log"].setAttribute("aria-busy", "false")
 
 
-async def _send_chat_once(text):
+async def _send_chat_once(text: str) -> None:
     text = text.strip()
     if not text:
         return
@@ -119,7 +120,7 @@ async def _send_chat_once(text):
             _dom["chat_input"].focus()
 
 
-async def _on_memory_click():
+async def _on_memory_click() -> None:
     go("chat")
     try:
         data = await api_post(CHAT_URL, {"message": "/memory"})
@@ -128,7 +129,7 @@ async def _on_memory_click():
         _append_chat("assistant", f"記憶查詢失敗：{exc}")
 
 
-async def _on_learn_click():
+async def _on_learn_click() -> None:
     go("chat")
     try:
         data = await api_post(CHAT_URL, {"message": "/learn"})
@@ -137,7 +138,7 @@ async def _on_learn_click():
         _append_chat("assistant", f"學習功能呼叫失敗：{exc}")
 
 
-def _client_timezone():
+def _client_timezone() -> str | None:
     """只附加裝置時區，無法取得時不影響聊天。"""
     try:
         return str(window.Intl.DateTimeFormat.new().resolvedOptions().timeZone)
@@ -145,7 +146,7 @@ def _client_timezone():
         return None
 
 
-def _build_chat_card():
+def _build_chat_card() -> Any:
     """對話頁：標題與動作、訊息、輸入框。"""
     panel = el("section", cls="page chat-panel is-empty", aria_label="對話")
     _dom["chat_panel"] = panel
@@ -191,19 +192,19 @@ def _build_chat_card():
     chat_input.setAttribute("aria-label", "輸入訊息")
     _dom["chat_input"] = chat_input
 
-    def _autosize(_evt=None):
+    def _autosize(_evt: Any = None) -> None:
         # textarea 高度要先重置成 auto 才能讓 scrollHeight 反映「內容縮短
         # 後」該有的高度，不然只會單調往上長、刪字時高度不會跟著縮回去。
         chat_input.style.height = "auto"
         chat_input.style.height = f"{min(chat_input.scrollHeight, 160)}px"
         _update_command_menu()
 
-    def _submit_current():
+    def _submit_current() -> None:
         text = chat_input.value.strip()
         if text:
             asyncio.ensure_future(send_chat(text))
 
-    def _on_keydown(e):
+    def _on_keydown(e: Any) -> None:
         if e.isComposing or e.keyCode == 229:
             return
         menu_open = not cmd_menu.hidden
@@ -230,10 +231,10 @@ def _build_chat_card():
             e.preventDefault()
             _submit_current()
 
-    def _on_blur(_e):
+    def _on_blur(_e: Any) -> None:
         # 延遲關閉：選單項目的選取是掛在 mousedown（見 _render_command_menu()
         # 的說明），這裡照理不會搶在它前面關掉選單，多留一點緩衝純粹保險。
-        async def _delayed_close():
+        async def _delayed_close() -> None:
             await asyncio.sleep(0.15)
             if not chat_input.matches(":focus"):  # 這段時間又點回輸入框就不關
                 _close_command_menu()
@@ -268,7 +269,7 @@ def _build_chat_card():
     # 實際的非同步工作交給 asyncio.ensure_future() 明確排程——跟這個檔案
     # 其餘事件處理的寫法一致，不依賴「傳一個 async function 給
     # addEventListener 會被自動排程」這種容易因 pyodide 版本而異的隱式行為。
-    def _on_submit(e):
+    def _on_submit(e: Any) -> None:
         e.preventDefault()
         _submit_current()
 

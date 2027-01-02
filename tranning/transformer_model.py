@@ -91,7 +91,7 @@ class RMSNorm(nn.Module):
         return (x.float() * norm).type_as(x) * self.weight
 
 
-def rope_tables(head_dim: int, length: int, base: float = 10000.0):
+def rope_tables(head_dim: int, length: int, base: float = 10000.0) -> tuple[torch.Tensor, torch.Tensor]:
     """cos/sin for rotary embedding, each (length, head_dim/2)."""
     if head_dim % 2:
         raise ValueError(f"RoPE needs an even head_dim, got {head_dim}")
@@ -107,7 +107,7 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.T
     return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1).type_as(x)
 
 
-def _diagonal(T: int, S: int, start: int, device) -> torch.Tensor:
+def _diagonal(T: int, S: int, start: int, device: torch.device) -> torch.Tensor:
     """(T, S) mask that is True where query i meets its own key (start + i)."""
     eye = torch.zeros(T, S, dtype=torch.bool, device=device)
     rows = torch.arange(T, device=device)
@@ -132,7 +132,8 @@ class ModernAttention(nn.Module):
         self.dropout = dropout
         self.resid_dropout = nn.Dropout(dropout)
 
-    def forward(self, x, key_padding_mask, cos, sin, cache: dict | None = None):
+    def forward(self, x: torch.Tensor, key_padding_mask: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor,
+                cache: dict | None = None) -> torch.Tensor:
         B, T, C = x.shape
         hd = self.head_dim
         q, k, v = self.qkv(x).split([self.n_head * hd, self.n_kv_head * hd, self.n_kv_head * hd], dim=-1)
@@ -170,7 +171,7 @@ class SwiGLU(nn.Module):
                                   nn.Linear(hidden, n_embd, bias=False), nn.Dropout(dropout)])
         self.net[2].RESIDUAL_SCALE_INIT = True
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         gate, up = self.net[0](x).chunk(2, dim=-1)
         return self.net[3](self.net[2](F.silu(gate) * up))
 
@@ -183,7 +184,8 @@ class ModernBlock(nn.Module):
         self.ln2 = RMSNorm(n_embd)
         self.mlp = SwiGLU(n_embd, dropout)
 
-    def forward(self, x, key_padding_mask, cos, sin, cache=None):
+    def forward(self, x: torch.Tensor, key_padding_mask: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor,
+                cache: dict | None = None) -> torch.Tensor:
         x = x + self.attn(self.ln1(x), key_padding_mask, cos, sin, cache)
         return x + self.mlp(self.ln2(x))
 
@@ -249,7 +251,7 @@ class GPT(nn.Module):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def forward(self, idx: torch.Tensor, targets: torch.Tensor | None = None,
-                 return_hidden: bool = False, cache: list[dict] | None = None):
+                 return_hidden: bool = False, cache: list[dict] | None = None) -> tuple[torch.Tensor | None, ...]:
         """cache (arch="modern" only): one dict per block, filled/extended in
         place -- used by generate() so each step only processes new tokens."""
         B, T = idx.shape

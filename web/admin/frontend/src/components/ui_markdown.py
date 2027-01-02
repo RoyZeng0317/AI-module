@@ -5,13 +5,13 @@ import re as _re
 _ESCAPE_MAP = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}
 
 
-def _escape(s):
+def _escape(s: str) -> str:
     for ch, ent in _ESCAPE_MAP.items():
         s = s.replace(ch, ent)
     return s
 
 
-def _trim_bare_url(url, before):
+def _trim_bare_url(url: str, before: str) -> str:
     """裸網址後面常緊接標點或包在引號、括號裡；回傳真正屬於網址的部分。"""
     for quote, closing in (("&quot;", "&quot;"), ("&#39;", "&#39;"), ("&lt;", "&gt;")):
         if before.endswith(quote):
@@ -24,24 +24,24 @@ def _trim_bare_url(url, before):
     return url[:end]
 
 
-def _inline(line):
+def _inline(line: str) -> str:
     # 一次辨識程式碼、Markdown 連結與裸網址，先換成佔位字元再套粗體／斜體，最後放回：
     # 產生的 HTML 屬性不會被 Markdown 改寫，**[連結](網址)** 這種外層格式也能正常顯示。
-    def _format(text):
+    def _format(text: str) -> str:
         text = _re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"<strong>{m[1] or m[2]}</strong>", text)
         return _re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", lambda m: f"<em>{m[1]}</em>", text)
 
-    def _link(url, text):
+    def _link(url: str, text: str) -> str:
         return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text}</a>'
 
     h = _escape(_re.sub("[\ue000\ue001]", "", line))
     pieces = []
 
-    def _hold(html):
+    def _hold(html: str) -> str:
         pieces.append(html)
         return f"\ue000{len(pieces) - 1}\ue001"
 
-    def _replace(match):
+    def _replace(match: _re.Match[str]) -> str:
         code, label, bracketed, plain, bare = match.groups()
         if code is not None:
             return _hold(f'<code class="md-code-inline">{code}</code>')
@@ -65,7 +65,7 @@ _TABLE_ROW_RE = _re.compile(r"^\s*\|(.*)\|\s*$")
 _TABLE_SEP_CELL_RE = _re.compile(r"^:?-+:?$")
 
 
-def _split_table_row(line):
+def _split_table_row(line: str) -> list[str]:
     m = _TABLE_ROW_RE.match(line)
     if not m:
         return []
@@ -73,14 +73,14 @@ def _split_table_row(line):
     return [cell.strip() for cell in inner.split("|")]
 
 
-def _is_table_separator(line):
+def _is_table_separator(line: str) -> bool:
     if not _TABLE_ROW_RE.match(line):
         return False
     cells = _split_table_row(line)
     return bool(cells) and all(_TABLE_SEP_CELL_RE.match(c) for c in cells)
 
 
-def _render_table(header, rows):
+def _render_table(header: list[str], rows: list[list[str]]) -> str:
     thead = "".join(f"<th>{_inline(c)}</th>" for c in header)
     body = []
     for row in rows:
@@ -92,7 +92,7 @@ def _render_table(header, rows):
     )
 
 
-def render_markdown(text):
+def render_markdown(text: str) -> str:
     lines = text.split("\n")
     n_lines = len(lines)
     out = []

@@ -3,12 +3,14 @@ from pyscript import document, window
 from js import console, Object
 from pyodide.ffi import create_proxy, to_js
 import json as _json
+from collections.abc import Callable
+from typing import Any
 from ui_config import ACCOUNT_URL, _dom, _state
 from ui_icons import ICONS
 from ui_markdown import _escape
 
 
-def el(tag, cls=None, text=None, html=None, **attrs):
+def el(tag: str, cls: str | None = None, text: str | None = None, html: str | None = None, **attrs: Any) -> Any:
     """建立 DOM 元素並回傳。"""
     elem = document.createElement(tag)
     if cls:
@@ -22,7 +24,7 @@ def el(tag, cls=None, text=None, html=None, **attrs):
     return elem
 
 
-def svg_span(html_str, cls=None):
+def svg_span(html_str: str, cls: str | None = None) -> Any:
     """把一段 SVG innerHTML 字串包成一個真正的 DOM 節點再回傳。
 
     appendChild() 需要的是 Node，不是字串——瀏覽器 DOM API 沒有隱式字串轉
@@ -35,7 +37,8 @@ def svg_span(html_str, cls=None):
     return el("span", cls=cls, html=html_str)
 
 
-def icon_button(icon_key, label, on_click=None, btn_id=None, cls="nav-item", **extra_attrs):
+def icon_button(icon_key: str, label: str, on_click: Callable[..., Any] | None = None,
+                btn_id: str | None = None, cls: str = "nav-item", **extra_attrs: Any) -> Any:
     """建立帶圖示的側邊欄按鈕（導覽項目／頁尾動作共用同一個結構）。"""
     btn = el("button", cls=cls, html=f'{ICONS.get(icon_key, "")}<span>{_escape(label)}</span>')
     if btn_id:
@@ -51,11 +54,11 @@ class ApiError(Exception):
     """後端說明了原因；訊息可以直接顯示給使用者看。"""
 
 
-def _is_admin():
+def _is_admin() -> bool:
     return _state["role"] == "admin"
 
 
-def _why(exc):
+def _why(exc: Exception) -> str:
     """錯誤原因。使用者版只顯示看得懂、能處理的說明；技術細節留在瀏覽器主控台。"""
     if _is_admin() or isinstance(exc, ApiError):
         return str(exc)
@@ -63,15 +66,15 @@ def _why(exc):
     return "Sinco 暫時沒有回應，請稍後再試一次"
 
 
-async def _api(method, url, body=None):
-    opts = {"method": method}
+async def _api(method: str, url: str, body: Any = None) -> Any:
+    opts: dict[str, Any] = {"method": method}
     if body is not None:
         opts["headers"] = {"Content-Type": "application/json"}
         opts["body"] = _json.dumps(body)
     return await _read_api(await window.fetch(url, _js_opts(opts)))
 
 
-async def _read_api(resp):
+async def _read_api(resp: Any) -> Any:
     # resp.json() 回傳的是包著 JS 物件的 JsProxy，不是 Python dict——JsProxy 沒有 .get()。
     # .to_py() 遞迴轉成真正的 Python dict/list，呼叫端的 .get()/["key"] 才會如預期運作。
     try:
@@ -88,23 +91,23 @@ async def _read_api(resp):
     raise Exception(f"HTTP {resp.status}")
 
 
-async def api_get(url):
+async def api_get(url: str) -> Any:
     return await _api("GET", url)
 
 
-async def api_post(url, body):
+async def api_post(url: str, body: Any) -> Any:
     return await _api("POST", url, body)
 
 
-async def api_patch(url, body):
+async def api_patch(url: str, body: Any) -> Any:
     return await _api("PATCH", url, body)
 
 
-async def api_delete(url):
+async def api_delete(url: str) -> Any:
     return await _api("DELETE", url)
 
 
-def _js_opts(opts):
+def _js_opts(opts: dict) -> Any:
     # pyodide 呼叫 JS 函式時，Python dict 引數預設會轉成 JS Map，不是一般
     # 的 plain object——fetch() 的 RequestInit 是用 `.method`/`.headers`/
     # `.body` 這種一般物件屬性讀設定，Map 沒有這些屬性，讀不到就靜靜地
@@ -117,7 +120,7 @@ def _js_opts(opts):
     return to_js(opts, dict_converter=Object.fromEntries)
 
 
-def toast(text):
+def toast(text: str) -> None:
     """畫面下方短暫出現的提示。"""
     box = _dom["toast"]
     box.textContent = text
@@ -126,7 +129,7 @@ def toast(text):
     _state["toast_timer"] = window.setTimeout(_dom["toast_close"], 4000)
 
 
-def _sync_mood():
+def _sync_mood() -> None:
     """所有 Sinco 角色的表情：離線睡著、等回答時思考。"""
     mood = ("asleep" if _state["online"] is False
             else "thinking" if _state["thinking"] or _state["online"] is None else "idle")
@@ -135,7 +138,7 @@ def _sync_mood():
         orbs.item(i).setAttribute("mood", mood)
 
 
-def _set_box(box, is_open, focus=None):
+def _set_box(box: Any, is_open: bool, focus: Any = None) -> None:
     """開關彈窗。開著時後面的畫面不能操作，鍵盤也不會跑到後面；關閉後回到原本的按鈕。"""
     if is_open:
         _state["box_opener"] = document.activeElement
@@ -147,27 +150,27 @@ def _set_box(box, is_open, focus=None):
         _state["box_opener"].focus()
 
 
-def _close_on_backdrop(box):
+def _close_on_backdrop(box: Any) -> Callable[[Any], None]:
     """點在遮罩背景（不是點在面板內容）就關閉。"""
-    def _handler(e):
+    def _handler(e: Any) -> None:
         if e.target == box:
             _set_box(box, False)
     return _handler
 
 
-def _toggle_box(box, focus=None):
+def _toggle_box(box: Any, focus: Any = None) -> None:
     _set_box(box, not box.classList.contains("is-open"), focus)
 
 
-def toggle_settings_modal():
+def toggle_settings_modal() -> None:
     _toggle_box(_dom["settings_modal"], _dom["model_select"] if _is_admin() else None)
 
 
-def toggle_notify_composer():
+def toggle_notify_composer() -> None:
     _toggle_box(_dom["notify_composer"], _dom["notify_composer_input"])
 
 
-async def _logout():
+async def _logout() -> None:
     try:
         await api_post(f"{ACCOUNT_URL}/logout", {})
     except Exception as exc:

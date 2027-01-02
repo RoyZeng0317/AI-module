@@ -97,6 +97,10 @@ from datetime import datetime, timedelta
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    import numpy as np
 
 import requests
 from bs4 import BeautifulSoup
@@ -406,7 +410,7 @@ def _technical_definition(message: str, lang: str) -> tuple[str, str] | None:
     return "本機已審核詞條（來源核對 2026-10-18），非本輪即時搜尋", _with_source(text + "\n" + label, url)
 
 
-def _with_source(text: str, url) -> str:
+def _with_source(text: str, url: str | None) -> str:
     link = source_link(url)
     return f"{text}\n{link}" if link else text
 
@@ -617,7 +621,7 @@ def _image_source_if_requested(message: str) -> str | None:
     return None
 
 
-def _load_image_bgr(source: str, lang: str = "zh"):
+def _load_image_bgr(source: str, lang: str = "zh") -> "tuple[np.ndarray | None, str | None]":
     """回傳 (image, error)：image 是 cv2 讀進來的 BGR ndarray，成功時
     error 是 None；失敗時 image 是 None、error 是給使用者看的訊息（依 `lang`
     輸出繁體中文或英文）。本機路徑跟 http(s) 網址都支援——網址的部分只下載

@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager, closing
 from contextvars import copy_context
 from pathlib import Path
 from weakref import WeakValueDictionary
+from collections.abc import AsyncIterator, Callable
 
 BACKEND_DIR = Path(__file__).resolve().parent
 # 真正會被瀏覽器執行的 PyScript 前端（index.html/style.css/action.py，以及
@@ -46,7 +47,7 @@ sys.path.insert(0, str(COMPONENTS_DIR))
 sys.path.insert(0, str(BACKEND_DIR))
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 import cv2
 import numpy as np
@@ -255,7 +256,7 @@ MAX_WAITING = 20          # 排在這之後的人要等好幾分鐘，不如直�
 _waiting: Counter = Counter()
 
 
-async def _run_on(worker: ThreadPoolExecutor, func, *args, **kwargs):
+async def _run_on(worker: ThreadPoolExecutor, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     if _waiting[worker] >= MAX_WAITING:
         raise HTTPException(status_code=429, detail="現在使用的人太多，請稍後再試")
     _waiting[worker] += 1
@@ -303,7 +304,7 @@ async def process_img(frame: UploadFile = File(...)):
 
 
 @asynccontextmanager
-async def _lifespan(_app):
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     logging_setup.configure()              # 用 uvicorn app:app 啟動時不會經過檔案最下面
     for name, problem in _readiness().items():
         if problem:
@@ -418,20 +419,20 @@ async def health():
 
 def _readiness() -> dict[str, str | None]:
     """各項必要條件的問題，沒問題是 None。少了選用的模型不算：那些功能各自會回 503。"""
-    def storage():
+    def storage() -> None:
         convo_store.MEMORY_DIR.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryFile(dir=convo_store.MEMORY_DIR) as file:
             file.write(b"ok")
 
-    def database():
+    def database() -> None:
         with closing(accounts._connect()) as db:
             db.execute("SELECT 1 FROM users LIMIT 1")
 
-    def frontend():
+    def frontend() -> None:
         for name in PUBLIC_FILES:
             (FRONTEND_DIR / name).stat()
 
-    problems = {}
+    problems: dict[str, str | None] = {}
     for check in (storage, database, frontend):
         try:
             check()
@@ -490,7 +491,7 @@ async def commands_endpoint(request: Request):
     }
 
 
-def _detect_payload(connection, data: bytes, conf: float, find) -> dict:
+def _detect_payload(connection: HTTPConnection, data: bytes, conf: float, find: Callable[..., list[dict]]) -> dict:
     """/api/detect 與 /ws/detect 共用：管理員的畫面先過內容規則，再用 find 做物件偵測。"""
     image = load_image(data)
     if image is None:
@@ -670,7 +671,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 _quizzes: dict[str, dict] = {}
 
 
-def _answer(owner: str, message: str, **options) -> tuple[str, str]:
+def _answer(owner: str, message: str, **options: Any) -> tuple[str, str]:
     """在 _ANSWERING 執行緒裡依序執行，所以換上這個人的題目時不會影響別人。"""
     tools._last_quiz_problem = _quizzes.pop(owner, None)
     try:

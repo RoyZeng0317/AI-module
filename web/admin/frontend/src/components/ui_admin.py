@@ -4,6 +4,8 @@ from js import console
 from pyodide.ffi import create_proxy
 import asyncio
 import json as _json
+from collections.abc import Awaitable, Callable
+from typing import Any
 from ui_config import ADMIN_URL, _dom, _state
 from ui_icons import ICONS
 from ui_dom import _close_on_backdrop, _js_opts, _logout, _toggle_box, el, svg_span
@@ -27,8 +29,8 @@ class AdminLoginRequired(Exception):
     """登入過期或尚未登入。"""
 
 
-async def _admin_api(method, path, body=None, raw=None):
-    opts = {"method": method}
+async def _admin_api(method: str, path: str, body: Any = None, raw: Any = None) -> dict:
+    opts: dict[str, Any] = {"method": method}
     if raw is not None:
         opts["body"] = raw
     elif body is not None:
@@ -48,13 +50,13 @@ async def _admin_api(method, path, body=None, raw=None):
     raise Exception(message)
 
 
-def _admin_status(text, error=False):
+def _admin_status(text: str, error: bool = False) -> None:
     status = _dom["admin_status"]
     status.textContent = text
     status.classList.toggle("is-error", error)
 
 
-def _admin_background_css(gui):
+def _admin_background_css(gui: dict) -> str:
     """回傳 .main 的 inline background；空字串代表回到 style.css 的預設背景。"""
     if gui["background"] == "color":
         return gui["color"]
@@ -65,7 +67,7 @@ def _admin_background_css(gui):
     return ""
 
 
-def _apply_admin_gui(gui):
+def _apply_admin_gui(gui: dict | None) -> None:
     """把設定反映到背景、使用量小工具與彈窗裡的控制項；gui=None 代表未登入。"""
     _state["admin_gui"] = gui
     logged_in = gui is not None
@@ -95,7 +97,7 @@ def _apply_admin_gui(gui):
     _dom["admin_show_usage"].checked = gui["show_usage"]
 
 
-async def _admin_run(action, done=""):
+async def _admin_run(action: Callable[[], Awaitable[dict]], done: str = "") -> None:
     """執行一個管理操作（依序，不重疊）；失敗時顯示原因，並把畫面還原成伺服器上的設定。"""
     lock = _state.setdefault("admin_lock", asyncio.Lock())
     async with lock:
@@ -118,8 +120,8 @@ async def _admin_run(action, done=""):
     await refresh_home()  # 登入、登出會改變首頁顯示的額度
 
 
-def _admin_save(**changes):
-    async def _action():
+def _admin_save(**changes: Any) -> None:
+    async def _action() -> dict:
         # 在輪到自己執行時才取目前設定，連續操作不會用舊值蓋掉前一個變更。
         current = _state["admin_gui"]
         if current is None:
@@ -130,7 +132,7 @@ def _admin_save(**changes):
     asyncio.ensure_future(_admin_run(_action, "已儲存"))
 
 
-def _admin_choose_mode(mode):
+def _admin_choose_mode(mode: str) -> None:
     gui = _state.get("admin_gui")
     if gui is None:
         return
@@ -140,12 +142,12 @@ def _admin_choose_mode(mode):
     _admin_save(background=mode)
 
 
-def _on_admin_file(event):
+def _on_admin_file(event: Any) -> None:
     file = event.target.files.item(0)
     if file is None:
         return
 
-    async def _action():
+    async def _action() -> dict:
         try:
             return await _admin_api("PUT", "background", raw=file)
         finally:
@@ -154,7 +156,7 @@ def _on_admin_file(event):
     asyncio.ensure_future(_admin_run(_action, "已更換背景圖片"))
 
 
-def _on_admin_dim_input(event):
+def _on_admin_dim_input(event: Any) -> None:
     """拖動時只在本機預覽，放開才儲存。"""
     gui = _state.get("admin_gui")
     if gui is None:
@@ -164,12 +166,12 @@ def _on_admin_dim_input(event):
     _dom["main"].style.background = _admin_background_css({**gui, "dim": dim})
 
 
-async def _load_admin_gui():
+async def _load_admin_gui() -> dict:
     session = await _admin_api("GET", "session")
     return {**await _admin_api("GET", "gui"), "username": session.get("username")}
 
 
-async def _init_admin():
+async def _init_admin() -> None:
     try:
         _apply_admin_gui(await _load_admin_gui())
         await refresh_admin_usage()
@@ -177,7 +179,7 @@ async def _init_admin():
         console.error(f"admin init failed: {exc}")
 
 
-async def refresh_admin_usage():
+async def refresh_admin_usage() -> None:
     if _state.get("admin_gui") is None:
         return
     try:
@@ -194,7 +196,7 @@ async def refresh_admin_usage():
         _render_admin_usage(usage)
 
 
-def _render_admin_usage(usage):
+def _render_admin_usage(usage: dict) -> None:
     widget = _dom["usage_widget"]
     widget.textContent = ""
     widget.appendChild(el("span", text=f"{usage['window_hours']} 小時使用量"))
@@ -231,7 +233,7 @@ def _render_admin_usage(usage):
         bar.style.height = f"{chars / peak * 100 if peak else 0:.1f}%"
         column.appendChild(bar)
 
-        def _show(_e, text=label):
+        def _show(_e: Any, text: str = label) -> None:
             readout.textContent = text
 
         proxy = create_proxy(_show)
@@ -266,14 +268,14 @@ def _render_admin_usage(usage):
     box.appendChild(wrap)
 
 
-def toggle_admin_modal():
+def toggle_admin_modal() -> None:
     box = _dom["admin_modal"]
     _toggle_box(box)
     if box.classList.contains("is-open"):
         asyncio.ensure_future(refresh_admin_usage())
 
 
-def _build_admin_background():
+def _build_admin_background() -> Any:
     section = el("div", cls="settings-field")
     section.appendChild(el("span", cls="section-label", text="背景"))
 
@@ -331,7 +333,7 @@ def _build_admin_background():
     return section
 
 
-def _build_admin_modal():
+def _build_admin_modal() -> Any:
     """管理員彈窗：改背景、看使用量、登出。"""
     box = el("div", cls="box", id="adminModal")
     panel = el("div", cls="overlay-panel", role="dialog", aria_modal="true", aria_label="管理員")

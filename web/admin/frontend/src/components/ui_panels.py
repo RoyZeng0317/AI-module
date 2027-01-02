@@ -3,6 +3,8 @@ from pyscript import document, window
 from js import console, Object
 from pyodide.ffi import create_proxy, to_js
 import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Any
 from ui_config import (
     ACCOUNT_URL, HEALTH_URL, NOTIFY_URL, PAYPAL_CLIENT_ID, PAYPAL_CONTAINER_ID, PAYPAL_PLAN_ID, _dom,
     _state,
@@ -19,7 +21,7 @@ from ui_chat import _on_learn_click, _on_memory_click, send_chat
 from ui_admin import toggle_admin_modal
 
 
-async def check_health(quiet=False):
+async def check_health(quiet: bool = False) -> None:
     """quiet：定時檢查用，結果沒變就不讓畫面閃一下「連線中」。"""
     pill, text = _dom["status_pill"], _dom["status_text"]
     if not quiet:
@@ -46,7 +48,7 @@ async def check_health(quiet=False):
             _start_conversations()
 
 
-async def ask_from_home(text):
+async def ask_from_home(text: str) -> None:
     """從首頁問的是新問題，不接在上一段對話後面；目前對話還是空的就直接用。"""
     if _state.get("chat_busy"):
         toast("Sinco 還在回答上一題，請先等一下")
@@ -64,7 +66,7 @@ async def ask_from_home(text):
     await send_chat(text)
 
 
-async def _refresh_all():
+async def _refresh_all() -> None:
     """定時更新；分頁在背景時不打擾伺服器。"""
     if document.hidden:
         return
@@ -72,7 +74,7 @@ async def _refresh_all():
     await refresh_home()
 
 
-def _build_sidebar():
+def _build_sidebar() -> Any:
     """左側邊欄：品牌、頁面導覽、對話紀錄、工具、連線狀態。"""
     aside = el("aside", cls="sidebar")
 
@@ -97,7 +99,7 @@ def _build_sidebar():
     # ── 對話紀錄（conversation_store.py 的真實存檔） ──
     history_section = el("div", cls="history-section")
 
-    async def _new_chat():
+    async def _new_chat() -> None:
         go("chat")
         try:
             await new_conversation()
@@ -153,18 +155,18 @@ def _build_sidebar():
     return aside
 
 
-def _render_paypal_button():
+def _render_paypal_button() -> None:
     """實際畫出 PayPal 按鈕——只做一次，重複開關彈窗不會重複 render。"""
     if _state.get("paypal_rendered"):
         return
     _state["paypal_rendered"] = True
 
-    def _create_subscription(_data, actions):
+    def _create_subscription(_data: Any, actions: Any) -> Any:
         return actions.subscription.create(to_js(
             {"plan_id": PAYPAL_PLAN_ID}, dict_converter=Object.fromEntries
         ))
 
-    def _on_approve(data, _actions):
+    def _on_approve(data: Any, _actions: Any) -> None:
         window.alert(str(data.subscriptionID))
 
     opts = to_js({
@@ -175,7 +177,7 @@ def _render_paypal_button():
     window.paypal.Buttons(opts).render(f"#{PAYPAL_CONTAINER_ID}")
 
 
-def _load_paypal_sdk():
+def _load_paypal_sdk() -> None:
     """PayPal SDK 不在 index.html 裡預先載入，第一次打開會員彈窗才動態插入
     <script> 標籤——沒訂閱功能的人完全不會多載這段第三方 JS。"""
     if _state.get("paypal_sdk_loading"):
@@ -188,7 +190,7 @@ def _load_paypal_sdk():
     document.head.appendChild(script)
 
 
-def toggle_membership_modal():
+def toggle_membership_modal() -> None:
     box = _dom["membership_modal"]
     _toggle_box(box)
     if not box.classList.contains("is-open"):
@@ -199,7 +201,7 @@ def toggle_membership_modal():
         _load_paypal_sdk()
 
 
-async def _send_notification():
+async def _send_notification() -> None:
     text_input = _dom["notify_composer_input"]
     status = _dom["notify_composer_status"]
     text = text_input.value.strip()
@@ -217,7 +219,7 @@ async def _send_notification():
         send_btn.disabled = False
 
 
-def _build_tile(tint, icon, title, note, on_click):
+def _build_tile(tint: str, icon: str, title: str, note: str, on_click: Callable[..., Any]) -> Any:
     tile = el("button", cls=f"tile tile-{tint} rise", type="button", html=ICONS[icon])
     tile.appendChild(svg_span(ICONS["open"], cls="tile-corner"))
     tile.appendChild(el("strong", text=title))
@@ -226,7 +228,7 @@ def _build_tile(tint, icon, title, note, on_click):
     return tile
 
 
-def _build_meter(name):
+def _build_meter(name: str) -> Any:
     row = el("div", cls="meter")
     label, value = el("span"), el("span", cls="dim")
     bar, fill = el("div", cls="meter-bar"), el("i")
@@ -238,7 +240,7 @@ def _build_meter(name):
     return row
 
 
-def _build_home_page():
+def _build_home_page() -> Any:
     """首頁：問候與輸入框、功能方塊、使用狀況與通知；排版跟電腦版 HomeView 一致。"""
     page = el("section", cls="page home-page", aria_label="首頁")
 
@@ -254,7 +256,7 @@ def _build_home_page():
     form.appendChild(field)
     form.appendChild(el("button", cls="btn-send", type="submit", aria_label="送出", html=ICONS["send"]))
 
-    def _on_submit(event):
+    def _on_submit(event: Any) -> None:
         event.preventDefault()
         text = field.value.strip()
         if text:
@@ -305,7 +307,8 @@ def _build_home_page():
     return page
 
 
-def _account_form(fields, submit, on_submit, danger=False):
+def _account_form(fields: list[tuple[str, dict]], submit: str, on_submit: Callable[..., Awaitable[str | None]],
+                  danger: bool = False) -> tuple[Any, list]:
     """一組欄位加一個送出鈕；失敗的原因顯示在按鈕下面。"""
     form, inputs = el("form", cls="settings-field"), []
     for label, options in fields:
@@ -320,7 +323,7 @@ def _account_form(fields, submit, on_submit, danger=False):
     form.appendChild(button)
     form.appendChild(status)
 
-    async def _run():
+    async def _run() -> None:
         button.disabled = True
         status.classList.remove("is-error")
         status.textContent = "請稍候…"
@@ -332,7 +335,7 @@ def _account_form(fields, submit, on_submit, danger=False):
         finally:
             button.disabled = False
 
-    def _on_submit(event):
+    def _on_submit(event: Any) -> None:
         event.preventDefault()
         if not button.disabled:
             asyncio.ensure_future(_run())
@@ -341,11 +344,11 @@ def _account_form(fields, submit, on_submit, danger=False):
     return form, inputs
 
 
-def _password_field(label, autocomplete):
+def _password_field(label: str, autocomplete: str) -> tuple[str, dict[str, str]]:
     return label, {"type": "password", "autocomplete": autocomplete, "maxlength": "256", "required": ""}
 
 
-def _build_account_section():
+def _build_account_section() -> Any:
     """使用者版設定裡的「我的帳號」：登出、改密碼、刪除帳號。"""
     section = el("div", cls="settings-field")
     section.appendChild(el("span", cls="section-label", text="我的帳號"))
@@ -354,13 +357,13 @@ def _build_account_section():
     row.appendChild(icon_button("account", "登出", on_click=lambda _: asyncio.ensure_future(_logout()), cls="btn-soft", btn_id="logoutBtn", type="button"))
     section.appendChild(row)
 
-    async def _change(old, new):
+    async def _change(old: str, new: str) -> str:
         await api_post(f"{ACCOUNT_URL}/password", {"password": old, "new_password": new})
         for field in change_inputs:
             field.value = ""
         return "已更換密碼，其他裝置要重新登入"
 
-    async def _delete(password):
+    async def _delete(password: str) -> None:
         await api_post(f"{ACCOUNT_URL}/delete", {"password": password})
         window.location.reload()
 
@@ -376,7 +379,7 @@ def _build_account_section():
     return section
 
 
-def _build_settings_modal():
+def _build_settings_modal() -> Any:
     """設定彈窗：模型與動態效果。"""
     box = el("div", cls="box", id="settingsModal")
 
@@ -420,7 +423,7 @@ def _build_settings_modal():
     calm = el("input", id="calmToggle", type="checkbox")
     calm.checked = document.documentElement.classList.contains("calm")
 
-    def _on_calm(event):
+    def _on_calm(event: Any) -> None:
         on = bool(event.target.checked)
         document.documentElement.classList.toggle("calm", on)
         try:
@@ -442,7 +445,7 @@ def _build_settings_modal():
     return box
 
 
-def _build_notify_composer_modal():
+def _build_notify_composer_modal() -> Any:
     """發送通知彈窗：輸入訊息後 POST /api/notifications，使用者端
     python.py 的通知面板會輪詢到並顯示（見該檔案 _build_notify_panel()）。
     """
@@ -489,7 +492,7 @@ def _build_notify_composer_modal():
     return box
 
 
-def _build_membership_modal():
+def _build_membership_modal() -> Any:
     """會員訂閱彈窗：只放 PayPal 訂閱按鈕，不接後端——目前範圍只是「放上去
     顯示」，onApprove 之後要不要驗證訂閱/解鎖用量上限是後續另一個任務。"""
     box = el("div", cls="box", id="membershipModal")
