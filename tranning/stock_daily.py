@@ -53,7 +53,9 @@ def fetch_taiwan(code, now=None, cache=None):
         raise SystemExit(f"Yahoo 缺少 {code} 在 {holes.iloc[0]:%Y-%m-%d} 的收盤價")
     if saved:
         saved.parent.mkdir(parents=True, exist_ok=True)
-        quote.to_csv(saved, index=False)
+        temporary = saved.with_suffix(".tmp")
+        quote.to_csv(temporary, index=False)
+        os.replace(temporary, saved)
     return quote
 
 

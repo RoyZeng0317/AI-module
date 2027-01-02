@@ -45,7 +45,7 @@ def test_transfer(tmp_path):
         pretrain(val, val, weights, 1)
     pretrain(root / "zh", val, weights, 2)
     saved = torch.load(weights, map_location="cpu", weights_only=True)
-    history = json.loads(weights.with_suffix(".json").read_text())
+    history = json.loads(weights.with_suffix(".json").read_text(encoding="utf-8"))
     assert saved["val"] == min(row["val"] for row in history["epochs"])
     net = classifier(2, weights)
     for name, tensor in saved["encoder"].items():

@@ -77,12 +77,9 @@ web_search() up when DuckDuckGo's Instant Answer API has nothing (it often
 doesn't; it's an instant-answer box, not a real search index). Kept
 memory-bounded on purpose, since a runaway fetch is the easy way to make a
 32GB machine feel laggy:
-  - streamed with requests(stream=True) + a hard byte cap (MAX_PAGE_BYTES),
-    reading stops the moment the cap is hit instead of buffering the whole
-    response first
-  - Content-Length is checked before reading any body, Content-Type before
-    trying to parse it, so a large non-HTML response (video, zip, ...) is
-    rejected before its bytes ever land in memory
+  - web_answer.fetch_page() streams the page with a hard byte cap and a time
+    limit, checks Content-Type before reading the body, and refuses addresses
+    inside the local network
   - no headless browser (Selenium/Playwright) — those keep a whole Chromium
     process resident just to render one page, which is a much bigger and
     longer-lived memory footprint than an HTTP GET + BeautifulSoup parse
@@ -112,6 +109,7 @@ import search_intent
 import terminal_exec
 import web_answer
 import word_problem_generator
+from local_time import local_now
 from image_search import image_query, search_images
 from url_display import source_link
 
@@ -127,7 +125,6 @@ _LIB_DIR = _PROJECT_ROOT / "lib"
 
 WEATHER_TIMEOUT = 6
 SEARCH_TIMEOUT = 6
-PAGE_FETCH_TIMEOUT = 8
 MAX_PAGE_BYTES = 2 * 1024 * 1024  # stop reading a page past 2MB
 PAGE_FETCH_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; sinco-bot/1.0)"}
 
@@ -473,15 +470,18 @@ def get_taiex() -> str:
     rows = data.get("msgArray") if isinstance(data, dict) else None
     if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
         raise ValueError("台股加權指數資料格式異常")
-    if not rows:
-        raise ValueError("查無台股加權指數資料")
 
     row = rows[0]
     try:
-        price, prev_close = float(row["z"]), float(row["y"])
+        prev_close = float(row["y"])
+        # 開盤前、剛好沒有新成交的那幾秒，證交所的最新價是 "-"，不是查詢失敗
+        price = None if row["z"] in ("-", "") else float(row["z"])
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("台股加權指數資料格式異常") from exc
 
+    name = row.get("n", "台股加權指數")
+    if price is None:
+        return f"{name}：目前還沒有最新成交價（開盤前或資料更新中），前一交易日收盤 {prev_close:.2f} 點。"
     change = price - prev_close
     pct = change / prev_close * 100 if prev_close else 0.0
     sign = "+" if change >= 0 else ""
@@ -490,48 +490,20 @@ def get_taiex() -> str:
         date = f"{date[:4]}/{date[4:6]}/{date[6:]}"
 
     return (
-        f"{row.get('n', '台股加權指數')}（{date}）：{price:.2f} 點，"
+        f"{name}（{date}）：{price:.2f} 點，"
         f"較前一交易日 {sign}{change:.2f} 點（{sign}{pct:.2f}%）"
     )
 
 
 def fetch_page_text(url: str, max_chars: int = 3000) -> str | None:
-    """Fetch a single page and return its visible text, or None on any
-    failure (bad status, non-HTML content, too large, network error).
+    """Fetch a single page and return its visible text, or None on any failure.
 
-    Memory-bounded: streamed with a hard byte cap (see module docstring),
-    never fetches a second page, never keeps the raw HTML around past this
-    call.
+    web_answer.fetch_page() does the work: byte and time caps, the page's own
+    encoding (many Chinese pages declare it only inside the HTML), and a
+    refusal to open addresses inside the local network.
     """
-    try:
-        with requests.get(url, timeout=PAGE_FETCH_TIMEOUT, stream=True,
-                           headers=PAGE_FETCH_HEADERS) as resp:
-            resp.raise_for_status()
-
-            content_type = resp.headers.get("Content-Type", "")
-            if "html" not in content_type.lower():
-                return None
-
-            declared_length = resp.headers.get("Content-Length")
-            if declared_length and int(declared_length) > MAX_PAGE_BYTES:
-                return None
-
-            chunks = []
-            total = 0
-            for chunk in resp.iter_content(chunk_size=8192):
-                total += len(chunk)
-                if total > MAX_PAGE_BYTES:
-                    break
-                chunks.append(chunk)
-            raw_html = b"".join(chunks).decode(resp.encoding or "utf-8", errors="ignore")
-    except (requests.RequestException, ValueError):
-        return None
-
-    soup = BeautifulSoup(raw_html, "html.parser")
-    for tag in soup(["script", "style", "nav", "header", "footer", "noscript"]):
-        tag.decompose()
-    text = " ".join(soup.get_text(separator=" ").split())
-    return text[:max_chars] if text else None
+    text = " ".join((web_answer.fetch_page(url) or "").split())
+    return text[:max_chars] or None
 
 
 def _fetch_abstract(query: str) -> dict:
@@ -754,7 +726,7 @@ def wikipedia_search(query: str, lang: str = "zh") -> str | None:
     """
     host = "en.wikipedia.org" if lang == "en" else "zh.wikipedia.org"
     resp = requests.get(
-        f"https://{host}/api/rest_v1/page/summary/{query}",
+        f"https://{host}/api/rest_v1/page/summary/{urllib.parse.quote(query, safe='')}",
         headers={"User-Agent": "sinco-AI-module/1.0 (local desktop app; no contact URL)"},
         timeout=SEARCH_TIMEOUT,
     )
@@ -817,6 +789,7 @@ _SOURCE_LABELS = {
 
 # --- image recognition: "辨識圖片 <本機路徑或網址>" ---------------------------
 IMAGE_TIMEOUT = 10
+MAX_IMAGE_BYTES, MAX_IMAGE_SECONDS = 30 * 1024 * 1024, 30
 _IMAGE_PREFIXES = (
     "辨識圖片", "辨識圖像", "識別圖片", "識別圖像", "看看這張圖片", "看看這張圖",
     "recognize image", "recognise image", "what's in this image", "whats in this image",
@@ -852,11 +825,18 @@ def _load_image_bgr(source: str, lang: str = "zh"):
 
     if source.lower().startswith(("http://", "https://")):
         try:
-            resp = requests.get(source, timeout=IMAGE_TIMEOUT)
-            resp.raise_for_status()
+            content = bytearray()
+            deadline = time.monotonic() + MAX_IMAGE_SECONDS
+            with requests.get(source, timeout=IMAGE_TIMEOUT, stream=True) as resp:
+                resp.raise_for_status()
+                for chunk in resp.iter_content(65536):
+                    content += chunk
+                    if len(content) > MAX_IMAGE_BYTES or time.monotonic() > deadline:
+                        return None, _bilingual(lang, "圖片太大或下載太久，請換一張小一點的。",
+                                                "The image is too large or too slow to download.")
         except requests.RequestException as exc:
             return None, _bilingual(lang, f"圖片下載失敗：{exc}", f"Failed to download the image: {exc}")
-        image = load_image(resp.content)
+        image = load_image(bytes(content))
     else:
         path = Path(source).expanduser()
         if not path.is_file():
@@ -1086,21 +1066,21 @@ _CLOCK = re.compile(
 
 
 def _clock_reply(message: str, lang: str, now: datetime | None = None) -> str | None:
-    """問時間日期直接看這台機器的時鐘，不必上網，也不能讓聊天模型猜。"""
+    """問時間日期直接看時鐘，不必上網，也不能讓聊天模型猜。"""
     match = _CLOCK.fullmatch(re.split(r"[?？]", message.strip(), maxsplit=1)[0].strip(" !！。."))
     if not match:
         return None
-    now = now or datetime.now().astimezone()
+    now = now or local_now()
     offset = now.strftime("%z")
     zone = f"UTC{offset[:3]}:{offset[3:]}" if offset else ""
     if lang == "en":
-        return f"It is {now:%A, %B} {now.day}, {now.year}, {now:%H:%M} (this computer's time zone, {zone})."
+        return f"It is {now:%A, %B} {now.day}, {now.year}, {now:%H:%M} ({zone})."
     shift = {"昨天": -1, "明天": 1, "後天": 2}.get(match.group("day"), 0)
     when = now + timedelta(days=shift)
     date = f"{when.year} 年 {when.month} 月 {when.day} 日星期{'一二三四五六日'[when.weekday()]}"
     if shift:
         return f"{match.group('day')}是 {date}。"
-    return f"現在是 {date}，{now:%H:%M}（這台電腦的時區 {zone}）。"
+    return f"現在是 {date}，{now:%H:%M}（{'台灣時間' if offset == '+0800' else zone}）。"
 
 
 # 指著這段對話、或要自己算的問題，上網一定查不到

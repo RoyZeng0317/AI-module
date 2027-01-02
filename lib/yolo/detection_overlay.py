@@ -1,4 +1,4 @@
-"""使用本機微軟正黑體繪製 YOLO 框與繁體中文，不下載字型。"""
+"""使用本機的中文字型（Windows 為微軟正黑體）繪製 YOLO 框與繁體中文，不下載字型。"""
 import os
 from pathlib import Path
 
@@ -6,10 +6,27 @@ import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
+_FONTS = (
+    Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msjh.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+)
+
+
+def _font(size):
+    for path in _FONTS:
+        try:
+            return ImageFont.truetype(str(path), size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)      # 沒有中文字型時中文會變成方框，但框和分數還看得到
+
+
 def draw_detections(frame, result, empty_label='未偵測到物品：模型信心未達門檻'):
     image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype(str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msjh.ttc"), 22)
+    font = _font(22)
     boxes = result.boxes
     for coords, cls, confidence in zip(boxes.xyxy.cpu().tolist(), boxes.cls.cpu().tolist(), boxes.conf.cpu().tolist()):
         x1, y1, x2, y2 = coords

@@ -62,7 +62,7 @@ def test_real_io_chart_and_csv_keep_source(tmp_path):
     with (tmp_path/'result/rgb_histogram.csv').open(encoding='utf-8') as stream:
         assert len(list(csv.DictReader(stream))) == 256
     with Image.open(tmp_path/'result/rgb_comparison.png') as preview:
-        assert preview.size == (6,25)
+        assert preview.width > 200 and preview.height > 100   # 左右對照圖，實際大小由 matplotlib 決定
 
 
 def test_no_numpy_or_builtin_equalization():

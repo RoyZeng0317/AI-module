@@ -5,7 +5,7 @@ def test_make_synthetic_labels_valid(tmp_path):
     yaml = yc.make_synthetic(tmp_path, n=8)
     assert yaml.exists() and len(list((tmp_path / "images" / "train").glob("*.jpg"))) == 8
     for f in (tmp_path / "labels" / "train").glob("*.txt"):
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding="utf-8").splitlines():
             c, *box = line.split()
             assert int(c) < len(yc.CLASSES) and all(0 <= float(v) <= 1 for v in box)
 
@@ -36,6 +36,6 @@ def test_status_reports_progress(tmp_path, monkeypatch):
     monkeypatch.setattr(yc, "RUNS", tmp_path)
     assert "尚無訓練紀錄" in yc.status()
     (tmp_path / "custom").mkdir()
-    (tmp_path / "custom" / "results.csv").write_text("   epoch, metrics/mAP50(B), metrics/mAP50-95(B)\n   3, 0.5, 0.4\n")
-    (tmp_path / "custom" / "args.yaml").write_text("epochs: 30\n")
+    (tmp_path / "custom" / "results.csv").write_text("   epoch, metrics/mAP50(B), metrics/mAP50-95(B)\n   3, 0.5, 0.4\n", encoding="utf-8")
+    (tmp_path / "custom" / "args.yaml").write_text("epochs: 30\n", encoding="utf-8")
     assert yc.status() == "epoch 3/30  mAP50=0.500  mAP50-95=0.400"

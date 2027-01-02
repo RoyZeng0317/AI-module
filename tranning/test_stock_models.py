@@ -81,7 +81,7 @@ def test_blend_is_between_the_models():
 
 def test_broken_cache_is_downloaded_again(tmp_path, monkeypatch):
     path = tmp_path / "us.csv"
-    path.write_text("a,b\nx,y\n")
+    path.write_text("a,b\nx,y\n", encoding="utf-8")
     monkeypatch.setattr(sm, "download", lambda _: (_ for _ in ()).throw(OSError("offline")))
     with pytest.raises(SystemExit):
         sm.load_us(pd.Timestamp("2024-01-01"), path)

@@ -1,13 +1,20 @@
 """以 for 迴圈計算 Y/Cb/Cr、Y 直方圖與均衡化；不使用 NumPy。"""
 import argparse, csv, json
 from pathlib import Path
-import matplotlib.pyplot as plt
 from PIL import Image
 
 # 圖表中文字型依序嘗試；若第一個字型不存在，Matplotlib 會繼續找下一個。
 # axes.unicode_minus=False 可避免部分中文字型把座標軸負號顯示成方框。
-plt.rcParams['font.sans-serif'] = ['Microsoft JhengHei', 'Microsoft YaHei', 'Noto Sans CJK TC', 'SimHei', 'DejaVu Sans']
-plt.rcParams['axes.unicode_minus'] = False
+
+def _pyplot(show=False):
+    """要畫圖時才載入，省下 matplotlib 與 numpy 的啟動時間。不顯示視窗時改用只存檔的模式，網頁後端才不會跳出視窗卡住。"""
+    import matplotlib.pyplot as plt
+    if not show:
+        plt.switch_backend('Agg')
+    plt.rcParams['font.sans-serif'] = ['Microsoft JhengHei', 'Microsoft YaHei', 'Noto Sans CJK TC', 'SimHei', 'DejaVu Sans']
+    plt.rcParams['axes.unicode_minus'] = False
+    return plt
+
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 # 每列依序是(offset, R係數, G係數, B係數)，分別計算 Y亮度、Cb藍色色差、Cr紅色色差。
@@ -82,7 +89,8 @@ def apply_table(image, lut):
     return result
 
 
-def save_histogram(counts, title, path):
+def save_histogram(counts, title, path, show=False):
+    plt = _pyplot(show)
     # 只影響直方圖圖檔外觀：figsize是英吋尺寸、dpi是解析度；調高dpi通常也會增大檔案。
     fig, axis = plt.subplots(figsize=(8, 4))
     # 256根柱分別代表灰階0–255；width調大柱子較粗，color只改顏色，不改像素統計。
@@ -90,9 +98,12 @@ def save_histogram(counts, title, path):
     axis.set(title=title, xlabel='灰階值', ylabel='像素數量', xlim=(0, 255))
     fig.tight_layout()
     fig.savefig(path, dpi=150)
+    if not show:
+        plt.close(fig)
 
 
-def process(source, directory):
+def process(source, directory, show=False):
+    plt = _pyplot(show)
     # source是輸入圖片路徑，directory是輸出資料夾；更改它們只改檔案來源／儲存位置。
     source, directory = Path(source).resolve(), Path(directory).resolve()
     with Image.open(source) as image:
@@ -109,12 +120,9 @@ def process(source, directory):
     images = {'Y': y, 'Cb': cb, 'Cr': cr}
     for name, image in images.items():
         image.save(directory / f'{source.stem}_{name}.png')
-    save_histogram(before, '均衡化前 Y 通道直方圖', directory / f'{source.stem}_Y_histogram.png')
-    save_histogram(after, '均衡化後 Y 通道直方圖', directory / f'{source.stem}_Y_equalized_histogram.png')
-    result_fig, result_ax = plt.subplots()
-    result_ax.imshow(equalized, cmap='gray', vmin=0, vmax=255)
-    result_ax.axis('off')
-    result_fig.savefig(directory / f'{source.stem}_Y_equalized.png', bbox_inches='tight', pad_inches=0)
+    save_histogram(before, '均衡化前 Y 通道直方圖', directory / f'{source.stem}_Y_histogram.png', show)
+    save_histogram(after, '均衡化後 Y 通道直方圖', directory / f'{source.stem}_Y_equalized_histogram.png', show)
+    equalized.save(directory / f'{source.stem}_Y_equalized.png')      # 直接存像素；經過 Matplotlib 會變成別的尺寸
     with (directory / f'{source.stem}_histogram.csv').open('w', newline='', encoding='utf-8-sig') as stream:
         writer = csv.writer(stream)
         writer.writerow(('gray_level', 'before_count', 'cdf_count', 'lut', 'after_count'))
@@ -136,7 +144,9 @@ def process(source, directory):
                   mapping='CDF-min; round-half-up; constant images unchanged', coefficients=COEFFICIENTS)
     (directory / f'{source.stem}_report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     # show()控制是否開啟圖表視窗；移除它不會改變前面已儲存的圖片、CSV或JSON。
-    plt.show()
+    if show:
+        plt.show()
+    plt.close('all')        # 不關掉的話，網頁後端每處理一張圖就多佔一份記憶體
     return report
 
 
@@ -148,4 +158,4 @@ if __name__ == '__main__':
                         default=PROJECT_DIR/'新手大禮包/直方圖均衡化/Lenna_RGB.tif')
     parser.add_argument('--output', type=Path, default=PROJECT_DIR/'output/image-processing/histogram')
     args = parser.parse_args()
-    print(json.dumps(process(args.source, args.output), ensure_ascii=False, indent=2))
+    print(json.dumps(process(args.source, args.output, show=True), ensure_ascii=False, indent=2))

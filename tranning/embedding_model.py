@@ -245,9 +245,9 @@ def train(sentences: list[str] | None = None, out_dir: Path = DEFAULT_OUT_DIR, e
     # (new vocab, stale weights) being visible to a concurrent reader.
     tokenizer.save(out_dir)
     config = {"max_len": max_len, "n_layer": n_layer, "n_embd": n_embd, "n_head": n_head, "dropout": dropout}
-    (out_dir / "config.json").write_text(json.dumps(config, indent=2))
+    (out_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     torch.save(model.state_dict(), out_dir / "model.pt")
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     return model, tokenizer, history
 
 

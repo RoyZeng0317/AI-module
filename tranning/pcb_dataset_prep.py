@@ -16,13 +16,14 @@ short/spur/spurious_copper）→ 兩種輸出格式都支援，資料集由使�
 同一塊板子的照片只會出現在 train、val、test 其中一份（板號由檔名判斷，其他命名用 --group-regex）。
 兩種模式互不影響，也不動舊的合成色塊資料（data/dataset/、image_classifier_runs/）。
 """
-import argparse, re, shutil, cv2, xml.etree.ElementTree as ET
+import argparse, re, shutil, xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from PIL import Image
 
 from data_split import assign_groups
+from image_io import imread, imwrite
 from leakage_check import regex_group_key
 
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".bmp")
@@ -90,7 +91,7 @@ def _parse_pku(root: Path):
             name = re.search(rf"(?i)({'|'.join(sorted(PCB_CLASSES, key=len, reverse=True))})", path.stem)
             if name is None:
                 raise ValueError(f"{path} 的檔名看不出瑕疵種類")
-            values = [[float(v) for v in line.split()] for line in label.read_text().splitlines() if line.strip()]
+            values = [[float(v) for v in line.split()] for line in label.read_text(encoding="utf-8").splitlines() if line.strip()]
             if any(len(v) != 5 for v in values):
                 raise ValueError(f"{label} 每行應該有 5 個數字")
             rows.append((f"{split}_{path.stem}", path, name[1].lower(), values))
@@ -124,7 +125,7 @@ def prep(images: Path, annotations: Path, out: Path, pad: int = 8, min_size: int
     counts = {}
     parsed = _parse_annotations(images, annotations)
     for group, (stem, path, w, h, objs) in zip(_groups([p[0] for p in parsed], group_regex), parsed):
-        img = cv2.imread(str(path))
+        img = imread(path)
         if img is None:
             continue
         for i, (name, x1f, y1f, x2f, y2f) in enumerate(objs):
@@ -133,7 +134,7 @@ def prep(images: Path, annotations: Path, out: Path, pad: int = 8, min_size: int
             if x2 - x1 < min_size or y2 - y1 < min_size:
                 continue
             (out / name).mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(out / name / f"{group}__{stem}_{i}.jpg"), img[y1:y2, x1:x2])
+            imwrite(out / name / f"{group}__{stem}_{i}.jpg", img[y1:y2, x1:x2])
             counts[name] = counts.get(name, 0) + 1
     return counts
 
@@ -173,7 +174,7 @@ def write_yolo(parsed: list, out: Path, classes: list = None, val_ratio: float =
             cx, cy, bw, bh = (x1 + x2) / 2 / w, (y1 + y2) / 2 / h, (x2 - x1) / w, (y2 - y1) / h
             lines.append(f"{index[name]} {cx:.5f} {cy:.5f} {bw:.5f} {bh:.5f}")
             counts[name] = counts.get(name, 0) + 1
-        (lbl_dir / f"{stem}.txt").write_text("\n".join(lines))
+        (lbl_dir / f"{stem}.txt").write_text("\n".join(lines), encoding="utf-8")
 
     used = Counter(parts)
     for split in used:

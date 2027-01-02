@@ -15,13 +15,15 @@ CLAUDE.md 修正日誌 — 1500 epoch, loss 0.0011), and quietly retraining on
 every approval risks silently degrading it before anyone notices.
 """
 
-import json
 import sys
 import uuid
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 from threading import Lock
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))   # 單獨執行時也找得到 lib
+from lib.components.json_store import load_json, save_json  # noqa: E402
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe, built to live at the project root): see
@@ -47,17 +49,11 @@ def _one_at_a_time(func):
 
 
 def _load(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    return load_json(path)
 
 
 def _save(entries: list[dict], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(entries, path)
 
 
 @_one_at_a_time

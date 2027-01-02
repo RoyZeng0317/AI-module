@@ -20,10 +20,10 @@ def dataset(tmp_path):
             x, y = rng.integers(5, 60), rng.integers(5, 30)
             ImageDraw.Draw(image).rectangle([x, y, x + 40, y + 40], fill="red")
             image.save(tmp_path / "images" / split / f"{i}.png")
-            (tmp_path / "labels" / split / f"{i}.txt").write_text(f"0 {(x + 20) / 120} {(y + 20) / 80} {40 / 120} 0.5\n")
+            (tmp_path / "labels" / split / f"{i}.txt").write_text(f"0 {(x + 20) / 120} {(y + 20) / 80} {40 / 120} 0.5\n", encoding="utf-8")
     path = tmp_path / "data.yaml"
     path.write_text(yaml.dump({"path": "C:/Users/someone/else", "train": "images/train", "val": "images/val",
-                               "names": {0: "box", 1: "other"}}))
+                               "names": {0: "box", 1: "other"}}), encoding="utf-8")
     return path
 
 
@@ -72,7 +72,7 @@ def test_perfect_and_duplicate_predictions_map():
 @pytest.mark.parametrize("line", ["0 0.5 0.5", "7 0.5 0.5 0.1 0.1", "0 nan 0.5 0.1 0.1", "abc"])
 def test_broken_labels_are_reported_with_file_name(dataset, line):
     label = dataset.parent / "labels/train/3.txt"
-    label.write_text(line)
+    label.write_text(line, encoding="utf-8")
     with pytest.raises(ValueError, match="3.txt"):
         sd.train(dataset, dataset.parent / "out", img_size=64, epochs=1, device="cpu")
 
@@ -114,18 +114,18 @@ def test_object_smaller_than_one_grid_cell_can_be_learned():
 def test_yolo_dataset_variants(dataset, tmp_path):
     """清單、.txt、沒有 images 資料夾、記事本 BOM 都是常見放法。"""
     label = tmp_path / "labels/train/0.txt"
-    label.write_text(label.read_text(), encoding="utf-8-sig")
+    label.write_text(label.read_text(encoding="utf-8"), encoding="utf-8-sig")
     (tmp_path / "list.txt").write_text("images/val/0.png\nimages/val/1.png\n", encoding="utf-8-sig")
     assert len(sd.list_images(tmp_path, ["images/train", "list.txt"])) == 10
     assert len(sd.read_labels(tmp_path / "images/train/0.png", 2)) == 1
     flat = tmp_path / "flat"
     flat.mkdir()
-    (flat / "a.txt").write_text("1 0.5 0.5 0.2 0.2")
+    (flat / "a.txt").write_text("1 0.5 0.5 0.2 0.2", encoding="utf-8")
     assert sd.read_labels(flat / "a.png", 2)[0, 0] == 1
-    (tmp_path / "list.txt").write_text("gone.png")
+    (tmp_path / "list.txt").write_text("gone.png", encoding="utf-8")
     with pytest.raises(FileNotFoundError, match="gone.png"):
         sd.list_images(tmp_path, "list.txt")
-    (tmp_path / "bad.yaml").write_text("train: images/train\nnames: [a]")
+    (tmp_path / "bad.yaml").write_text("train: images/train\nnames: [a]", encoding="utf-8")
     with pytest.raises(ValueError, match="val"):
         sd.read_data_yaml(tmp_path / "bad.yaml")
 

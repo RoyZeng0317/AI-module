@@ -21,7 +21,8 @@ def _reset_cached_pipeline():
     ltxvideo._pipeline = None
 
 
-def test_get_pipeline_raises_friendly_error_when_package_not_installed():
+def test_get_pipeline_raises_friendly_error_when_package_not_installed(monkeypatch):
+    monkeypatch.setitem(sys.modules, "diffusers", None)     # 有裝的電腦也要當成沒裝，否則會真的下載好幾 GB
     with pytest.raises(RuntimeError, match="未安裝"):
         ltxvideo._get_pipeline()
 

@@ -387,10 +387,10 @@ def train(data_dir: Path, out_dir: Path, epochs: int, batch_size: int, lr: float
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "classes.json").write_text(json.dumps(classes, ensure_ascii=False, indent=2))
+    (out_dir / "classes.json").write_text(json.dumps(classes, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "config.json").write_text(json.dumps(
         {"image_size": image_size, "dropout": dropout, "grayscale": grayscale, "architecture": architecture,
-         "patch": getattr(model, "patch", None), "recipe": recipe, "hflip": hflip}, indent=2))
+         "patch": getattr(model, "patch", None), "recipe": recipe, "hflip": hflip}, indent=2), encoding="utf-8")
 
     history = _fit(model, train_loader, val_loader, epochs, lr, weight_decay, patience, device, recipe=plan)
     save_checkpoint(model, out_dir, history)

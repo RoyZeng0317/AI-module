@@ -213,9 +213,9 @@ def train_reward_model(data_path: Path, base_dir: Path = DEFAULT_FINETUNE_DIR,
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     tokenizer.save(out_dir)
-    (out_dir / "config.json").write_text(json.dumps(config, indent=2))
+    (out_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     torch.save(model.state_dict(), out_dir / "reward_model.pt")
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
 
     return model, tokenizer, history
 

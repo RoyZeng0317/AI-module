@@ -296,3 +296,29 @@ def test_extract_video_frames_empty_source_returns_empty_counts(tmp_path):
     counts = extract_video_frames(source, tmp_path / "out", interval=1.0)
 
     assert counts == {}
+
+
+def test_second_import_keeps_the_first_split(tmp_path):
+    out = tmp_path / "pairs.json"
+    write_manifest([{"prompt": f"a{i}", "reply": "r"} for i in range(10)], out, val_ratio=0.2)
+    first_val = json.loads((tmp_path / "pairs_val.json").read_text(encoding="utf-8"))
+    summary = write_manifest([{"prompt": f"b{i}", "reply": "r"} for i in range(10)], out, val_ratio=0.2)
+    train = json.loads((tmp_path / "pairs_train.json").read_text(encoding="utf-8"))
+    val = json.loads((tmp_path / "pairs_val.json").read_text(encoding="utf-8"))
+    assert summary["total"] == 20 and (len(train), len(val)) == (16, 4)
+    assert all(e in val for e in first_val)                     # 原本的驗證資料不能跑進訓練集
+    assert len({e["prompt"] for e in train + val}) == 20
+
+
+def test_damaged_manifest_is_never_overwritten(tmp_path):
+    out = tmp_path / "pairs.json"
+    out.write_text('[{"prompt": "重要', encoding="utf-8")
+    with pytest.raises(ValueError, match="沒有寫入"):
+        write_manifest([{"prompt": "new", "reply": "r"}], out)
+    assert out.read_text(encoding="utf-8") == '[{"prompt": "重要'
+
+
+def test_old_notepad_encoding_is_readable(tmp_path):
+    (tmp_path / "a.txt").write_bytes("問題\r\n\r\n回答".encode("cp950"))
+    entries, skipped = collect_pairs(tmp_path)
+    assert entries == [{"prompt": "問題", "reply": "回答"}] and not skipped

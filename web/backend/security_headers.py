@@ -30,3 +30,29 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, secured_send)
+
+
+class BodyLimitMiddleware:
+    """整個請求內容的大小上限：沒有的話，任何人都能用一個超大的請求把記憶體或磁碟塞滿。"""
+    def __init__(self, app, limit):
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        from starlette.exceptions import HTTPException
+        from starlette.responses import JSONResponse
+        declared = dict(scope['headers']).get(b'content-length', b'')
+        if declared.isdigit() and int(declared) > self.limit:
+            return await JSONResponse({'detail': '傳送的內容太大'}, status_code=413)(scope, receive, send)
+        received = 0
+
+        async def limited_receive():        # 沒有宣告長度（分段傳送）的請求，邊收邊算
+            nonlocal received
+            message = await receive()
+            received += len(message.get('body', b''))
+            if received > self.limit:
+                raise HTTPException(413, '傳送的內容太大')
+            return message
+
+        await self.app(scope, limited_receive, send)

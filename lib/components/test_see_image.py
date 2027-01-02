@@ -8,7 +8,7 @@ from lib.components import see_image as si
 def test_usage_and_missing_and_bad_ext(tmp_path):
     assert "用法" in si.see_image("  ")
     assert "找不到" in si.see_image(str(tmp_path / "x.png"))
-    f = tmp_path / "a.txt"; f.write_text("x")
+    f = tmp_path / "a.txt"; f.write_text("x", encoding="utf-8")
     assert "不是支援" in si.see_image(str(f))
 
 

@@ -1,6 +1,7 @@
 import argparse, sys, cv2
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tranning.image_io import imread, imwrite
 from tranning.photo_edit import extract_edges, breadboard_color_features
 
 
@@ -10,7 +11,7 @@ def main():
     parser.add_argument('--mode', choices=['photo', 'circuit', 'breadboard'], default='photo')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    image = cv2.imread(args.input)
+    image = imread(args.input)
     if image is None:
         parser.error('讀不到圖片，請確認輸入路徑。電路圖需先匯出 PNG／JPEG 等圖片。')
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
@@ -22,8 +23,7 @@ def main():
     output.mkdir(parents=True)
 
     def save(name, pixels):
-        if not cv2.imwrite(str(output / name), pixels):
-            raise OSError(f'無法儲存圖片：{name}')
+        imwrite(output / name, pixels)
 
     save('gray.png', gray)
     if args.mode == 'breadboard':

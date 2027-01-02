@@ -52,7 +52,7 @@ def test_format_report_with_no_detections_and_untrained_classifier():
 
 def test_analyze_image_raises_on_unreadable_file(tmp_path):
     bad_path = tmp_path / "not_an_image.jpg"
-    bad_path.write_text("not an image")
+    bad_path.write_text("not an image", encoding="utf-8")
     try:
         image_analysis.analyze_image(bad_path)
         assert False, "expected ValueError"

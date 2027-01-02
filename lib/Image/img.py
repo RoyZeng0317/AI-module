@@ -46,15 +46,16 @@ from PIL import Image
 from torchvision import transforms
 from torchvision.transforms import functional as TF
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tranning" / "imagegen"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tranning" / "imagegen"))
 import draw
 
 IMAGE_SIZE = draw.IMAGE_SIZE
 LATENT_DIM = draw.LATENT_DIM
 COND_DIM = 64
-DEFAULT_T2I_DIR = Path(__file__).resolve().parent / "img_runs" / "t2i"
-DEFAULT_EDIT_DIR = Path(__file__).resolve().parent / "img_runs" / "edit"
-DEFAULT_DEBLUR_DIR = Path(__file__).resolve().parent / "img_runs" / "deblur"
+_RUNS = Path(__file__).resolve().parents[1] / "img_runs"      # lib/img_runs，和既有的訓練結果同一處
+DEFAULT_T2I_DIR = _RUNS / "t2i"
+DEFAULT_EDIT_DIR = _RUNS / "edit"
+DEFAULT_DEBLUR_DIR = _RUNS / "deblur"
 
 
 def build_vocab(texts: list[str]) -> dict[str, int]:
@@ -348,7 +349,7 @@ def _train(model, train_set, val_set, out_dir: Path, epochs: int, batch_size: in
                 print(f"early stopping：驗證 loss 已經 {patience} 個 epoch 沒有進步")
                 break
 
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     return history
 
 
@@ -364,7 +365,7 @@ def train_text_to_image(manifest_path, out_dir=DEFAULT_T2I_DIR, epochs=100, batc
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.json").write_text(json.dumps(
-        {"latent_dim": latent_dim, "image_size": image_size, "cond_dim": cond_dim, "vocab": vocab}, indent=2))
+        {"latent_dim": latent_dim, "image_size": image_size, "cond_dim": cond_dim, "vocab": vocab}, indent=2), encoding="utf-8")
 
     history = _train(model, train_set, val_set, out_dir, epochs, batch_size, _vae_loss_fn(beta), lr, patience, device)
     return model, history
@@ -382,7 +383,7 @@ def train_editor(manifest_path, out_dir=DEFAULT_EDIT_DIR, epochs=100, batch_size
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.json").write_text(json.dumps(
-        {"latent_dim": latent_dim, "image_size": image_size, "cond_dim": cond_dim, "vocab": vocab}, indent=2))
+        {"latent_dim": latent_dim, "image_size": image_size, "cond_dim": cond_dim, "vocab": vocab}, indent=2), encoding="utf-8")
 
     history = _train(model, train_set, val_set, out_dir, epochs, batch_size, _vae_loss_fn(beta), lr, patience, device)
     return model, history
@@ -397,7 +398,7 @@ def train_deblur(source, out_dir=DEFAULT_DEBLUR_DIR, epochs=100, batch_size=16, 
     model = DeblurNet().to(device)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "config.json").write_text(json.dumps({"image_size": image_size}, indent=2))
+    (out_dir / "config.json").write_text(json.dumps({"image_size": image_size}, indent=2), encoding="utf-8")
 
     history = _train(model, train_set, val_set, out_dir, epochs, batch_size, _deblur_loss_fn, lr, patience, device)
     return model, history

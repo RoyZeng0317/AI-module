@@ -52,7 +52,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from OCR import char_error_rate
 from pinyin_units import to_syllables
-from train_utils import EarlyStopper, loss_gap_warning, plateau_scheduler, save_checkpoint
+from train_utils import EarlyStopper, loss_gap_warning, plateau_scheduler, save_checkpoint, save_torch
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_OUT_DIR = HERE / "speech_syllable_runs"
@@ -535,7 +535,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
         raise ValueError("cannot resume: the training data has different syllables than the interrupted run")
     (out_dir / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1), encoding="utf-8")
     (out_dir / "config.json").write_text(json.dumps(
-        {"kind": "syllable_ctc", "arch": arch, "hidden_size": hidden_size, "num_layers": num_layers, "n_mels": N_MELS}, indent=2))
+        {"kind": "syllable_ctc", "arch": arch, "hidden_size": hidden_size, "num_layers": num_layers, "n_mels": N_MELS}, indent=2), encoding="utf-8")
 
     stopper = EarlyStopper(patience)
     history = []
@@ -598,8 +598,8 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path | None, out
               flush=True)
         history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss, "val_ser": val_ser})
         stop = stopper.step(val_ser, model, epoch)        # the loss can rise while fewer syllables are wrong
-        torch.save(stopper.best_state, out_dir / "best_model.pt")
-        torch.save({"units": units, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
+        save_torch(stopper.best_state, out_dir / "best_model.pt")
+        save_torch({"units": units, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
                     "scheduler": scheduler.state_dict(), "history": history, "best_ser": stopper.best_loss,
                     "best_state": stopper.best_state, "bad_epochs": stopper.epochs_without_improvement}, state_path)
         if stop:
@@ -832,6 +832,9 @@ def main():
             print(f"{name}: {value:.3f}" if isinstance(value, float) else f"{name}: {value}")
         return
     if args.recognize:
+        if not args.recognize.is_file():
+            problem = "is a folder" if args.recognize.is_dir() else "does not exist"
+            parser.error(f"{args.recognize} {problem}; give the full path of a real WAV file")
         print(recognize(args.recognize, out_dir=args.out_dir))
         return
     if not (args.train_manifest and args.val_manifest):

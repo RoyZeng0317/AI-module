@@ -87,7 +87,7 @@ class Asker:
 def _single_run():
     """同一個桌面一次只准一個，否則兩邊會把對方移動滑鼠當成你接手。程式結束時系統自動解鎖。"""
     screen = "".join(c for c in os.environ.get("DISPLAY", "") if c.isalnum())
-    handle = open(Path(tempfile.gettempdir()) / f"sinco-control-{getpass.getuser()}-{screen}.lock", "a+")
+    handle = open(Path(tempfile.gettempdir()) / f"sinco-control-{getpass.getuser()}-{screen}.lock", "a+", encoding="utf-8")
     try:
         if sys.platform == "win32":
             import msvcrt

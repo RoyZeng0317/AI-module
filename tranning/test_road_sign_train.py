@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from data_split import split_dataset
+import road_sign_train
 from road_sign_train import train
 
 
@@ -33,7 +34,10 @@ def _make_synthetic_dataset(root: Path):
             Image.fromarray(arr).save(class_dir / f"{name}_{i}.jpg")
 
 
-def test_training_loop_runs_end_to_end(tmp_path):
+def test_training_loop_runs_end_to_end(tmp_path, monkeypatch):
+    # 預訓練權重要上網下載；這裡只驗證流程，用隨機初始的同一個網路就好
+    real = road_sign_train.models.mobilenet_v2
+    monkeypatch.setattr(road_sign_train.models, "mobilenet_v2", lambda weights=None: real(weights=None))
     source = tmp_path / "source"
     split_dir = tmp_path / "split"
     out_dir = tmp_path / "runs"
@@ -49,5 +53,5 @@ def test_training_loop_runs_end_to_end(tmp_path):
     assert classes == sorted(["stop_sign", "speed_limit_50"])
     assert len(history) == 2
     assert (out_dir / "best_model.pt").exists()
-    assert json.loads((out_dir / "classes.json").read_text()) == classes
+    assert json.loads((out_dir / "classes.json").read_text(encoding="utf-8")) == classes
     assert all(0.0 <= h["val_acc"] <= 1.0 for h in history)

@@ -49,13 +49,13 @@ def test_dataset_and_inference_prefix_match_mask_and_dynamic_padding(tmp_path, m
         observed.update(prefix=idx[0].tolist(), kwargs=kwargs)
         return torch.cat((idx, torch.tensor([tok.encode("好")], device=idx.device)), dim=1)
     model = SimpleNamespace(generate=generate)
-    (tmp_path/"config.json").write_text(json.dumps({"context_format": FORMAT_VERSION, "response_budget": 16}))
+    (tmp_path/"config.json").write_text(json.dumps({"context_format": FORMAT_VERSION, "response_budget": 16}), encoding="utf-8")
     monkeypatch.setattr(transformer, "_load_gpt", lambda *a: (model, tok, 128, "cpu"))
     assert transformer.reply(record["prompt"], out_dir=tmp_path, history=record["history"], max_new_tokens=16) == "好"
     assert observed["prefix"] == prefix and observed["kwargs"]["penalty_generated_only"] is True
     with pytest.raises(ValueError):
         transformer.reply("a", out_dir=tmp_path, max_new_tokens=17)
-    (tmp_path/"config.json").write_text(json.dumps({"context_format": FORMAT_VERSION, "response_budget": True}))
+    (tmp_path/"config.json").write_text(json.dumps({"context_format": FORMAT_VERSION, "response_budget": True}), encoding="utf-8")
     with pytest.raises(ValueError):
         transformer.reply("a", out_dir=tmp_path, max_new_tokens=1)
 
@@ -65,7 +65,7 @@ def test_legacy_reply_prefix_and_kwargs_remain_compatible(tmp_path, monkeypatch)
     def generate(idx, **kwargs):
         seen.update(prefix=idx[0].tolist(), kwargs=kwargs)
         return torch.cat((idx, torch.tensor([[ord("好")+10]])), dim=1)
-    (tmp_path/"config.json").write_text("{}")
+    (tmp_path/"config.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(transformer, "_load_gpt", lambda *a: (SimpleNamespace(generate=generate), tok, 128, "cpu"))
     assert transformer.reply("你好", out_dir=tmp_path) == "好"
     assert seen["prefix"] == tok.encode("你好")+[SEP]
@@ -92,7 +92,7 @@ def test_context_training_tiny_cpu_and_overlap_rejected(tmp_path):
     tokenizer = BPETokenizer.train(["使用者：我叫小明\n助手：你好\n我叫什麼名字小明小安"], vocab_size=80)
     tokenizer.save(source)
     config = {"block_size": 96, "n_layer": 1, "n_embd": 16, "n_head": 2, "dropout": 0.0}
-    (source/"config.json").write_text(json.dumps(config))
+    (source/"config.json").write_text(json.dumps(config), encoding="utf-8")
     torch.save(transformer.GPT(tokenizer.vocab_size, 96, 1, 16, 2, 0).state_dict(), source/"model.pt")
     records = [{"dialogue_id": "train", "history": [["我叫小明", "你好"]], "prompt": "我叫什麼", "reply": "小明"}]
     train, val = tmp_path/"train.json", tmp_path/"val.json"

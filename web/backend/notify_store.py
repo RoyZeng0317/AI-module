@@ -13,10 +13,13 @@ components/python.py 的通知面板輪詢 list_notifications() 讀出來顯示�
 }
 """
 
-import json
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))   # 單獨執行時也找得到 lib
+from lib.components.json_store import load_json, save_json  # noqa: E402
 
 # __file__ = web/backend/notify_store.py -> parents[2] = 專案根目錄，跟
 # conversation_store.py 算出來的是同一個 memory/ 資料夾。
@@ -30,18 +33,12 @@ def _resolve_path(path: Path | None) -> Path:
 
 def _load(path: Path | None = None) -> list[dict]:
     path = _resolve_path(path)
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    return load_json(path)
 
 
 def _save(notifications: list[dict], path: Path | None = None) -> None:
     path = _resolve_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(notifications, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(notifications, path)
 
 
 def list_notifications(path: Path | None = None) -> list[dict]:

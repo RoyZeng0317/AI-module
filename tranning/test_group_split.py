@@ -41,9 +41,9 @@ def test_rotated_phone_photo_keeps_correct_boxes(tmp_path):
     for i in range(2):
         photo.save(tmp_path / f"p{i}.jpg", exif=exif)
         (tmp_path / f"p{i}.xml").write_text("<annotation><object><name>short</name><bndbox><xmin>10</xmin><ymin>150</ymin>"
-                                            "<xmax>90</xmax><ymax>190</ymax></bndbox></object></annotation>")
+                                            "<xmax>90</xmax><ymax>190</ymax></bndbox></object></annotation>", encoding="utf-8")
     pcb.prep_yolo(tmp_path, tmp_path, tmp_path / "out", val_ratio=0.5)
-    label = next((tmp_path / "out" / "labels").rglob("*.txt")).read_text()
+    label = next((tmp_path / "out" / "labels").rglob("*.txt")).read_text(encoding="utf-8")
     assert [float(v) for v in label.split()] == pytest.approx([0, 0.5, 0.85, 0.8, 0.2])
     assert pcb.prep(tmp_path, tmp_path, tmp_path / "crops") == {"short": 2}
 
@@ -59,7 +59,7 @@ def _pku(root, normalized=False):
                 stem = f"{board}_{name}_01{suffix}"
                 Image.new("RGB", (100, 80)).save(root / split / "images" / f"{stem}.jpg")
                 line = f"{k} 0.2 0.25 0.2 0.25" if normalized else f"10 10 30 30 {k}"
-                (root / split / "labels" / f"{stem}.txt").write_text(line)
+                (root / split / "labels" / f"{stem}.txt").write_text(line, encoding="utf-8")
     (root / "train" / "images" / "train1").mkdir()
     Image.new("RGB", (100, 80)).save(root / "train" / "images" / "train1" / "01_Spur_01.jpg")
 
@@ -76,14 +76,14 @@ def test_pku_is_resplit_by_board(tmp_path, monkeypatch, normalized):
     files = list((out / "images").rglob("*.jpg"))
     assert len(files) == 6 * 3 * 5              # 同名檔案沒有互相覆蓋，重複的 train1 沒有算進來
     for path in (out / "labels").rglob("*_Spurious_copper_*.txt"):
-        assert [float(v) for v in path.read_text().split()] == pytest.approx([5, 0.2, 0.25, 0.2, 0.25])
+        assert [float(v) for v in path.read_text(encoding="utf-8").split()] == pytest.approx([5, 0.2, 0.25, 0.2, 0.25])
     with pytest.raises(FileExistsError):
         pcb.main()
 
 
 def test_pku_rejects_labels_that_disagree_with_filenames(tmp_path):
     _pku(tmp_path)
-    (tmp_path / "train" / "labels" / "01_Spur_01.txt").write_text("10 10 30 30 0")
+    (tmp_path / "train" / "labels" / "01_Spur_01.txt").write_text("10 10 30 30 0", encoding="utf-8")
     with pytest.raises(ValueError, match="對不起來"):
         pcb._parse_pku(tmp_path)
 

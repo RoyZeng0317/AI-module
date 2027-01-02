@@ -21,6 +21,7 @@ sys.path[:0] = [str(_ROOT / "web" / "backend"), str(Path(__file__).resolve().par
 
 import cv2, numpy as np  # noqa: E402
 from bayesian_utils import low_confidence_warning  # noqa: E402
+from image_io import imwrite  # noqa: E402
 from yolo_train_utils import summarize_overfitting  # noqa: E402
 
 CLASSES = ["circle", "square", "triangle"]
@@ -44,11 +45,11 @@ def make_synthetic(out: Path, n: int = 200, size: int = 320, seed: int = 0) -> P
                 elif c == 1: cv2.rectangle(img, (x - r, y - r), (x + r, y + r), col, -1)
                 else: cv2.fillPoly(img, [np.array([(x, y - r), (x - r, y + r), (x + r, y + r)])], col)
                 lines.append(f"{c} {x / size:.5f} {y / size:.5f} {2 * r / size:.5f} {2 * r / size:.5f}")
-            cv2.imwrite(str(out / "images" / split / f"{i}.jpg"), img)
-            (out / "labels" / split / f"{i}.txt").write_text("\n".join(lines))
+            imwrite(out / "images" / split / f"{i}.jpg", img)
+            (out / "labels" / split / f"{i}.txt").write_text("\n".join(lines), encoding="utf-8")
     yaml = out / "data.yaml"
     yaml.write_text(f"path: {out.resolve().as_posix()}\ntrain: images/train\nval: images/val\nnames:\n" +
-                    "".join(f"  {i}: {c}\n" for i, c in enumerate(CLASSES)))
+                    "".join(f"  {i}: {c}\n" for i, c in enumerate(CLASSES)), encoding="utf-8")
     return yaml
 
 
@@ -117,8 +118,8 @@ def apply_rules(detections: list[dict], expect: dict[str, int]) -> dict:
 
 def inspect(image_path: Path, expect: dict[str, int], weights: str = None, conf: float = 0.25) -> str:
     """檢測一張圖 -> 規則判斷 -> 固定格式中文報告（確定性輸出，不交給小模型生成，避免編造）。"""
-    from detector import detect
-    image = cv2.imread(str(image_path))
+    from detector import detect, load_image
+    image = load_image(image_path)
     if image is None:
         raise ValueError(f"無法讀取圖片：{image_path}")
     res = apply_rules(detect(image, conf=conf, weights=weights or str(BEST)), expect)

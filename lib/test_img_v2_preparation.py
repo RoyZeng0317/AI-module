@@ -67,7 +67,7 @@ def test_config_summary_mocked_no_training(manifests):
     config = json.loads((out / "config.json").read_text(encoding="utf-8"))
     assert (config["architecture_version"], config["decoder_kind"], config["loss_kind"], config["foreground_weight"]) == (2,"resize_conv","foreground_l1",4)
     assert config["train_manifest_sha256"] == hashlib.sha256((manifests / "train.json").read_bytes()).hexdigest()
-    summary = json.loads((out / "run_summary.json").read_text())
+    summary = json.loads((out / "run_summary.json").read_text(encoding="utf-8"))
     assert summary["steps"] == 9 and summary["stop_reason"] == "mocked_stop" and summary["status"] == "stopped"
     assert summary["device"] == "cpu" and summary["cuda_max_memory_allocated_bytes"] is None
     assert summary["run_elapsed_seconds"] >= summary["training_elapsed_seconds"] >= 0
@@ -82,7 +82,7 @@ def test_invalid_before_training(manifests,kwargs):
 @pytest.mark.parametrize("field,value", [("decoder_kind","unknown"),("loss_kind","unknown"),("architecture_version",99),("architecture_version",2)])
 def test_invalid_config_load(tmp_path,field,value):
     config = {"vocab":{},"latent_dim":4,"image_size":16,"cond_dim":8,field:value}
-    (tmp_path / "config.json").write_text(json.dumps(config))
+    (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
     torch.save({},tmp_path / "model.pt")
     with pytest.raises(ValueError):
         img.generate(["紅色圓形"],tmp_path)
@@ -92,7 +92,7 @@ def test_v2_fixture_cold_warm_api(manifests):
     config = {"vocab": img.build_vocab(["紅色圓形"]),"latent_dim":4,"image_size":16,"cond_dim":8,"decoder_kind":"resize_conv","loss_kind":"foreground_l1","architecture_version":2,"foreground_weight":4}
     with torch.random.fork_rng(devices=[]):
         model = img.TextToImageVAE(config["vocab"],4,16,8,"resize_conv")
-    (manifests / "config.json").write_text(json.dumps(config))
+    (manifests / "config.json").write_text(json.dumps(config), encoding="utf-8")
     torch.save(model.state_dict(),manifests / "model.pt")
     img._cache.clear()
     before = torch.random.get_rng_state().clone()
@@ -100,7 +100,7 @@ def test_v2_fixture_cold_warm_api(manifests):
     second = img.generate(["紅色圓形"],manifests,seed=42)
     assert first[0].read_bytes() == second[0].read_bytes() and torch.equal(before,torch.random.get_rng_state())
     config["decoder_kind"],config["architecture_version"] = "transpose",1
-    (manifests / "config.json").write_text(json.dumps(config))
+    (manifests / "config.json").write_text(json.dumps(config), encoding="utf-8")
     with pytest.raises(RuntimeError):
         img.generate(["紅色圓形"],manifests,seed=42)
 
@@ -135,7 +135,7 @@ def test_editor_deblur_fixture_forward_and_api(manifests):
     for name,model in (("editor",editor),("deblur",deblur)):
         run = manifests / name
         run.mkdir()
-        (run / "config.json").write_text(json.dumps(config))
+        (run / "config.json").write_text(json.dumps(config), encoding="utf-8")
         torch.save(model.state_dict(),run / "model.pt")
     assert img.edit(manifests / "train.png","make blue",manifests / "editor").exists()
     assert img.deblur(manifests / "train.png",manifests / "deblur").exists()

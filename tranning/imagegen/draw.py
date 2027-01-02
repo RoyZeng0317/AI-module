@@ -173,7 +173,7 @@ def train(train_dir: Path, out_dir: Path, epochs: int, batch_size: int, latent_d
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.json").write_text(
-        json.dumps({"latent_dim": latent_dim, "image_size": image_size}, indent=2)
+        json.dumps({"latent_dim": latent_dim, "image_size": image_size}, indent=2), encoding="utf-8"
     )
 
     best_val = float("inf")
@@ -224,7 +224,7 @@ def train(train_dir: Path, out_dir: Path, epochs: int, batch_size: int, latent_d
                 print(f"early stopping：驗證 loss 已經 {patience} 個 epoch 沒有進步")
                 break
 
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     return model, history
 
 

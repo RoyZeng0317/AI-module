@@ -188,6 +188,7 @@ def test_training_warns_missing_classes_without_changing_ids(tmp_path, capsys):
 def test_training_contract(tmp_path, monkeypatch, batch):
     import ultralytics
     from ultralytics.data import utils as data_utils
+    monkeypatch.setattr(data_utils, "check_font", lambda font: font, raising=False)   # 新版 ultralytics 已移除
     original_font_check = data_utils.check_font
     data, _ = dataset(tmp_path)
     path = data.export()
@@ -224,6 +225,7 @@ def test_training_contract(tmp_path, monkeypatch, batch):
 def test_training_font_check_restored_after_error(tmp_path, monkeypatch):
     import ultralytics
     from ultralytics.data import utils as data_utils
+    monkeypatch.setattr(data_utils, "check_font", lambda font: font, raising=False)
     original = data_utils.check_font
     data, _ = dataset(tmp_path)
     path = data.export()

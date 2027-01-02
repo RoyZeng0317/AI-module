@@ -169,7 +169,7 @@ def train(pretrain_epochs: int = 150, finetune_epochs: int = 400, device: str | 
         PAIRS_PATH, pretrain_dir=PRETRAIN_DIR, out_dir=FINETUNE_DIR,
         epochs=finetune_epochs, batch_size=2, lr=1e-4, weight_decay=0.01,
         dropout=0.1, val_data_path=PAIRS_PATH, patience=40, device=device,
-        checkpoint_every=checkpoint_every,
+        checkpoint_every=checkpoint_every, allow_val_overlap=True,
     )
 
 

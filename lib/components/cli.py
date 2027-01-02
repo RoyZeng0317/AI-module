@@ -25,7 +25,7 @@ else:
     APP_COMPONENTS_DIR = Path(__file__).resolve().parent
     PROJECT_ROOT_DIR = APP_COMPONENTS_DIR.parent.parent
 TRANNING_DIR = PROJECT_ROOT_DIR / "tranning"
-COMMAND_DIR = APP_COMPONENTS_DIR.parent / "command"
+COMMAND_DIR = PROJECT_ROOT_DIR / "app" / "command"
 sys.path.insert(0, str(TRANNING_DIR))
 
 if not __package__:
@@ -300,7 +300,7 @@ def run_memory(arg: str):
         if category and category not in MEMORY_CATEGORIES:
             console.print(f"[red]未知分類：{escape(category)}（可用：{escape(', '.join(MEMORY_CATEGORIES))}）[/red]")
             return
-        console.print(format_memories(list_memories(category)))
+        console.print(Text(format_memories(list_memories(category))))      # Text：不然 [id] 會被 Rich 當成樣式標籤吃掉
         return
 
     if sub == "add":
@@ -310,12 +310,12 @@ def run_memory(arg: str):
         except ValueError as exc:
             console.print(f"[red]{escape(str(exc))}[/red]")
             return
-        console.print(f"[dim]已新增記憶 [{entry['id']}]：{escape(entry['text'])}[/dim]")
+        console.print(f"[dim]已新增記憶 \\[{entry['id']}]：{escape(entry['text'])}[/dim]")
         return
 
     if sub in ("del", "delete"):
         if delete_memory(rest):
-            console.print(f"[dim]已刪除記憶 [{escape(rest)}][/dim]")
+            console.print(f"[dim]已刪除記憶 {escape(f'[{rest}]')}[/dim]")
         else:
             console.print(f"[red]找不到記憶 id：{escape(rest)}[/red]")
         return
@@ -409,14 +409,14 @@ def run_conversations(arg: str, state: dict):
         console.print(Panel("目前的對話紀錄（GUI/CLI/網頁共用）", border_style="cyan", expand=False))
         for conv in conversations:
             mark = "→" if conv["id"] == state["conversation_id"] else " "
-            console.print(f"[dim]{mark} [{conv['id']}] {escape(conv['title'])}（最後更新於 {conv['updated_at']}）[/dim]")
+            console.print(f"[dim]{mark} \\[{conv['id']}] {escape(conv['title'])}（最後更新於 {conv['updated_at']}）[/dim]")
         return
 
     if sub == "new":
         conv = convo_store.create_conversation()
         state["conversation_id"] = conv["id"]
         state["history"] = []
-        console.print(f"[dim]已建立新對話 [{conv['id']}][/dim]")
+        console.print(f"[dim]已建立新對話 \\[{conv['id']}][/dim]")
         return
 
     if sub == "open":
@@ -434,7 +434,7 @@ def run_conversations(arg: str, state: dict):
             for i in range(0, len(messages) - 1, 2)
             if messages[i]["role"] == "user" and messages[i + 1]["role"] == "assistant"
         ][-RESUME_HISTORY_CAP:]
-        console.print(Panel(f"切換到對話 [{conv['id']}]「{escape(conv['title'])}」（共 {len(messages)} 則訊息）",
+        console.print(Panel(f"切換到對話 \\[{conv['id']}]「{escape(conv['title'])}」（共 {len(messages)} 則訊息）",
                              border_style="cyan", expand=False))
         for message in messages:
             if message["role"] == "user":
@@ -694,8 +694,9 @@ def process_input(text: str, state: dict) -> bool:
         run_voice(state)
         return True
 
-    md_path = COMMAND_DIR / f"{cmd}.md"
-    if not md_path.exists():
+    # cmd 已轉成小寫，檔名有大寫（BugFix.md），在分大小寫的系統要自己比對
+    md_path = next((p for p in COMMAND_DIR.glob("*.md") if p.stem.lower() == cmd), None)
+    if md_path is None:
         console.print(f"[red]未知指令：/{escape(cmd)}[/red]（輸入 /help 查看可用指令）")
         return True
     ask_model(read_as_chat_content(md_path), state)
@@ -759,6 +760,9 @@ def main():
         except KeyboardInterrupt:
             # 「思考中」狀態下按 Ctrl+C 只取消這一輪，不整個離開 REPL
             console.print("\n[dim]已取消[/dim]")
+        except Exception as exc:
+            # 一個指令出錯（存不了檔、路徑不合法）不應該讓整個聊天視窗結束
+            console.print(f"[red]發生錯誤：{escape(f'{type(exc).__name__}: {exc}')}[/red]")
 
 
 if __name__ == "__main__":

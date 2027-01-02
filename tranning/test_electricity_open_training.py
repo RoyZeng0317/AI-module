@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 from electricity_open_training import records, prepare, preflight, DATA, BASE, train
 
+needs_base=pytest.mark.skipif(not (BASE/'bpe_vocab.json').exists(),reason='沒有 tranning/gpt_chat_runs 的正式模型（不進版控）')
+
 
 def test_groups_and_reserved_example():
     rows=list(records())
@@ -13,6 +15,7 @@ def test_groups_and_reserved_example():
     assert all('100歐姆' not in r[4] for r in rows)
 
 
+@needs_base
 def test_real_tokenizer_budget_and_unk():
     report=preflight()
     assert all(r['max_tokens']<=513 for r in report.values())
@@ -33,6 +36,7 @@ def test_private_targets_not_in_question_files():
             assert not {'target','reply','answer'} & row.keys()
 
 
+@needs_base
 def test_toy_wrapper_records_actual_updates(tmp_path, monkeypatch):
     import torch, transformer_chat as gpt
     def toy_loop(model, train_loader, val_loader, optimizer, *args, **kwargs):

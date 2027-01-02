@@ -47,8 +47,8 @@ def test_training_loop_runs_end_to_end(tmp_path):
     assert classes == sorted(["cat", "dog"])
     assert len(history) == 2
     assert (out_dir / "best_model.pt").exists()
-    assert json.loads((out_dir / "classes.json").read_text()) == classes
-    assert json.loads((out_dir / "config.json").read_text())["dropout"] == 0.3
+    assert json.loads((out_dir / "classes.json").read_text(encoding="utf-8")) == classes
+    assert json.loads((out_dir / "config.json").read_text(encoding="utf-8"))["dropout"] == 0.3
     assert all(0.0 <= h["val_acc"] <= 1.0 for h in history)
 
 
@@ -96,7 +96,7 @@ def test_grayscale_training_and_inference(tmp_path, monkeypatch):
     out_dir = tmp_path / "runs"
     classifier.train(tmp_path / "data", out_dir, 1, 2, 1e-3, 2, 16,
                      False, 0.3, 1e-4, hflip=False, device="cpu", grayscale=True)
-    assert json.loads((out_dir / "config.json").read_text())["grayscale"] is True
+    assert json.loads((out_dir / "config.json").read_text(encoding="utf-8"))["grayscale"] is True
     with Image.open(out_dir / "training_curves.png") as chart:
         assert chart.width >= 1000 and chart.height >= 400
     sample = tmp_path / "data" / "val" / "red" / "sample.png"
@@ -112,9 +112,9 @@ def test_grayscale_training_and_inference(tmp_path, monkeypatch):
     restored = seen[0][0, :, 0, 0] * torch.tensor(classifier.IMAGENET_STD) + torch.tensor(classifier.IMAGENET_MEAN)
     assert torch.allclose(restored, torch.full((3,), expected), atol=1e-6)
     # 舊 checkpoint 沒有此欄位時，仍沿用彩色輸入。
-    config = json.loads((out_dir / "config.json").read_text())
+    config = json.loads((out_dir / "config.json").read_text(encoding="utf-8"))
     del config["grayscale"]
-    (out_dir / "config.json").write_text(json.dumps(config))
+    (out_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
     classifier._loaded_models.clear()
     classifier.classify_image(sample, out_dir)
     restored = seen[-1][0, :, 0, 0] * torch.tensor(classifier.IMAGENET_STD) + torch.tensor(classifier.IMAGENET_MEAN)
@@ -138,7 +138,7 @@ def test_plot_history_empty_records(tmp_path):
     import pytest
     from image_classifier_bnn import plot_history
 
-    (tmp_path / "history.json").write_text("[]")
+    (tmp_path / "history.json").write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match="no training epochs"):
         plot_history(tmp_path)
 
@@ -167,9 +167,9 @@ def test_feature_layers_learn_and_export(tmp_path):
     assert losses[-1] < losses[0]
     assert all(not torch.equal(old, block[0].weight) for old, block in zip(before, model.features))
     torch.save(model.state_dict(), tmp_path / "best_model.pt")
-    (tmp_path / "classes.json").write_text('["vertical", "horizontal"]')
+    (tmp_path / "classes.json").write_text('["vertical", "horizontal"]', encoding="utf-8")
     (tmp_path / "config.json").write_text(json.dumps(dict(
-        architecture="feature_cnn", image_size=16, dropout=0.3, grayscale=True)))
+        architecture="feature_cnn", image_size=16, dropout=0.3, grayscale=True)), encoding="utf-8")
     sample = tmp_path / "sample.png"
     Image.fromarray((images[0, 0].numpy() * 255).astype("uint8")).save(sample)
     with Image.open(classifier.export_features(sample, tmp_path)) as image:

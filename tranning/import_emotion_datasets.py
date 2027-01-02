@@ -243,7 +243,7 @@ def build(raw_dir, output_dir, legacy_path, seed=42, max_chars=480):
         write_json(output_dir / f"external_pairs_{split}.json", external)
         report["pairs"][split] = {"count": len(rows), "by_source": dict(Counter(r["source"] for r in rows)),
                                   "by_language": dict(Counter(r["language"] for r in rows))}
-    labels = (raw_dir / "goemotions_labels.txt").read_text().splitlines()
+    labels = (raw_dir / "goemotions_labels.txt").read_text(encoding="utf-8").splitlines()
     classification = {"cped": [], "goemotions": []}
     for split, name in (("train", "train"), ("val", "valid"), ("test", "test")):
         with (raw_dir / f"cped_{name}.csv").open(encoding="utf-8-sig", newline="") as source:

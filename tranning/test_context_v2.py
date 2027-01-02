@@ -83,8 +83,8 @@ def test_test_split_size_is_balanced(splits):
 def test_make_dataset_has_no_unk_and_refuses_overwrite(tmp_path, monkeypatch):
     import context_dialogues_v2 as v2
     monkeypatch.setattr(v2, "ROOT", tmp_path)
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data/pairs.json").write_text((ROOT / "data/pairs.json").read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "data/dialogue").mkdir(parents=True)
+    (tmp_path / "data/dialogue/pairs.json").write_text((ROOT / "data/dialogue/pairs.json").read_text(encoding="utf-8"), encoding="utf-8")
     manifest = make_dataset(tmp_path / "out", 42, TOKENIZER)
     assert manifest["unk_tokens"] == 0 and manifest["max_reply_tokens_with_eos"] <= 60
     assert manifest["files"]["regression.json"]["records"] == 20
@@ -137,7 +137,7 @@ def test_replay_repeat_upweights_legacy_data(tmp_path, monkeypatch):
     source = tmp_path / "source"; source.mkdir()
     tokenizer = BPETokenizer.train(["使用者：我叫小明\n助手：你好\n我叫什麼名字小明小安早安"], vocab_size=80)
     tokenizer.save(source)
-    (source / "config.json").write_text(json.dumps({"block_size": 96, "n_layer": 1, "n_embd": 16, "n_head": 2, "dropout": 0.0}))
+    (source / "config.json").write_text(json.dumps({"block_size": 96, "n_layer": 1, "n_embd": 16, "n_head": 2, "dropout": 0.0}), encoding="utf-8")
     torch.save(transformer.GPT(tokenizer.vocab_size, 96, 1, 16, 2, 0).state_dict(), source / "model.pt")
     rec = {"dialogue_id": "t", "history": [["我叫小明", "你好"]], "prompt": "我叫什麼", "reply": "小明"}
     files = {}

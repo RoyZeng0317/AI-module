@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+sys.path.append(str(Path(__file__).resolve().parent))
+import local_time
 import stocks_predict as base
 
 # 比 lib/stocks_predict.py 多的美股資料：台灣 ETF、費城半導體、那斯達克、恐慌指數、高收益債
@@ -589,7 +591,7 @@ def report(code, saved, tables, us):
             lines.append(f"  有把握才預測，準確率 {base.describe(score['sure'])}，占 {score['sure']['days'] / score['all']['days']:.0%} 的日子")
         if not base.beats_baseline(score["all"]):
             lines.append("  注意：沒有明顯贏過固定猜法，這檔股票的預測不能當作依據。")
-    if day < pd.Timestamp.now().normalize():
+    if day < local_time.today():
         lines.append("  注意：這一天已經過去了，請先更新 data/Stocks Info 的 Excel。"
                      "如果 Excel 已是最新，只是中間台股休市，請加上 --day 指定下一個交易日，例如 --day 2027-01-04。")
     if (day - pd.Timestamp(saved["end"])).days > 60:

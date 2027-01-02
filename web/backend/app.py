@@ -8,7 +8,7 @@ Then open http://localhost:8080/
 """
 
 import asyncio, io, json, os, re, sys, time, wave
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -98,7 +98,7 @@ import notify_store
 import session_store
 import usage_store
 import region_signals
-from security_headers import PYSCRIPT_CSP, SecurityHeadersMiddleware, security_headers
+from security_headers import PYSCRIPT_CSP, BodyLimitMiddleware, SecurityHeadersMiddleware, security_headers
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
 import tools
 from detector import detect, detect_photo, load_image
@@ -129,6 +129,9 @@ PUBLIC_ERROR = "Sinco 暫時沒辦法處理，請稍後再試一次"
 _log = logging.getLogger("sinco")
 # 程式回覆裡「請執行 python xxx.py」這類給開發者看的說明
 _DEV_HINT = re.compile(r"執行\s*`?python3? (?:-m )?(?:tranning|lib|web)[/.]")
+# 連線失敗時附在後面的程式錯誤原文，例如「（URLError）」「：^TWII URLError: <urlopen error …>；SPY …」
+_RAW_NETWORK_ERROR = re.compile(r"（[^（）\n]*\b(?:URL|HTTP|Connect|Connection|Timeout|SSL|OS)\w*Error\b[^（）\n]*）"
+                                r"|(?<=無法下載外部市場的資料)：[^\n]*")
 _NOT_TRAINED = ("模型尚未訓練", "Transformer 模型尚未訓練")
 
 
@@ -136,6 +139,7 @@ def _public_reply(reply: str) -> str:
     """使用者版的回答：拿掉給開發者看的說明；模型根本沒準備好就當成暫時不能用。"""
     if reply.startswith(_NOT_TRAINED):
         raise HTTPException(status_code=503, detail=reply)
+    reply = _RAW_NETWORK_ERROR.sub("", reply)
     if not _DEV_HINT.search(reply):
         return reply
     kept = "\n".join(line for line in reply.split("\n") if not _DEV_HINT.search(line)).strip()
@@ -198,7 +202,9 @@ def _logged_in(connection: HTTPConnection) -> bool:
 # （見 _resolve_client_id），沒登入才退回來源 IP。狀態存在記憶體裡（重啟就重
 # 置），跟這個專案「單機/私人用」的規模相符，不需要 Redis 之類的外部儲存。
 CHAT_RATE_LIMIT = 20
+MAX_MESSAGE_CHARS = 4000      # 用量上限是送出之後才扣，沒有這行的話最後一則可以貼上任意長度
 CHAT_RATE_WINDOW_SEC = 60
+MAX_BODY_BYTES = 45 * 1024 * 1024   # 所有路由的總上限；各路由另有更小的限制
 _chat_request_log: dict[str, list[float]] = defaultdict(list)
 
 def _client_ip(request: HTTPConnection) -> str:
@@ -249,8 +255,18 @@ _LOOKING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-look")
 _FILES = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-files")   # /data 不可同時寫進同一個輸出資料夾
 
 
+MAX_WAITING = 20          # 排在這之後的人要等好幾分鐘，不如直接請他晚點再試，也避免照片堆在記憶體裡
+_waiting: Counter = Counter()
+
+
 async def _run_on(worker: ThreadPoolExecutor, func, *args, **kwargs):
-    return await asyncio.get_running_loop().run_in_executor(worker, lambda: func(*args, **kwargs))
+    if _waiting[worker] >= MAX_WAITING:
+        raise HTTPException(status_code=429, detail="現在使用的人太多，請稍後再試")
+    _waiting[worker] += 1
+    try:
+        return await asyncio.get_running_loop().run_in_executor(worker, lambda: func(*args, **kwargs))
+    finally:
+        _waiting[worker] -= 1
 
 
 # 同一個對話一次只回答一題：第二題要等第一題的回覆存好，紀錄才不會變成「問、問、答、答」。
@@ -355,6 +371,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(BodyLimitMiddleware, limit=MAX_BODY_BYTES)
 # 安全標頭（說明見 web/SECURITY.md）：最後加入＝最外層，靜態檔、JSON、404、轉址都會帶到。
 app.add_middleware(SecurityHeadersMiddleware, policy=PYSCRIPT_CSP)
 
@@ -388,6 +405,7 @@ async def http_error_handler(request: Request, exc: HTTPException):
 # 用的是同一顆 speech_to_text.py，合成是本機的 lib/KokoroTTS.py，都不連雲端。
 # 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
 # ═══════════════════════════════════════════════════════════════
+MAX_PHOTO_BYTES = 40 * 1024 * 1024       # 手機兩億像素的 JPEG 約 30 MB
 MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
 MAX_VOICE_SECONDS = 60                    # 檔案小不代表錄音短：取樣率寫很低的檔案，重新取樣後會吃光記憶體
 MAX_SPEAK_CHARS = 2000
@@ -506,7 +524,9 @@ def _detect_payload(connection, data: bytes, conf: float, find) -> dict:
 @router.post("/api/detect", dependencies=[Depends(_require_login)])
 async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = Query(0.25, ge=0, le=1)):
     """單張照片用較準、認得較多東西的 detect_photo()；即時畫面要快，用 detect()。"""
-    data = await frame.read()
+    data = await frame.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail=f"照片太大（上限 {MAX_PHOTO_BYTES // 1024 // 1024} MB）")
     return await _run_on(_LOOKING, _detect_payload, request, data, conf, detect_photo)
 
 
@@ -522,7 +542,14 @@ async def detect_stream(ws: WebSocket, conf: float = Query(0.35, ge=0, le=1)):
     try:
         while True:
             data = await ws.receive_bytes()
-            await ws.send_json(await _run_on(_LOOKING, _detect_payload, ws, data, conf, detect))
+            try:
+                result = await _run_on(_LOOKING, _detect_payload, ws, data, conf, detect)
+            except Exception as exc:
+                # 一格出錯不要斷線：畫面會停住，使用者也不知道為什麼
+                _log.warning("即時偵測失敗：%s: %s", type(exc).__name__, exc)
+                result = {"detections": [], "width": 0, "height": 0,
+                          "error": exc.detail if isinstance(exc, HTTPException) and exc.status_code < 500 else PUBLIC_ERROR}
+            await ws.send_json(result)
     except WebSocketDisconnect:
         pass
 
@@ -706,7 +733,7 @@ def _run_local_command(message: str, admin: bool = False) -> tuple[str, str] | N
         from lib.components.see_image import see_image
         if admin:
             # 路徑解析與讀圖方式跟 see_image() 一致；讀不到時交給它回報原因。
-            image = cv2.imread(str(Path(arg.strip().strip('"')).expanduser())) if arg else None
+            image = load_image(Path(arg.strip().strip('"')).expanduser()) if arg else None
             reason = content_guard.block_reason(image) if image is not None else None
             if reason:
                 return "reply", reason
@@ -794,6 +821,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
+    if len(payload.message) > MAX_MESSAGE_CHARS and not admin_gui.is_admin(request):
+        raise HTTPException(status_code=413, detail=f"一次最多 {MAX_MESSAGE_CHARS} 個字，請分段傳送")
 
     use_gemma = payload.force_mode == gemma_web.MODE
     if use_gemma:
@@ -978,4 +1007,5 @@ if __name__ == "__main__":
     import uvicorn
     # Cloud Run (and most container platforms) inject the port to listen on
     # via $PORT; default to 8000 for local dev where it's unset.
-    uvicorn.run(app, host="localhost", port=int(os.environ.get("PORT", 8080)))
+    # 平常只讓這台電腦連得到；容器裡要設 HOST=0.0.0.0，外面才連得進來（見 web/Dockerfile）。
+    uvicorn.run(app, host=os.environ.get("HOST", "localhost"), port=int(os.environ.get("PORT", 8080)))

@@ -171,8 +171,13 @@ class Conversation:
             # /resume 還原回來的歷史）當多輪對話上下文。
             # character：/character 選的角色名字（見 chats.smart_reply_traced() 說明），
             # 沒有它的話一般聊天分支會忽略角色、一律用 sinco 本人回答。
-            trace, reply = smart_reply_traced(model_input, out_dir=self.out_dir, force_mode=self.force_mode,
-                                               history=self.history, character=self.persona)
+            failed = False
+            try:
+                trace, reply = smart_reply_traced(model_input, out_dir=self.out_dir, force_mode=self.force_mode,
+                                                  history=self.history, character=self.persona)
+            except Exception as exc:
+                # 沒接住的話 busy 永遠是 True，畫面停在「思考中」，之後什麼都送不出去
+                failed, trace, reply = True, "回覆失敗", f"發生錯誤：{type(exc).__name__}: {exc}"
 
             def show_result():
                 chat_display.configure(state="normal")
@@ -194,6 +199,8 @@ class Conversation:
                 chat_display.configure(state="disabled")
                 chat_display.see(tk.END)
                 self.busy = False
+                if failed:
+                    return                  # 錯誤訊息不是回覆，不要唸出來，也不要存進對話紀錄
                 if speak_reply:
                     self.speak(reply)
                 if record_as is not None:

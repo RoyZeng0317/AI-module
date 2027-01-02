@@ -3,6 +3,7 @@ call) and exposes a single function so it can be exercised directly —
 without FastAPI or a browser — in tests.
 """
 
+import io
 import logging
 import sys
 from functools import lru_cache
@@ -10,6 +11,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
 
 sys.path.append(str(Path(__file__).resolve().parent))   # 單獨匯入 web.backend.detector 時也找得到同層模組
 from photo_labels import GENERIC, NAMES, PARTS, SAME_AS_COCO
@@ -31,6 +33,7 @@ WIDE_MODEL = "yolov8m-oiv7.pt"
 # （ImageNet 1,000 種）。它一定會選一個答案，所以夠有把握才採用。
 SCENE_MODEL = "yolo26m-cls.pt"
 SCENE_CONF = 0.7
+MAX_PIXELS = 50_000_000     # 展開後約 150 MB
 
 
 def _device() -> str:
@@ -60,7 +63,20 @@ def load_image(source: str | Path | bytes) -> np.ndarray | None:
     if not data:
         return None
     try:
-        return cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        # 先只看檔頭的尺寸：幾十 KB 的檔案也可能展開成好幾 GB，會讓整個後端當掉
+        with Image.open(io.BytesIO(data)) as header:
+            pixels, is_jpeg = header.width * header.height, header.format in ("JPEG", "MPO")
+    except Exception:                  # Pillow 不認得或直接拒絕的檔案
+        return None
+    flag = cv2.IMREAD_COLOR
+    if pixels > MAX_PIXELS:
+        # 手機兩億像素的照片是正常的；JPEG 解碼時可以直接縮小，偵測用不到那麼大。框的座標以縮小後的寬高為準
+        if not is_jpeg or pixels > 64 * MAX_PIXELS:
+            return None
+        flag = next(f for shrink, f in ((4, cv2.IMREAD_REDUCED_COLOR_2), (16, cv2.IMREAD_REDUCED_COLOR_4),
+                                        (64, cv2.IMREAD_REDUCED_COLOR_8)) if pixels <= shrink * MAX_PIXELS)
+    try:
+        return cv2.imdecode(np.frombuffer(data, dtype=np.uint8), flag)
     except cv2.error:                       # 例如宣稱尺寸大到離譜的壞檔
         return None
 

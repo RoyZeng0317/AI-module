@@ -50,7 +50,7 @@ def _get_client() -> OpenAI:
         api_key = os.environ.get("NVIDIA_API_KEY")
         if not api_key:
             raise RuntimeError("環境變數 NVIDIA_API_KEY 未設定，請先設定後再使用 /model nvidia")
-        _client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=api_key)
+        _client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=api_key, timeout=120)     # 預設 10 分鐘，斷線時會一直等
     return _client
 
 

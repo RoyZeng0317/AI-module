@@ -363,7 +363,7 @@ def train(train_manifest: Path, val_manifest: Path, audio_root: Path, out_dir: P
         json.dumps({
             "embed_size": embed_size, "hidden_size": hidden_size, "prenet_size": prenet_size,
             "dropout": dropout, "max_len": max_len, "max_frames": max_frames,
-        }, indent=2)
+        }, indent=2), encoding="utf-8"
     )
 
     stopper = EarlyStopper(patience)

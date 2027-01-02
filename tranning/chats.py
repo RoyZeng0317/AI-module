@@ -78,6 +78,7 @@ import transformer_chat
 import chat_quality
 from bayesian_utils import low_confidence_warning, majority_vote, mc_dropout_mode
 from tools import route_reply, web_fallback
+from train_utils import save_torch
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe, built to live at the project root):
@@ -372,10 +373,10 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
     def save_checkpoint():
         (out_dir / "vocab.json").write_text(json.dumps(vocab, ensure_ascii=False, indent=2), encoding="utf-8")
         (out_dir / "config.json").write_text(
-            json.dumps({"embed_size": embed_size, "hidden_size": hidden_size, "max_len": max_len}, indent=2)
+            json.dumps({"embed_size": embed_size, "hidden_size": hidden_size, "max_len": max_len}, indent=2), encoding="utf-8"
         )
-        torch.save(encoder.state_dict(), out_dir / "encoder.pt")
-        torch.save(decoder.state_dict(), out_dir / "decoder.pt")
+        save_torch(encoder.state_dict(), out_dir / "encoder.pt")
+        save_torch(decoder.state_dict(), out_dir / "decoder.pt")
 
     # progress.json 每個 epoch 覆寫一次（跟 history.json 不同，這份只放
     # "現在跑到哪" 的單一快照，不用整份讀完再自己找最後一筆），訓練跑到一半
@@ -391,7 +392,7 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
             "elapsed_seconds": round(elapsed, 1),
             "eta_seconds": round(eta, 1),
             "done": done,
-        }, indent=2))
+        }, indent=2), encoding="utf-8")
 
     history = []
     start_time = time.time()
@@ -448,7 +449,7 @@ def train(data_path: Path, out_dir: Path, epochs: int, batch_size: int,
         # load_state_dict，中途寫壞或被強制中止時最多只是進度數字停在中途，
         # 不會像權重檔那樣造成 size mismatch，所以可以放心即時更新，讓外部
         # 隨時打開 progress.json 就能看到目前 epoch/loss/預估剩餘時間。
-        (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+        (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
         save_progress(epoch, avg_loss, elapsed, eta, done=False)
 
     save_progress(epochs, history[-1]["loss"] if history else None, time.time() - start_time, 0.0, done=True)

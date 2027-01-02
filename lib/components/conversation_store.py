@@ -32,11 +32,12 @@ session_store.py／web/backend/conversation_store.py 之間「兩份持久化模
 }
 """
 
-import json
 import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from lib.components.json_store import load_json, save_json
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe，建置成放在專案根目錄)：見
@@ -63,18 +64,12 @@ def _resolve_path(path: Path | None) -> Path:
 
 def _load(path: Path | None = None) -> list[dict]:
     path = _resolve_path(path)
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    return load_json(path)
 
 
 def _save(conversations: list[dict], path: Path | None = None) -> None:
     path = _resolve_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(conversations, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(conversations, path, indent=None)
 
 
 def _find(conversations: list[dict], conversation_id: str) -> dict | None:

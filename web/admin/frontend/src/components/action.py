@@ -7,7 +7,7 @@
 from pyscript import document, window
 from js import console, WebSocket, Object, Blob
 from js import URL as _JsURL
-from pyodide.ffi import create_proxy, to_js
+from pyodide.ffi import create_once_callable, create_proxy, to_js
 import asyncio
 import json as _json
 import re as _re
@@ -733,6 +733,7 @@ def start_camera():
         _dom["snap_btn"].hidden = False
         results_el.textContent = "準備中…"
 
+        _state["ws_retries"] = 0
         _open_detect_socket(_dom["conf_slider"].value)
 
         # setInterval 是瀏覽器全域，pyscript 沒有把它塞進頂層命名空間，裸寫
@@ -783,6 +784,7 @@ def _open_detect_socket(conf):
         if _state["stream"] is None:
             return  # 相機關掉後才到的結果
         _state["in_flight"] = False
+        _state["ws_retries"] = 0
         try:
             data = _json.loads(str(evt.data))
         except Exception as exc:
@@ -803,6 +805,17 @@ def _open_detect_socket(conf):
         _state["ws_ready"] = False
         _state["ws"] = None
         _state["in_flight"] = False
+        if _state["stream"] is None:        # 使用者自己關掉相機
+            return
+        # 相機還開著但連線斷了（網路不穩、後端重開）：自己接回去，不然畫面會停在舊的框
+        _state["ws_retries"] = retries = _state.get("ws_retries", 0) + 1
+        if retries > 5:
+            _dom["results"].textContent = "連線一直斷掉，請關閉相機再開一次"
+            return
+        _dom["results"].textContent = "連線中斷，正在重新連線…"
+        window.setTimeout(create_once_callable(
+            lambda: _open_detect_socket(_dom["conf_slider"].value) if _state["stream"] and _state["ws"] is None else None),
+            1000 * retries)
 
     def _on_error(_evt):
         console.error("detect ws error")
@@ -859,7 +872,6 @@ async def _canvas_jpeg(canvas, quality):
     resolve 會在 executor 返回之後才被呼叫，一般借用代理那時已經銷毀，所以用
     create_once_callable() 讓它活到被呼叫一次為止。"""
     from js import Promise
-    from pyodide.ffi import create_once_callable
 
     return await Promise.new(
         lambda resolve, _reject: canvas.toBlob(create_once_callable(resolve), "image/jpeg", quality))
@@ -1265,6 +1277,7 @@ async def switch_conversation(conversation_id):
         conv = await api_get(f"{CONVERSATIONS_URL}/{conversation_id}")
     except Exception as exc:
         console.error(f"load conversation failed: {exc}")
+        toast(f"打不開這段對話：{_why(exc)}")
         return
     _state["conversation_id"] = conversation_id
     _disarm_clear()  # 確認清除只對按下去的那則對話有效
@@ -1292,6 +1305,7 @@ async def delete_conversation_item(conversation_id):
         await api_delete(f"{CONVERSATIONS_URL}/{conversation_id}")
     except Exception as exc:
         console.error(f"delete conversation failed: {exc}")
+        toast(f"沒有刪除：{_why(exc)}")
         return
     if _state.get("conversation_id") != conversation_id:
         await refresh_history_list()
@@ -1311,6 +1325,7 @@ async def rename_conversation_item(conversation_id, title):
         await api_patch(f"{CONVERSATIONS_URL}/{conversation_id}", {"title": title})
     except Exception as exc:
         console.error(f"rename conversation failed: {exc}")
+        toast(f"沒有改名：{_why(exc)}")
         return
     await refresh_history_list()
 
@@ -1500,6 +1515,7 @@ async def clear_chat():
         await api_post(f"{CONVERSATIONS_URL}/{conversation_id}/clear", {})
     except Exception as exc:
         console.error(f"clear conversation failed: {exc}")
+        toast(f"沒有清除：{_why(exc)}")
         return
     _render_messages([])
     await refresh_history_list()

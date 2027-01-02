@@ -110,7 +110,7 @@ def test_training_refuses_bad_input(trained, tmp_path):
     with pytest.raises(ValueError, match="max_text"):
         dd.train(manifest, manifest, tmp_path / "x", **{**TINY, "max_text": 1})
     empty = tmp_path / "empty.json"
-    empty.write_text("[]")
+    empty.write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError):
         dd.train(empty, manifest, tmp_path / "x", **TINY)
     assert not (tmp_path / "x").exists()

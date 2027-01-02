@@ -460,3 +460,33 @@ def test_voice_mode_stops_with_untrained_message(monkeypatch, capsys):
     monkeypatch.setattr(speech_to_text, "recognize_waveform", lambda w: "語音辨識模型尚未訓練，請先…")
     cli.run_voice(_state())
     assert "尚未訓練" in _printed(capsys)
+
+
+def test_prompt_commands_exist_and_ignore_case(monkeypatch):
+    """程式從 app/ 搬到 lib/ 後曾經找錯資料夾，提示詞指令整批消失。"""
+    assert {"rules", "BugFix"} <= set(cli._markdown_commands())
+    sent = []
+    monkeypatch.setattr(cli, "ask_model", lambda text, state: sent.append(text))
+    assert cli.process_input("/BugFix", {}) is True
+    assert sent and sent[0].strip()
+
+
+def test_ids_that_start_with_a_letter_stay_visible(tmp_path, monkeypatch, capsys):
+    """Rich 把 [ab12cd34] 當成樣式標籤，id 會從畫面上消失，就沒辦法 /memory del、/conversations open。"""
+    from rich.console import Console
+    monkeypatch.setattr(memory_store, "MEMORY_PATH", tmp_path / "memory.json")
+    monkeypatch.setattr(conversation_store, "CONVERSATIONS_PATH", tmp_path / "conversations.json")
+    monkeypatch.setattr(memory_store.uuid, "uuid4", lambda: SimpleNamespace(hex="ab12cd34" * 4))
+    out = tmp_path / "out.txt"
+    with out.open("w", encoding="utf-8") as file:
+        monkeypatch.setattr(cli, "console", Console(file=file, width=120))
+        state = {"conversation_id": None, "history": [], "persona": "sinco"}
+        for run in (lambda: cli.run_memory("add project 測試"), lambda: cli.run_memory(""),
+                    lambda: cli.run_memory("del ab12cd34"), lambda: cli.run_conversations("new", state),
+                    lambda: cli.run_conversations("list", state), lambda: cli.run_conversations("open ab12cd34", state)):
+            run()
+            file.write("\n@@\n")
+    parts = out.read_text(encoding="utf-8").split("@@")[:-1]
+    assert len(parts) == 6
+    for part in parts:
+        assert "[ab12cd34]" in part, part

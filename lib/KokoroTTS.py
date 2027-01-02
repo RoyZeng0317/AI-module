@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import urllib.parse
@@ -48,7 +49,7 @@ def download(checkpoint_dir: str | Path = DEFAULT_CHECKPOINT_DIR) -> None:
     """下載固定版本的權重。每個檔案先寫成 .part、大小核對無誤才改名，中斷後
     重跑會接著下載缺少的檔案，不會留下看似完整的壞檔。"""
     root = Path(checkpoint_dir).resolve()
-    with urllib.request.urlopen(f"https://huggingface.co/api/models/{REPO}/revision/{REVISION}?blobs=true") as r:
+    with urllib.request.urlopen(f"https://huggingface.co/api/models/{REPO}/revision/{REVISION}?blobs=true", timeout=30) as r:
         files = [(f["rfilename"], f["size"]) for f in json.load(r)["siblings"]]
 
     def fetch(item):
@@ -60,8 +61,9 @@ def download(checkpoint_dir: str | Path = DEFAULT_CHECKPOINT_DIR) -> None:
             return
         target.parent.mkdir(parents=True, exist_ok=True)
         part = target.with_name(target.name + ".part")
-        urllib.request.urlretrieve(
-            f"https://huggingface.co/{REPO}/resolve/{REVISION}/{urllib.parse.quote(name)}", part)
+        url = f"https://huggingface.co/{REPO}/resolve/{REVISION}/{urllib.parse.quote(name)}"
+        with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:   # 沒有逾時的話，斷線會永遠卡住
+            shutil.copyfileobj(r, f)
         if part.stat().st_size != size:
             raise RuntimeError(f"{name} 下載不完整，請重新執行 --download")
         part.replace(target)

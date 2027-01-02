@@ -16,9 +16,12 @@ sinco 是字元級模型（見 CLAUDE.md），這裡算的「用量」就是字�
 分詞器，字元數是最貼近實際運算量的量測方式。
 """
 
-import json
+import sys
 import time
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))   # 單獨執行時也找得到 lib
+from lib.components.json_store import load_json, save_json  # noqa: E402
 
 MEMORY_DIR = Path(__file__).resolve().parents[2] / "memory"
 USAGE_PATH = MEMORY_DIR / "usage.json"
@@ -34,18 +37,12 @@ def _resolve_path(path: Path | None) -> Path:
 
 def _load(path: Path | None = None) -> dict:
     path = _resolve_path(path)
-    if not path.exists():
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return {}
+    return load_json(path, dict)
 
 
 def _save(data: dict, path: Path | None = None) -> None:
     path = _resolve_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(data, path, indent=None)
 
 
 def _prune(entries: list[dict], now: float) -> list[dict]:
@@ -63,9 +60,10 @@ def add_usage(client_id: str, chars: int, path: Path | None = None) -> int:
     """記錄一次用量，回傳記錄後的累計字元數。"""
     now = time.time()
     data = _load(path)
-    entries = _prune(data.get(client_id, []), now)
+    # 順便清掉所有人過期的紀錄，否則只來過一次的人會永遠留在檔案裡
+    data = {who: kept for who, old in data.items() if (kept := _prune(old, now))}
+    entries = data.setdefault(client_id, [])
     entries.append({"ts": now, "chars": chars})
-    data[client_id] = entries
     _save(data, path)
     return sum(e["chars"] for e in entries)
 

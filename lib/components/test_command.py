@@ -743,3 +743,54 @@ def test_hide_suggestions_clears_preview_state(palette, project_root):
 
     assert palette.preview_text is None
     assert palette._match_paths is None
+
+
+# ---------------------------------------------------------------------------
+# app/command/*.md：程式從 app/ 搬到 lib/ 後曾經找錯資料夾，這些指令整批消失
+# ---------------------------------------------------------------------------
+
+def test_prompt_commands_are_found_and_sent(palette):
+    assert command.COMMAND_DIR.is_dir()
+    assert {"rules", "BugFix"} <= set(command.COMMANDS)
+    palette.run("rules")
+    (header, content), _ = palette.conversation.ask_calls[0]
+    assert header == "--- /rules ---" and content.strip()
+
+
+def test_failed_reply_does_not_lock_the_chat(root, tmp_path, monkeypatch):
+    """模型出錯時要能繼續送下一句，而且錯誤訊息不能存進對話紀錄。"""
+    import time
+
+    try:
+        import sounddevice  # noqa: F401
+    except (ImportError, OSError):      # 沒有音效裝置的電腦也要能測文字對話
+        monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(InputStream=object))
+    from lib.components import conversation
+    monkeypatch.setattr(session_store, "SESSION_PATH", tmp_path / "session.json")
+    monkeypatch.setattr(conversation_store, "CONVERSATIONS_PATH", tmp_path / "conversations.json")
+    display = tk.Text(root)
+    chat = conversation.Conversation(root, display)
+    answers = iter([RuntimeError("CUDA out of memory"), ("trace", "你好")])
+
+    def reply(*_, **__):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(conversation, "smart_reply_traced", reply)
+    for text in ("第一句", "第二句"):
+        chat.send_message(text)
+        end = time.monotonic() + 5
+
+        def wait():
+            if chat.busy and time.monotonic() < end:
+                root.after(10, wait)
+            else:
+                root.quit()
+        root.after(10, wait)
+        root.mainloop()         # 背景執行緒要靠主迴圈才能把結果送回畫面
+        assert not chat.busy
+    assert "CUDA out of memory" in display.get("1.0", tk.END)
+    assert chat.history == [("第二句", "你好")]
+    assert [turn["user"] for turn in session_store.load_session()] == ["第二句"]

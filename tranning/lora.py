@@ -396,11 +396,11 @@ def finetune_lora(
 
     out_dir = Path(out_dir)
     save_adapter(model, out_dir, rank, alpha, tuple(targets), Path(pretrain_dir))
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     if merge:
         merge_lora(model)
         tokenizer.save(out_dir)
-        (out_dir / "config.json").write_text(json.dumps(config, indent=2))
+        (out_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
         torch.save(model.state_dict(), out_dir / "model.pt")
     return model, tokenizer, history
 
@@ -420,7 +420,7 @@ def merge_adapter_to_checkpoint(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     tokenizer.save(out_dir)
-    (out_dir / "config.json").write_text(json.dumps(config, indent=2))
+    (out_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     torch.save(model.state_dict(), out_dir / "model.pt")
     return out_dir
 

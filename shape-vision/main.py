@@ -12,6 +12,7 @@ no webcam needed — useful for CI or a machine without a camera):
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from shape_vision.camera import open_source
 from shape_vision.pipeline import DetectionParams, detect_shapes, draw_shapes, summarize
@@ -26,7 +27,7 @@ def run_headless(image: str, out: str | None) -> int:
     counts = summarize(shapes)
     print(json.dumps(counts, indent=2))
     if out:
-        cv2.imwrite(out, draw_shapes(frame, shapes))
+        Path(out).write_bytes(cv2.imencode(Path(out).suffix, draw_shapes(frame, shapes))[1].tobytes())
         print(f"Saved annotated image to {out}")
     return 0
 

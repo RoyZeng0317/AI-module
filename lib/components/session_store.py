@@ -20,12 +20,13 @@ memory.json 同一層資料夾。只保留最近 MAX_SESSION_TURNS 輪，避免�
 下載成 Markdown 檔案用。
 """
 
-import json
 import re
 import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from lib.components.json_store import load_json, save_json
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe, built to live at the project root): see
@@ -72,18 +73,12 @@ def _resolve_path(path: Path | None) -> Path:
 
 def _load(path: Path | None = None) -> list[dict]:
     path = _resolve_path(path)
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    return load_json(path)
 
 
 def _save(entries: list[dict], path: Path | None = None) -> None:
     path = _resolve_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(entries, path)
 
 
 def record_turn(user_text: str, reply: str, persona: str = "sinco", mode: str = "auto",
