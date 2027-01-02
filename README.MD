@@ -196,7 +196,7 @@ python web/backend/check_deploy.py http://localhost:8080                      # 
 | 退回舊版 | `git checkout 舊的版本`，再執行 `docker compose up -d --build --wait` |
 | 停止 | `docker compose down`。**不要加 `-v`**，那會刪除所有帳號與對話 |
 | 備份帳號、對話、用量 | 先 `docker compose stop`，再 `docker compose cp backend:/app/memory ./memory-backup`，最後 `docker compose start` |
-| 還原備份 | 先 `docker compose stop`，再 `docker compose cp ./memory-backup/. backend:/app/memory`，最後 `docker compose start` |
+| 還原備份 | 先 `docker compose stop`，再 `docker compose cp ./memory-backup/. backend:/app/memory`、`docker compose run --rm --user root --cap-add ALL backend chown -R sinco:sinco /app/memory`（少了這步會無法寫入），最後 `docker compose start` |
 
 容器版的資料和 B 的 `memory/` 是分開的。`.env` 的每一項都寫在 [.env.example](.env.example)。在容器裡用 `/learn approve` 核准的教材，重建容器後會消失，請在原本的專案核准。
 

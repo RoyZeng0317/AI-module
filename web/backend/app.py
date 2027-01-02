@@ -426,7 +426,8 @@ def _readiness() -> dict[str, str | None]:
 
     def database() -> None:
         with closing(accounts._connect()) as db:
-            db.execute("SELECT 1 FROM users LIMIT 1")
+            db.execute("UPDATE users SET name = name WHERE 0")     # 不會改到任何內容，但檔案只能讀時會失敗
+            db.rollback()
 
     def frontend() -> None:
         for name in PUBLIC_FILES:
