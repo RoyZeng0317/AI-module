@@ -247,3 +247,8 @@ data/pcb_split/
 /yolo26m-cls.pt
 /yolov8m-oiv7.pt
 data/empathy/raw/
+
+# Kronos 回測用的官方程式、權重與中途存檔（可重新下載、重新計算）
+lib/kronos_model/
+output/kronos/work/
+output/kronos/明細.csv

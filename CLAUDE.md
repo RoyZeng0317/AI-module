@@ -49,6 +49,7 @@
 | Kokoro | `lib/KokoroTTS.py` | 語音回覆，離線、CPU，自己執行 `--download` 後才啟用。語音辨識仍是自己訓練的 |
 | 本機 Gemma | `lib/llm/`、`lib/agent_cor/`、`web/backend/gemma_web.py` | 只由 `start_*.ps1` 啟動 |
 | BGE 中文向量 | `tranning/prepare_contextual_model.py` | 詞義辨識 |
+| Kronos（K 線預測） | `tranning/kronos_backtest.py` | 只用來回測（2027-01-02 Roy 指定），自己執行 `--download` 後才能跑。結果沒有操作價值，不要接到股票預測或聊天 |
 | IndexTTS2、SDXL、LTX-Video | `lib/IndexTTS2.py`、`lib/SDXL.py`、`lib/LTXVideo.py` | 只有後端與測試，沒接到指令 |
 
 天氣、搜尋、股價這類公開資料不是 AI，可以使用。
@@ -153,6 +154,9 @@ python tranning/market_models.py --stock 2603 台指期 7203.T AAPL
 python tranning/market_models.py --scan 台股
 python lib/stocks_predict.py --stock 0050
 python tranning/stock_daily.py --show
+# Kronos 回測（需要 pip install torch einops huggingface_hub safetensors tqdm）；中斷後重跑同一行會接續
+python tranning/kronos_backtest.py --download
+python tranning/kronos_backtest.py
 
 # 不用訓練就能試的功能
 python -m tranning.imagegen.code_draw "天藍色背景，左上角黃色太陽，中間房子"
