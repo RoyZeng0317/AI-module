@@ -102,7 +102,7 @@ def test_own_voice_first_then_kokoro_then_hint(tmp_path, monkeypatch):
     assert next(iter(tts._reply_pieces("你好 GUI", d, "auto")))[1] == 24000   # recordings skip English
     monkeypatch.setattr(tts, "_kokoro", lambda: None)
     assert tts._reply_pieces("你好嗎", d, "auto")[0][1] == SAMPLE_RATE       # better with gaps than mute
-    assert "KokoroTTS.py --download" in tts._reply_pieces("你好", tmp_path / "none", "auto")
+    assert "TaiwanTTS.py --download" in tts._reply_pieces("你好", tmp_path / "none", "auto")
 
 
 def test_play_stream_plays_every_piece_in_order(monkeypatch):

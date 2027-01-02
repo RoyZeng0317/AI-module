@@ -403,7 +403,7 @@ async def http_error_handler(request: Request, exc: HTTPException):
 
 # ═══════════════════════════════════════════════════════════════
 # 語音：原生 App／手機端把錄音丟上來轉文字、把回覆轉成聲音。辨識跟桌面版、CLI
-# 用的是同一顆 speech_to_text.py，合成是本機的 lib/KokoroTTS.py，都不連雲端。
+# 用的是同一顆 speech_to_text.py，合成是本機的 lib/TaiwanTTS.py，都不連雲端。
 # 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
 # ═══════════════════════════════════════════════════════════════
 MAX_PHOTO_BYTES = 40 * 1024 * 1024       # 手機兩億像素的 JPEG 約 30 MB
@@ -416,7 +416,7 @@ SPEAK_RATE_LIMIT = 30                     # 一篇回覆要拿好幾段，跟聊
 
 class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_PART_CHARS)
-    voice: Optional[str] = None           # Kokoro 聲音編號 "0"～"102"，不給就用預設
+    voice: Optional[str] = None           # 不給就是台灣口音；"0"～"102" 是 Kokoro 的聲音編號
     part: Optional[int] = Field(default=None, ge=0)   # 只要第幾段（0 起算），總段數在回應標頭 X-Voice-Parts；不給就是整篇
 
 
@@ -438,10 +438,10 @@ def _transcribe(data: bytes) -> str:
 
 
 def _synthesize(text: str, voice: int | None) -> list:
-    from lib import KokoroTTS
+    from lib import TaiwanTTS
     try:
-        return list(KokoroTTS.stream(text, voice))
-    except RuntimeError as exc:           # 沒裝 sherpa-onnx 或沒下載權重
+        return list(TaiwanTTS.reply_stream(text, voice))
+    except RuntimeError as exc:           # 沒裝套件或沒下載聲音
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 

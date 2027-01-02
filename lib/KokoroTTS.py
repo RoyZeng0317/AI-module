@@ -107,7 +107,7 @@ def _to_simplified(text: str) -> str:
     return OpenCC("t2s").convert(text)
 
 
-_SAY_AS = {"sinco": "sing co", "pytorch": "pie torch", "wifi": "why fie", "iphone": "eye phone"}          # 字典沒有的名字，用唸起來相近的英文字代替
+_SAY_AS = {"sinco": "sine co", "pytorch": "pie torch", "wifi": "why fie", "iphone": "eye phone"}          # 字典沒有的名字，用唸起來相近的英文字代替
 _english: set[str] | None = None
 
 
@@ -119,13 +119,15 @@ def _load_english(checkpoint_dir: str | Path) -> set[str]:
     return _english
 
 
-def _spell_english(text: str, known: set[str]) -> str:
+def _spell_english(text: str, known: set[str], say_as: dict[str, str] | None = None) -> str:
     """模型會直接跳過發音字典沒有的英文字（連「sinco」都不唸），所以先換成唸得
     出來的寫法：字典有的照唸；PyTorch 拆成 py torch；GUI、LED 等拆成字母。"""
+    names = _SAY_AS if say_as is None else say_as
+
     def one(word: str) -> str:
         low = word.lower()
-        if low in _SAY_AS:
-            return _SAY_AS[low]
+        if low in names:
+            return names[low]
         if word.isupper() and 2 <= len(word) <= 3:
             return " ".join(low)
         if low in known:
