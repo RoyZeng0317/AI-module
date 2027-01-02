@@ -75,3 +75,20 @@ def test_reply_prefers_taiwanese_then_kokoro(voice, monkeypatch, tmp_path):
     monkeypatch.setattr(KokoroTTS, "is_ready", lambda: False)
     with pytest.raises(RuntimeError, match="TaiwanTTS.py --download"):
         tts.reply_stream("你好")
+
+
+@pytest.mark.parametrize("style", tts.STYLES)
+def test_styles_move_the_pitch_but_keep_the_sound_whole(style):
+    pitch = tts.STYLES[style][0]
+    wave = np.sin(2 * np.pi * 400 * np.arange(tts.SAMPLE_RATE) / tts.SAMPLE_RATE)
+    out = tts._shape(wave, *[v for i, v in enumerate(tts.STYLES[style]) if i != 1])
+    assert abs(len(out) - len(wave) / pitch) < 2 and np.isfinite(out).all()
+    peak = np.argmax(np.abs(np.fft.rfft(out))) * tts.SAMPLE_RATE / len(out)
+    assert abs(peak - 400 * pitch) < 4
+
+
+def test_styles_say_the_same_words(voice):
+    for style in tts.STYLES:
+        assert len(list(tts.stream("垃圾。", style=style))) == 1
+    asked = voice.session.asked
+    assert all((a["x"] == asked[0]["x"]).all() for a in asked)

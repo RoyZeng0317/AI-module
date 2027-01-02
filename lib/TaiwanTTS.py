@@ -36,6 +36,16 @@ SAMPLE_RATE = 22050
 SPEED = 0.85             # 模型原本說得太快，放慢一點比較清楚
 NOISE, NOISE_W = 0.2, 0.3  # 每次唸法的變化；越小越清楚
 
+# 聯發科的模型是公開的，誰都能用同一個聲音，所以再調成 sinco 自己的音色。口音和唸法不變。
+# (音高與共鳴倍率, 語速倍率, 低音增減 dB, 高音增減 dB, 疊音比例)
+STYLES = {
+    "original": (1.0, 1.0, 0, 0, 0.0),
+    "bright": (1.08, 1.03, -1, 2, 0.0),      # 清亮活潑
+    "calm": (0.92, 0.96, 2, -1, 0.0),        # 沉穩溫柔
+    "sine": (0.86, 1.0, 1, 1, 0.22),         # 中性，帶一點像正弦波疊在一起的共鳴
+}
+STYLE = "original"
+
 _lock = threading.Lock()
 _voice = None
 
@@ -94,6 +104,25 @@ def _sounds(bopomofo: str) -> str:
 def _plain(word: str, readings: list[str], i: int) -> bool:
     """台灣很少唸輕聲（東西、朋友都唸本調），除了詞尾和疊字。"""
     return readings[i][-1] != "˙" or word[i] in "子們的了嗎呢吧啊著麼" or (i > 0 and word[i] == word[i - 1])
+
+
+def _shape(wave: np.ndarray, pitch: float, low: float, high: float, double: float) -> np.ndarray:
+    """重新取樣讓音高和共鳴一起移動（長度由語速補回來），同時調整高低音。"""
+    if (pitch, low, high, double) == (1.0, 0, 0, 0.0):
+        return wave
+    size = round(len(wave) / pitch)
+    spectrum = np.fft.rfft(wave)
+    bins = np.zeros(size // 2 + 1, complex)
+    keep = min(len(bins), len(spectrum))
+    octaves = np.log2(np.maximum(np.arange(keep) * SAMPLE_RATE / size, 20) / 1000)
+    gain = np.where(octaves < 0, low * np.minimum(-octaves / 2, 1), high * np.minimum(octaves / 2, 1))
+    bins[:keep] = spectrum[:keep] * 10 ** (gain / 20)
+    wave = np.fft.irfft(bins, size)
+    if double:                                                   # 疊上自己稍微晃動的影子，約慢 14 毫秒
+        at = np.arange(size)
+        delay = SAMPLE_RATE * (0.014 + 0.0015 * np.sin(2 * np.pi * 0.9 * at / SAMPLE_RATE))
+        wave = wave + double * np.interp(at - delay, at, wave, left=0.0)
+    return wave
 
 
 class _Voice:
@@ -183,7 +212,8 @@ class _Voice:
                 out += ["".join(map(_sounds, word)) + " " for word in self.read(run)]
         return re.sub(r" +([,.!?])", r"\1", "".join(out))       # 訓練時詞和詞之間有空格，唸起來才有停頓
 
-    def say(self, text: str, speed: float) -> np.ndarray:
+    def say(self, text: str, speed: float, style: str | None = None) -> np.ndarray:
+        pitch, pace, low, high, double = STYLES[style or STYLE]
         sounds = self.sounds(text).strip(" ,.")
         if not sounds:
             return np.zeros(0, np.float32)
@@ -196,7 +226,8 @@ class _Voice:
         one = lambda value: np.array([value], np.float32)
         wave = self.session.run(None, {
             "x": np.array([ids], np.int64), "x_length": np.array([len(ids)], np.int64), "noise_scale": one(NOISE),
-            "length_scale": one(1 / speed), "noise_scale_w": one(NOISE_W), "sid": np.array([0], np.int64)})[0].reshape(-1)
+            "length_scale": one(pitch / (speed * pace)), "noise_scale_w": one(NOISE_W), "sid": np.array([0], np.int64)})[0].reshape(-1)
+        wave = _shape(wave, pitch, low, high, double)
         loud = np.sqrt(np.mean(wave ** 2)) or 1.0                # 模型的聲音很小，調到一般音量
         return np.clip(wave * (0.09 / loud), -0.98, 0.98).astype(np.float32)
 
@@ -211,11 +242,11 @@ def _get_voice(checkpoint_dir: str | Path | None = None) -> _Voice:
     return _voice
 
 
-def stream(text: str, speed: float = SPEED):
+def stream(text: str, speed: float = SPEED, style: str | None = None):
     """逐句產生 (波形, 取樣率)。"""
     voice = _get_voice()
     for part in chunks(speakable(text)):
-        samples = voice.say(part, speed)
+        samples = voice.say(part, speed, style)
         if samples.size:
             yield samples, SAMPLE_RATE
 
@@ -235,6 +266,7 @@ def main():
     ap.add_argument("--download", action="store_true", help="下載聲音（約 145 MB，只需一次）")
     ap.add_argument("--say", help="要唸的文字")
     ap.add_argument("--speed", type=float, default=SPEED, help=f"語速，預設 {SPEED}")
+    ap.add_argument("--style", choices=STYLES, default=STYLE, help="音色")
     ap.add_argument("--out", type=Path, default=None, help="存成 WAV，不播放")
     args = ap.parse_args()
     if args.download:
@@ -245,7 +277,7 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tranning"))
     from syllable_tts import play_stream, save_wav
     try:
-        pieces = stream(args.say, args.speed)
+        pieces = stream(args.say, args.speed, args.style)
         if args.out:
             pieces = list(pieces)
             if pieces:
