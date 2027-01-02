@@ -15,7 +15,7 @@ from functools import lru_cache
 import numpy as np
 
 BLOCKED_MESSAGE = "已阻擋：偵測到女性成人內容"
-UNAVAILABLE_MESSAGE = "內容檢查無法執行，影像未處理（請確認已執行 pip install nudenet）"
+UNAVAILABLE_MESSAGE = "內容檢查無法執行，影像未處理（請先執行 pip install onnxruntime，再執行 pip install --no-deps nudenet；不加 --no-deps 會蓋掉 OpenCV）"
 
 _ALWAYS = {"FEMALE_BREAST_EXPOSED", "FEMALE_GENITALIA_EXPOSED"}
 _IF_FEMALE = {"BUTTOCKS_EXPOSED", "ANUS_EXPOSED"}
