@@ -154,6 +154,8 @@ python tranning/market_models.py --stock 2603 台指期 7203.T AAPL
 python tranning/market_models.py --scan 台股
 python lib/stocks_predict.py --stock 0050
 python tranning/stock_daily.py --show
+# 證交所五年日資料庫（還原、停牌、增量更新，見 data/twse/README.md）
+python tranning/twse_db.py update
 # Kronos 回測（需要 pip install torch einops huggingface_hub safetensors tqdm）；中斷後重跑同一行會接續
 python tranning/kronos_backtest.py --download
 python tranning/kronos_backtest.py
@@ -226,4 +228,5 @@ python web/admin/frontend/src/components/test_xss_browser.py   # 改過網頁畫
 - Excel 的「N 日均價」「近 N 月最高／最低」含未來資訊，不可當特徵；分割、減資、停牌日要排除。
 - Yahoo 把期貨的一天算到紐約半夜，匯率某天的收盤價其實是前一晚的價格，偶爾還會漏掉最後一天的收盤價。
 - 新聞與同業股價試過沒有幫助，不要放進預測模型。
+- 證交所會擋太快的查詢（回 307 或一頁 HTML），間隔至少 3 秒並等久一點重試；不要同時開兩個程式抓。
 - 期交所網站要求真人驗證，不要繞過，改用 FinMind。

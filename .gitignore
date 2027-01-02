@@ -243,6 +243,9 @@ data/pcb_split/
 
 /lib/stocks_runs/
 
+# 證交所每日行情資料庫（twse_db.py update 可重新下載）
+/data/twse/*.db*
+
 # 照片辨識第一次使用時自動下載的權重（見 web/backend/detector.py）
 /yolo26m.pt
 /yolo26m-cls.pt

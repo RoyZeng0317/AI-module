@@ -123,6 +123,7 @@ cd AI-module
 | 圖片、影片 | 360 圖片、Bing 圖片、YouTube 搜尋頁 |
 | 大盤即時報價 | 證交所 `mis.twse.com.tw` |
 | 股價與指數 | Yahoo Finance；美股備用來源是 Hugging Face `defeatbeta/yahoo-finance-data` |
+| 上市股票五年日資料庫 | 臺灣證券交易所官網（每日行情、除權息、減資、分割、暫停交易），見 [說明](data/twse/README.md) |
 | 台指期（含夜盤） | FinMind `TaiwanFuturesDaily`，次數上限用完會回 402 |
 | 股票新聞 | Google News RSS，只看標題 |
 | 連線國別 | 專案內附的 DB-IP Lite 資料庫 |
