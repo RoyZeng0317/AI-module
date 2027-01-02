@@ -59,7 +59,7 @@ cd AI-module
 | 8 | 選了角色時用角色卡回答 | `persona_chat.py` | 檢索＋改寫 |
 | 9 | 一般聊天：先比對審核過的句型，再交給模型 | `chat_quality.py`、`transformer_chat.py` | 自訓 Transformer |
 
-程式沒有寫資料夾的都在 `tranning/`。
+程式沒有寫資料夾的都在 `tranning/`。完整的架構圖與資料流見 [架構與技術債](docs/架構與技術債.md)。
 
 ### 網頁後端
 
@@ -312,6 +312,7 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 想知道 | 看這裡 |
 |---|---|
+| 架構圖、資料流、技術債清單 | [docs/架構與技術債.md](docs/架構與技術債.md) |
 | 規則、慣例、常用指令、不要踩的坑 | [CLAUDE.md](CLAUDE.md) |
 | 檔案在哪裡、新檔案放哪裡 | [檔案總大綱.md](檔案總大綱.md) |
 | 所有訓練與資料工具指令 | [docs/操作說明/訓練與工具指令.md](docs/操作說明/訓練與工具指令.md) |
