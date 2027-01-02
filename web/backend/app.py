@@ -7,10 +7,11 @@ Run:
 Then open http://localhost:8080/
 """
 
-import asyncio, io, json, os, re, sys, time, wave
+import asyncio, io, json, os, re, sys, tempfile, time, wave
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
+from contextvars import copy_context
 from pathlib import Path
 from weakref import WeakValueDictionary
 
@@ -90,6 +91,7 @@ import auto_learn
 import content_guard
 import conversation_store as convo_store
 import live_api
+import logging_setup
 import notify_store
 # session_store.py 沒有 web 專屬的 schema 差異（不像 conversation_store.py
 # 多了 owner 欄位），直接吃 lib/components 那份共用檔案——/resume、/chat
@@ -265,7 +267,8 @@ async def _run_on(worker: ThreadPoolExecutor, func, *args, **kwargs):
         raise HTTPException(status_code=429, detail="現在使用的人太多，請稍後再試")
     _waiting[worker] += 1
     try:
-        return await asyncio.get_running_loop().run_in_executor(worker, lambda: func(*args, **kwargs))
+        return await asyncio.get_running_loop().run_in_executor(
+            worker, lambda run=copy_context().run: run(func, *args, **kwargs))      # 帶著請求編號，紀錄才對得起來
     finally:
         _waiting[worker] -= 1
 
@@ -355,6 +358,14 @@ def _arg_suggestions(name: str) -> list[str] | None:
 
 @asynccontextmanager
 async def _lifespan(_app):
+    logging_setup.configure()              # 用 uvicorn app:app 啟動時不會經過檔案最下面
+    for name, problem in _readiness().items():
+        if problem:
+            _log.error("還不能正常服務（%s）：%s", name, problem)
+    if not (TRAINING_DIR / "gpt_chat_runs" / "model.pt").is_file():
+        _log.warning("沒有聊天主模型 tranning/gpt_chat_runs，一般聊天會回 503，取得方式見 README")
+    if admin_gui.admin_name() is None and not admin_gui.has_password_only():
+        _log.warning("還沒設定管理員，請執行 python web/backend/admin_gui.py --set-password")
     try:
         yield
     finally:
@@ -373,8 +384,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(BodyLimitMiddleware, limit=MAX_BODY_BYTES)
-# 安全標頭（說明見 web/SECURITY.md）：最後加入＝最外層，靜態檔、JSON、404、轉址都會帶到。
+# 安全標頭（說明見 web/SECURITY.md）：越晚加入越外層，靜態檔、JSON、404、轉址都會帶到。
 app.add_middleware(SecurityHeadersMiddleware, policy=PYSCRIPT_CSP)
+app.add_middleware(logging_setup.RequestLogMiddleware, quiet_prefix=f"{MOUNT_PREFIX}/api/health")
 
 
 # Starlette's default handler for an uncaught exception returns plain text
@@ -388,7 +400,8 @@ async def json_error_handler(request: Request, exc: Exception):
     # 未處理的例外在 middleware 之外回應，標頭要自己補。
     # 例外內容可能有檔案路徑，只給管理員看；完整錯誤照樣會印在後端視窗。
     detail = f"{type(exc).__name__}: {exc}" if admin_gui.is_admin(request) else PUBLIC_ERROR
-    return JSONResponse(status_code=500, content={"detail": detail}, headers=security_headers(PYSCRIPT_CSP))
+    return JSONResponse(status_code=500, content={"detail": detail},
+                        headers={**security_headers(PYSCRIPT_CSP), "X-Request-ID": logging_setup.request_id.get()})
 
 
 @app.exception_handler(HTTPException)
@@ -490,7 +503,46 @@ async def voice_speak_endpoint(payload: SpeakRequest, request: Request):
 
 @router.get("/api/health")
 async def health():
+    """程式還活著；三個 App 與網頁用這個判斷連不連得到。"""
     return {"status": "ok"}
+
+
+def _readiness() -> dict[str, str | None]:
+    """各項必要條件的問題，沒問題是 None。少了選用的模型不算：那些功能各自會回 503。"""
+    def storage():
+        convo_store.MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=convo_store.MEMORY_DIR) as file:
+            file.write(b"ok")
+
+    def database():
+        with closing(accounts._connect()) as db:
+            db.execute("SELECT 1 FROM users LIMIT 1")
+
+    def frontend():
+        for name in PUBLIC_FILES:
+            (FRONTEND_DIR / name).stat()
+
+    problems = {}
+    for check in (storage, database, frontend):
+        try:
+            check()
+            problems[check.__name__] = None
+        except Exception as exc:                 # 不論什麼原因，都代表現在不能服務
+            problems[check.__name__] = f"{type(exc).__name__}: {exc}"
+    return problems
+
+
+@router.get("/api/health/ready")
+def health_ready():
+    """能不能正常服務，給 Docker、Render 與監控用；有問題回 503。不用登入，所以只說哪一項壞了，原因寫在紀錄裡。"""
+    problems = _readiness()
+    for name, problem in problems.items():
+        if problem:
+            _log.error("健康檢查沒通過（%s）：%s", name, problem)
+    ready = not any(problems.values())
+    return JSONResponse(status_code=200 if ready else 503, headers={"Cache-Control": "no-store"}, content={
+        "status": "ready" if ready else "not_ready",
+        "checks": {name: "error" if problem else "ok" for name, problem in problems.items()}})
 
 
 @router.get("/api/features")
@@ -1025,7 +1077,9 @@ if MOUNT_PREFIX:
 
 if __name__ == "__main__":
     import uvicorn
+    logging_setup.configure()
     # Cloud Run (and most container platforms) inject the port to listen on
     # via $PORT; default to 8000 for local dev where it's unset.
     # 平常只讓這台電腦連得到；容器裡要設 HOST=0.0.0.0，外面才連得進來（見 web/Dockerfile）。
-    uvicorn.run(app, host=os.environ.get("HOST", "localhost"), port=int(os.environ.get("PORT", 8080)))
+    uvicorn.run(app, host=os.environ.get("HOST") or "localhost", port=int(os.environ.get("PORT") or 8080),
+                log_config=None, access_log=False)       # 紀錄格式由 logging_setup.py 決定

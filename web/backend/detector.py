@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.append(str(Path(__file__).resolve().parent))   # 單獨匯入 web.backend.detector 時也找得到同層模組
+import logging_setup
 from photo_labels import GENERIC, NAMES, PARTS, SAME_AS_COCO
 from scene_labels import SCENES
 
@@ -49,6 +50,7 @@ def _device() -> str:
 @lru_cache(maxsize=4)
 def _model(weights: str = MODEL_NAME):
     from ultralytics import YOLO
+    logging_setup.adopt("ultralytics")
     return YOLO(weights)
 
 

@@ -111,6 +111,7 @@ Usage:
 
 import argparse
 import json
+import logging
 import math
 import random
 from pathlib import Path
@@ -1052,7 +1053,7 @@ def _load_corrector(model_dir: Path, tokenizer: BPETokenizer):
         except (ImportError, OSError, ValueError, KeyError) as exc:
             # 缺套件或錯字統計檔壞掉（破壞測試：把 typo_stats.json 截斷）時只停用糾錯，
             # 不要讓整個聊天掛掉
-            print(f"[transformer_chat] 錯字糾正停用：{exc!r}", flush=True)
+            logging.getLogger("sinco.transformer_chat").warning("錯字糾正停用：%r", exc)
             corrector = None
         _loaded_correctors[key] = corrector
     return _loaded_correctors[key]
