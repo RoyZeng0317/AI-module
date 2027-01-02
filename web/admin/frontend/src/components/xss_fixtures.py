@@ -41,8 +41,14 @@ class Element:
         return f'<{self.tag}{attributes}>{content}{"".join(c.serialize() for c in self.children)}</{self.tag}>'
 
 
+def read_source(path):
+    """action.py 的內容分散在同資料夾的 ui_*.py，檢查時要合起來看。"""
+    parts = [path, *sorted(path.parent.glob("ui_*.py"))] if path.name == "action.py" else [path]
+    return "\n".join(part.read_text(encoding="utf-8") for part in parts)
+
+
 def load_renderer(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = ast.parse(read_source(path))
     names = {"el", "icon_button", "_escape", "_trim_bare_url", "_inline", "_split_table_row", "_is_table_separator",
              "_render_table", "render_markdown", "_draw_detections", "_build_message_element", "_mark_speaking",
              "_render_messages", "_render_command_menu", "_render_history_list", "svg_span"}

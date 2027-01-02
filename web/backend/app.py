@@ -112,7 +112,13 @@ from memory_store import add_memory, delete_memory, format_memories, list_memori
 # Only these files are served. frontend/src/ (.env, component sources beyond
 # these three) and frontend/data/ (basic_data.sql) must never be reachable
 # over HTTP.
-PUBLIC_FILES = {"index.html", "style.css", "action.py", "script.js"}
+PUBLIC_FILES = {
+    "index.html", "style.css", "action.py", "script.js",
+    # action.py 拆出來的模組，index.html 的 files 也要列
+    "ui_admin.py", "ui_chat.py", "ui_commands.py", "ui_config.py",
+    "ui_dom.py", "ui_history.py", "ui_icons.py", "ui_markdown.py",
+    "ui_messages.py", "ui_pages.py", "ui_panels.py", "ui_vision.py",
+}
 
 # 部署到子路徑後面（例如 Tailscale Serve 的 `--set-path=/AI-Module`）時，
 # 反向代理原樣把完整路徑轉過來，後端這邊的路由也要掛在同一個前綴下才會對得

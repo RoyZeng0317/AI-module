@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace
 
-SOURCE = Path(__file__).with_name("action.py")
+SOURCE = Path(__file__).with_name("ui_vision.py")
 
 
 def _load():

@@ -20,7 +20,7 @@ class Node:
 
 
 def load_functions(*names):
-    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(_renderers().read_source(SOURCE))
     selected = ast.Module(body=[n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in names], type_ignores=[])
     namespace = {}
     exec(compile(selected, str(SOURCE), "exec"), namespace)
@@ -181,10 +181,22 @@ def test_hidden_command_menu_has_author_style_override():
     assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;", css)
 
 
+def test_every_page_module_is_loaded_and_served():
+    """ui_*.py 漏列在 index.html 或後端白名單時，整個網頁會打不開。"""
+    import json
+    import re
+    import app as backend
+    page = SOURCE.with_name("index.html").read_text(encoding="utf-8")
+    files = json.loads(re.search(r"config='(.*?)'", page).group(1))["files"]
+    modules = {path.name for path in SOURCE.parent.glob("ui_*.py")}
+    assert set(files) == modules and all(target == f"./{name}" for name, target in files.items())
+    assert modules <= backend.PUBLIC_FILES
+
+
 def test_every_icon_used_by_the_page_exists():
     """圖示名稱打錯時 icon_button() 只會默默不畫，畫面上才看得出來。"""
     import re
-    source = SOURCE.read_text(encoding="utf-8")
+    source = _renderers().read_source(SOURCE)
     icons = _renderers().load_renderer(SOURCE)["ICONS"]
     used = set(re.findall(r'ICONS\["(\w+)"\]', source)) | set(re.findall(r'icon_button\(\s*"(\w+)"', source))
     assert len(used) > 15 and used <= set(icons)

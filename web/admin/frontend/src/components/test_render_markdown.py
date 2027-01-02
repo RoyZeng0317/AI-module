@@ -25,7 +25,7 @@ _ACTION_PATH = Path(__file__).parent / "action.py"
 @pytest.fixture(scope="module")
 def action():
     """把 action.py 在假的 pyscript/js/pyodide 環境下 import 一次，回傳
-    module 物件供各測試呼叫 module.render_markdown()。"""
+    ui_markdown 供各測試呼叫 render_markdown()。"""
     saved_modules = {name: sys.modules.get(name) for name in
                       ("pyscript", "js", "pyodide", "pyodide.ffi")}
 
@@ -65,12 +65,16 @@ def action():
     orig_ensure_future = asyncio.ensure_future
     asyncio.ensure_future = lambda coro, **kw: coro  # 沒有事件迴圈可跑，只要不炸即可
 
+    sys.path.insert(0, str(_ACTION_PATH.parent))
     try:
         spec = importlib.util.spec_from_file_location("web_action", _ACTION_PATH)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        yield module
+        yield sys.modules["ui_markdown"]
     finally:
+        sys.path.remove(str(_ACTION_PATH.parent))
+        for name in [n for n in sys.modules if n.startswith("ui_")]:
+            del sys.modules[name]  # 裡面綁的是假的瀏覽器物件
         asyncio.ensure_future = orig_ensure_future
         for name, mod in saved_modules.items():
             if mod is None:
