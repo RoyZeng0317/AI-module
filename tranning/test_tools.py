@@ -761,3 +761,17 @@ def test_stock_outlook_question_uses_the_stock_module(monkeypatch):
     reason, reply = tools.route_reply("台積電可能走向")
     assert "新聞" in reason and reply == "整理好的新聞 [開啟新聞](<https://a.tw/1>)"
     assert tools.route_reply("不要上網，台積電可能走向") is None
+
+
+def test_windows_console_output_is_decoded_with_the_console_code_page(monkeypatch):
+    seen = {}
+
+    def fake_run(argv, **options):
+        seen[argv[0]] = options["encoding"]
+        return tools.terminal_exec.subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(tools.terminal_exec.os, "name", "nt")
+    monkeypatch.setattr(tools.terminal_exec.subprocess, "run", fake_run)
+    for key in ("dir", "git status"):
+        tools.terminal_exec.run_command(key)
+    assert seen == {"cmd": "oem", "git": "utf-8"}

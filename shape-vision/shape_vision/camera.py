@@ -4,6 +4,7 @@ abstraction regardless of where frames come from.
 """
 
 import cv2
+import numpy as np
 
 
 class FrameSource:
@@ -29,7 +30,12 @@ class StillImageSource:
     """
 
     def __init__(self, path: str):
-        frame = cv2.imread(path)
+        # cv2.imread() 在 Windows 讀不到中文路徑，所以自己讀檔再解碼
+        try:
+            data = np.fromfile(path, np.uint8)
+        except OSError:
+            data = np.empty(0, np.uint8)
+        frame = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
         if frame is None:
             raise RuntimeError(f"Could not read image: {path!r}")
         self._frame = frame

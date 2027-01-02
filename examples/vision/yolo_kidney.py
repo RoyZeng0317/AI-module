@@ -1,8 +1,9 @@
+from pathlib import Path
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
 
 model = YOLO("kidney_best.pt")
-predictions = model.predict("kidney.jpg", conf=0.25)
+predictions = model.predict(Path(__file__).with_name("kidney.jpg"), conf=0.25)
 
 for prediction in predictions:
     if not isinstance(prediction, Results) or prediction.boxes is None:

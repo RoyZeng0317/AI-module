@@ -14,13 +14,13 @@ data_dir = project_dir / "MNIST_Dataset" / "MNIST_5Fold_1000"
 output_dir = project_dir / "output" / f"mnist_5old_epoch_compare_{datetime.now():%Y%m%d_%H%M%S}" # according the current time to rename
 class_names = [str(i) for i in range(10)]
 samples = {
-    label: [path for fold in sorted(data_dir.glob("fold_"))
+    label: [path for fold in sorted(data_dir.glob("fold_*"))
         for path in (fold / label).glob("*") if path.is_file()]
     for label in class_names
 }
 fold_dirs = sorted(data_dir.glob("fold_*"))
 
-if len(list(data_dir.glob("fold"))) != 5:
+if len(fold_dirs) != 5:
     raise SystemExit(f"需要 5 個 fold: {data_dir}")
 if any(len(files) != 100 for files in samples.values()):
     raise SystemExit("每個數字類別必須剛好 100 張圖片")
@@ -38,8 +38,6 @@ array = 1
 activate = "relu"
 lr = 0.0001
 num_classes = len(class_names)
-history_rows, run_histories = [], {}
-output_dir.mkdir(parents=True, exist_ok=False)
 # ------------------------------------------------------------------------
 # create the dataset
 # 建立資料庫
@@ -61,12 +59,12 @@ def make_dataset(items, seed, shuffle=False):
 # define the model
 def build_model():
     return models.Sequential([
-        layers.input(shape=(img_h, img_w, array)),
-        layers.Resaling(1. / 255),
+        layers.Input(shape=(img_h, img_w, array)),
+        layers.Rescaling(1. / 255),
         layers.Conv2D(32, (3, 3), padding="same", activation=activate),
         layers.MaxPool2D((2, 2)),
         layers.Dropout(0.2),
-        layers.Faltten(),
+        layers.Flatten(),
         layers.Dense(32, activation=activate),
         layers.Dense(num_classes, activation="softmax")
     ])
@@ -118,8 +116,8 @@ for seed in seeds:
 
         for epoch in range(epochs):
             history_rows.append({
-                "seed": seed, "fold": fold_dirs, "epoch": epoch + 1,
-                "train_accuracy": history["accurary"][epoch],
+                "seed": seed, "fold": fold_idx, "epoch": epoch + 1,
+                "train_accuracy": history["accuracy"][epoch],
                 "validation_accuracy": history["val_accuracy"][epoch],
                 "train_loss": history["loss"][epoch],
                 "validation_loss": history["val_loss"][epoch]
@@ -130,11 +128,11 @@ for seed in seeds:
         fig, axes = plt.subplots(1, 2, figsize=(12, 5))
         axes[0].plot(epochs_range, history["accuracy"], label="Training Accuracy")
         axes[0].plot(epochs_range, history["val_accuracy"], label="Validation Accuracy")
-        axes[0].plot(loc="lower right")
+        axes[0].legend(loc="lower right")
         axes[0].set(title="Training and Validation Accuracy", xlabel="Epoch", ylabel="Accuracy")
         axes[1].plot(epochs_range, history["loss"], label="Training Loss")
         axes[1].plot(epochs_range, history["val_loss"], label="Validation Loss")
-        axes[1].legend(loc="upper rgiht")
+        axes[1].legend(loc="upper right")
         axes[1].set(title="Training and Validation Loss", xlabel="Epoch", ylabel="Loss")
         fig.suptitle(f"{seed_names[seed]} ({seed}) - Fold {fold_idx}")
         fig.tight_layout()
@@ -153,7 +151,7 @@ with(output_dir / "epoch_history.csv").open("w", newline="", encoding="utf-8-sig
 final_rows = [row for row in history_rows if row["epoch"] == epochs]
 overall_accuracy = mean(row["validation_accuracy"] for row in final_rows)
 overall_std = pstdev(row["validation_accuracy"] for row in final_rows)
-overall_loss = mean(row["validation_accuracy"] for row in final_rows)
+overall_loss = mean(row["validation_loss"] for row in final_rows)
 
 # -------------------------------------------------------------------------
 # summarize the training results
@@ -170,10 +168,10 @@ def format_metrics(metrics):
 summary_lines = [
     "Summarize the MNIST five step x five seeds training",
     "split : 80% training(800), 20% validation(200)",
-    "Seed: Seed 1 = 50, Seed 2 = 200, Seed 3 = 500, Seed 4 = 800, Seed = 1000",
+    "Seed: " + ", ".join(f"{seed_names[s]} = {s}" for s in seeds),
     f"Seeds: {', '.join(map(str, seeds))}; 5 folds per group; epochs: {epochs}",
     "",
-    f"final overall  (epochs {epochs}, 15 times partice)",
+    f"final overall  (epochs {epochs}, {len(run_histories)} times)",
     "Seed | Validation Accuracy | Validation Loss"
 ]
 for seed in seeds:
@@ -187,21 +185,21 @@ for seed in seeds:
 summary_lines += ["", f"epoch 1 per seed and epoch {epochs} average five step",
                   "Seed (actually value) | Epoch | Train Accuracy | Validation Accuracy | Train Loss | Validation Loss"]
 for seed in seeds:
-    for epochs in (1, epochs):
+    for epoch in (1, epochs):
         metrics = average_metrics([
             row for row in history_rows if row["seed"] == seed and row["epoch"] == epoch
         ])
         summary_lines.append(
-            f"{seed_names[seed]} ({seed}) | {epochs} | {' | '.join(format_metrics(metrics))}"
+            f"{seed_names[seed]} ({seed}) | {epoch} | {' | '.join(format_metrics(metrics))}"
         )
 
 example = run_histories[(seeds[0], 1)]
-summary_lines += ["", f"{seed_names[seeds[0]]} Fold 1 Detial", f"Metric | Epoch 1 {epochs}"]
-for key, lbel in(("accuracy", "Train Accuracy"), ("val_accuracy", "Validation Accuracy"),
+summary_lines += ["", f"{seed_names[seeds[0]]} Fold 1 Detail", f"Metric | Epoch 1 | Epoch {epochs}"]
+for key, label in (("accuracy", "Train Accuracy"), ("val_accuracy", "Validation Accuracy"),
                  ("loss", "Train Loss"), ("val_loss", "Validation Loss")):
     format_value = (lambda value: f"{value:.2%}") if "accuracy" in key else (lambda value: f"{value:.4f}")
-    summary_lines.append(f"{label} | {format_value(example[key][0])} | {format_value(example[key[-1]])}")
-(output_dir / "summary.txt").write_text("\n".join(summary_lines) + "\n", encoding="utf-8s")
+    summary_lines.append(f"{label} | {format_value(example[key][0])} | {format_value(example[key][-1])}")
+(output_dir / "summary.txt").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
 
 # -------------------------------------------------------------------------
 # print HTML training report
@@ -222,9 +220,9 @@ epoch_rows = []
 for seed in seeds:
     for epoch in (1, epochs):
         metrics = average_metrics([
-            row for row in history_rows if row["seed"] == seed and row["epoch"] == epochs
+            row for row in history_rows if row["seed"] == seed and row["epoch"] == epoch
         ])
-        epoch_rows.append([seed_names[seed], seed, epochs, *format_metrics(metrics)])
+        epoch_rows.append([seed_names[seed], seed, epoch, *format_metrics(metrics)])
 
 example_rows = []
 for key, label in (("accuracy", "Train Accuracy"), ("val_accuracy", "Validation Accuracy"),
@@ -234,10 +232,10 @@ for key, label in (("accuracy", "Train Accuracy"), ("val_accuracy", "Validation 
 
 cards = [
     ("Accuracy Averagy", f"{overall_accuracy:.2%}"), ("Standable loss Accuracy", f"{overall_std:.2%}"),
-    ("Loss Averagy", f"{overall_loss:.4f}"), ("Training times", "15 times")
+    ("Loss Averagy", f"{overall_loss:.4f}"), ("Training times", f"{len(run_histories)} times")
 ]
 card_html = "".join(
-    f"<div class='card'<small>{label}</small><strong>{value}</div>"
+    f"<div class='card'><small>{label}</small><strong>{value}</strong></div>"
     for label, value in cards
 )
 chart_links = " ".join(
@@ -245,9 +243,9 @@ chart_links = " ".join(
     for seed in seeds for fold in range(1, 6)
 )
 report = f'''<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>MNIST five step results</title>
-<style>body{{font:16px Segoe UI, Microsoft JhengHei, sans-serif;background:#08090b;color:#eee;max-width:1000px;margin:32px auto;padding:0 24px}},h1,h2{{margin-top:30px}}.cards{{display:grid;grid-template-columns:1fr 1fr;gap:14px}}.vard{{border:1px solid #303238;border-radius:14px;padding:18px}}small{{display:block;color#bbb}}strong{{display:block;font-size:28px;margin-top:8px}}.card:first-child strong{{color:#20c878}}table{{width:100;border-collapse:collapse;margin:16px 0 24px}}td,th{{text-aligin:left;padding:12px 8px;border-bottom:1px solid #25272b}}a{{color:#7cc8ff;margin-right:10px;line-height:2}}.note{{color:#aaa}}</style>
-<h1>1. 三組 Seed 整體結果</h1><p>Seed 1 = 42、Seed 2 = 123、Seed 3 = 2026</p><div class="cards">{card_html}</div>
-<p class="note">每個 seed 跑 5 folds；每輪 80% 訓練、20% 驗證；固定訓練至 epoch {epochs}。準確率標準差採 15 次最終驗證準確率的母體標準差。</p>
+<style>body{{font:16px Segoe UI, Microsoft JhengHei, sans-serif;background:#08090b;color:#eee;max-width:1000px;margin:32px auto;padding:0 24px}}h1,h2{{margin-top:30px}}.cards{{display:grid;grid-template-columns:1fr 1fr;gap:14px}}.card{{border:1px solid #303238;border-radius:14px;padding:18px}}small{{display:block;color:#bbb}}strong{{display:block;font-size:28px;margin-top:8px}}.card:first-child strong{{color:#20c878}}table{{width:100%;border-collapse:collapse;margin:16px 0 24px}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #25272b}}a{{color:#7cc8ff;margin-right:10px;line-height:2}}.note{{color:#aaa}}</style>
+<h1>1. {len(seeds)} 組 Seed 整體結果</h1><p>{"、".join(f"{seed_names[s]} = {s}" for s in seeds)}</p><div class="cards">{card_html}</div>
+<p class="note">每個 seed 跑 5 folds；每輪 80% 訓練、20% 驗證；固定訓練至 epoch {epochs}。準確率標準差採 {len(run_histories)} 次最終驗證準確率的母體標準差。</p>
 <h2>2. Seed 比較（epoch {epochs}）</h2>{html_tab(["Seed", "實際 Seed 值", "平均準確率", "平均 Loss"], seed_rows)}
 <h2>3. Epoch 1 與 Epoch {epochs} 比較（各 seed 五折平均）</h2>{html_tab(["Seed", "實際 Seed 值", "Epoch", "Train Accuracy", "Validation Accuracy", "Train Loss", "Validation Loss"], epoch_rows)}
 <h2>4. 訓練過程範例：{seed_names[seeds[0]]} ({seeds[0]}) · Fold 1</h2>{html_tab(["指標", "Epoch 1", f"Epoch {epochs}"], example_rows)}
@@ -257,4 +255,4 @@ report = f'''<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>MN
 # -------------------------------------------------------------------------
 # show the output location
 print("\n".join(summary_lines))
-print(f"Report and 15 lines picture already to save: {output_dir}")
+print(f"Report and {len(run_histories)} line pictures already to save: {output_dir}")

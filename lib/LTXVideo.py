@@ -71,10 +71,11 @@ def _get_pipeline(cache_dir: str | Path = DEFAULT_CHECKPOINT_DIR):
                 "accelerate safetensors imageio imageio-ffmpeg`，再使用 /video ltxvideo"
             ) from exc
 
-        _pipeline = LTXPipeline.from_pretrained(
+        pipeline = LTXPipeline.from_pretrained(
             "Lightricks/LTX-Video", torch_dtype=torch.bfloat16, cache_dir=str(cache_dir),
         )
-        _pipeline.enable_model_cpu_offload()
+        pipeline.enable_model_cpu_offload()
+        _pipeline = pipeline          # 全部設定成功才記住，否則下次會拿到設定到一半的模型
     return _pipeline
 
 

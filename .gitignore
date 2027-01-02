@@ -19,6 +19,10 @@ lib/components/.cli_history
 
 # /resume 用的對話自動存檔（含實際聊天內容，不進版控）
 memory/session.json
+*.json.broken-*
+
+# 測試暫存（conftest.py，跑完會自動刪掉）
+.pytest_tmp/
 
 # /chat 下載出來的對話 Markdown 檔（含實際聊天內容，不進版控）
 output/chats/
@@ -71,6 +75,7 @@ lib/ltxvideo_checkpoints/
 lib/index-tts/
 lib/indextts2_checkpoints/
 lib/kokoro_checkpoints/
+lib/taiwan_tts_checkpoints/
 
 # nova 指令的 PyInstaller 打包產物（可用 pyinstaller 重新產生，機器相依、體積大，不進版控）
 /nova.exe

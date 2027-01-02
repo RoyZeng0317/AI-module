@@ -25,12 +25,12 @@ def test_quarantine_and_transitive_groups(workspace):
     evaluation = write(workspace/'eval.json', [dict(prompt='protected')])
     second_eval = write(workspace/'eval2.json', [dict(prompt='Other heldout')])
     report = prepare(base, extra, workspace/'out', eval_path=[evaluation, second_eval])
-    manifest = json.loads((workspace/'out/manifest.json').read_text())
+    manifest = json.loads((workspace/'out/manifest.json').read_text(encoding="utf-8"))
     assert len(manifest) == 4
     assert len({row['split'] for row in manifest if row['prompt'] in ['A', 'B', 'C']}) == 1
     assert set(report['counts']) == {'train', 'val'} and min(report['counts'].values()) > 0
     assert {entry['reason'] for entry in report['exclusions']} == {'conflicting_prompt', 'protected_eval_prompt', 'english_prompt_cjk_reply', 'malformed_or_blank', 'duplicate_pair'}
-    assert json.loads(base.read_text()) == rows
+    assert json.loads(base.read_text(encoding="utf-8")) == rows
     with pytest.raises(FileExistsError):
         prepare(base, extra, workspace/'out')
 
@@ -59,7 +59,7 @@ def test_duplicate_metadata_keeps_group_bridge(workspace):
         dict(prompt='c', reply='three')])
     extra = write(workspace/'extra.json', [])
     prepare(base, extra, workspace/'out')
-    manifest = json.loads((workspace/'out/manifest.json').read_text())
+    manifest = json.loads((workspace/'out/manifest.json').read_text(encoding="utf-8"))
     assert len({row['split_group'] for row in manifest if row['prompt'] in ('a', 'b')}) == 1
 
 
@@ -75,7 +75,7 @@ def test_eval_quarantines_whole_transitive_family_and_labels(workspace):
     extra = write(workspace/'extra.json', [])
     evaluation = write(workspace/'eval.json', [dict(prompt='Held out'), dict(prompt='Unseen question', group_id='eval-label')])
     report = prepare(base, extra, workspace/'out', eval_path=evaluation)
-    manifest = json.loads((workspace/'out/manifest.json').read_text())
+    manifest = json.loads((workspace/'out/manifest.json').read_text(encoding="utf-8"))
     assert {row['prompt'] for row in manifest} == {'Independent a', 'Independent b'}
     isolated = [entry for entry in report['exclusions'] if entry['reason'].startswith('protected_eval')]
     assert len(isolated) == 6

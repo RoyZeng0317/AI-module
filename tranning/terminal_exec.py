@@ -13,6 +13,7 @@ git add|commit|push、pip install、del、mkdir 等會改動狀態的指令）�
 塞進這個白名單。
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -102,6 +103,11 @@ def _truncate(text: str, limit: int = 2000) -> str:
     return text if len(text) <= limit else text[:limit] + "\n...(已截斷)"
 
 
+def _output_encoding(argv: list[str]) -> str:
+    """Windows 的內建指令用主控台的字碼頁（繁體中文是 cp950）輸出，當成 UTF-8 會變亂碼；git、python、pip 則是 UTF-8。"""
+    return "oem" if os.name == "nt" and argv[0] in ("cmd", "whoami") else "utf-8"
+
+
 def run_command(key: str) -> tuple[int | None, str, str]:
     """執行 WHITELISTED_COMMANDS[key]，回傳 (returncode, stdout, stderr)。
 
@@ -114,7 +120,7 @@ def run_command(key: str) -> tuple[int | None, str, str]:
     try:
         result = subprocess.run(
             argv, capture_output=True, text=True, timeout=timeout,
-            cwd=_PROJECT_ROOT, encoding="utf-8", errors="replace",
+            cwd=_PROJECT_ROOT, encoding=_output_encoding(argv), errors="replace",
         )
         return result.returncode, _truncate(result.stdout), _truncate(result.stderr)
     except subprocess.TimeoutExpired:

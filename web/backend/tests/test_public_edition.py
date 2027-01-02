@@ -235,3 +235,11 @@ def test_quiz_is_not_shared_between_people():
     other = ask(second, "解題")
     assert "答案" not in other
     assert "答案" in ask(first, "解題")
+
+
+def test_network_error_details_are_removed():
+    reply = backend._public_reply("2330 的新聞查不到（URLError），請稍後再試。\n"
+                                     "^TWII：無法下載外部市場的資料：^TWII URLError: <urlopen error x>；SPY URLError: y")
+    assert reply == "2330 的新聞查不到，請稍後再試。\n^TWII：無法下載外部市場的資料"
+    code = "TypeError: unsupported operand 代表型別不合（例如字串加數字）"
+    assert backend._public_reply(code) == code

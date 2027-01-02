@@ -66,7 +66,7 @@ def _get_pipeline(cache_dir: str | Path = DEFAULT_CHECKPOINT_DIR):
                 "accelerate safetensors invisible_watermark`，再使用 /image sdxl"
             ) from exc
 
-        _pipeline = DiffusionPipeline.from_pretrained(
+        pipeline = DiffusionPipeline.from_pretrained(
             "stabilityai/stable-diffusion-xl-base-1.0",
             torch_dtype=torch.float16,
             use_safetensors=True,
@@ -75,7 +75,8 @@ def _get_pipeline(cache_dir: str | Path = DEFAULT_CHECKPOINT_DIR):
         )
         # 犧牲一點速度換 VRAM 空間，而不是直接 pipe.to("cuda") 把整個模型
         # 常駐在顯卡上——見檔案開頭「硬體需求」的說明，8GB 卡上偏緊。
-        _pipeline.enable_model_cpu_offload()
+        pipeline.enable_model_cpu_offload()
+        _pipeline = pipeline          # 全部設定成功才記住，否則下次會拿到設定到一半的模型
     return _pipeline
 
 

@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import urllib.parse
@@ -47,8 +48,9 @@ def is_ready(checkpoint_dir: str | Path = DEFAULT_CHECKPOINT_DIR) -> bool:
 def download(checkpoint_dir: str | Path = DEFAULT_CHECKPOINT_DIR) -> None:
     """下載固定版本的權重。每個檔案先寫成 .part、大小核對無誤才改名，中斷後
     重跑會接著下載缺少的檔案，不會留下看似完整的壞檔。"""
+    Path(checkpoint_dir).mkdir(parents=True, exist_ok=True)   # 先建立再 resolve()：Windows 上資料夾存在前後結果可能不同
     root = Path(checkpoint_dir).resolve()
-    with urllib.request.urlopen(f"https://huggingface.co/api/models/{REPO}/revision/{REVISION}?blobs=true") as r:
+    with urllib.request.urlopen(f"https://huggingface.co/api/models/{REPO}/revision/{REVISION}?blobs=true", timeout=30) as r:
         files = [(f["rfilename"], f["size"]) for f in json.load(r)["siblings"]]
 
     def fetch(item):
@@ -60,8 +62,9 @@ def download(checkpoint_dir: str | Path = DEFAULT_CHECKPOINT_DIR) -> None:
             return
         target.parent.mkdir(parents=True, exist_ok=True)
         part = target.with_name(target.name + ".part")
-        urllib.request.urlretrieve(
-            f"https://huggingface.co/{REPO}/resolve/{REVISION}/{urllib.parse.quote(name)}", part)
+        url = f"https://huggingface.co/{REPO}/resolve/{REVISION}/{urllib.parse.quote(name)}"
+        with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:   # 沒有逾時的話，斷線會永遠卡住
+            shutil.copyfileobj(r, f)
         if part.stat().st_size != size:
             raise RuntimeError(f"{name} 下載不完整，請重新執行 --download")
         part.replace(target)
@@ -104,7 +107,7 @@ def _to_simplified(text: str) -> str:
     return OpenCC("t2s").convert(text)
 
 
-_SAY_AS = {"sinco": "sing co", "pytorch": "pie torch", "wifi": "why fie", "iphone": "eye phone"}          # 字典沒有的名字，用唸起來相近的英文字代替
+_SAY_AS = {"sinco": "sine co", "pytorch": "pie torch", "wifi": "why fie", "iphone": "eye phone"}          # 字典沒有的名字，用唸起來相近的英文字代替
 _english: set[str] | None = None
 
 
@@ -116,13 +119,15 @@ def _load_english(checkpoint_dir: str | Path) -> set[str]:
     return _english
 
 
-def _spell_english(text: str, known: set[str]) -> str:
+def _spell_english(text: str, known: set[str], say_as: dict[str, str] | None = None) -> str:
     """模型會直接跳過發音字典沒有的英文字（連「sinco」都不唸），所以先換成唸得
     出來的寫法：字典有的照唸；PyTorch 拆成 py torch；GUI、LED 等拆成字母。"""
+    names = _SAY_AS if say_as is None else say_as
+
     def one(word: str) -> str:
         low = word.lower()
-        if low in _SAY_AS:
-            return _SAY_AS[low]
+        if low in names:
+            return names[low]
         if word.isupper() and 2 <= len(word) <= 3:
             return " ".join(low)
         if low in known:
@@ -167,6 +172,24 @@ def chunks(text: str) -> list[str]:
             sentence = sentence[cut:]
         out.append(sentence)
     return [s.strip() for s in out if any(c.isalnum() for c in s)]
+
+
+def parts(text: str) -> list[str]:
+    """把一篇回覆分成幾段，一段一段拿去 stream()，邊播邊準備下一段。第一段很短，
+    馬上就能開始播；合成約是播放速度的兩倍，所以下一段最多比上一段長一半，
+    播完前才來得及準備好。開頭短到要在逗號切開，之後都在句尾切。"""
+    out: list[str] = []
+    room, sentence_end = 20, True
+    for chunk in chunks(speakable(text)):
+        for piece in [chunk] if room >= MAX_CHUNK else re.findall(r"[^，,、：]+[，,、：]*|[，,、：]+", chunk):
+            if out and len(out[-1]) + len(piece) <= room:
+                out[-1] += ("\n" if sentence_end else "") + piece
+            else:
+                room = 20 if not out else min(MAX_CHUNK, max(room, len(out[-1]) * 3 // 2))
+                out.append(piece)
+            sentence_end = False
+        sentence_end = True
+    return [part for part in out if any(c.isalnum() for c in part)]
 
 
 # --- 合成 -----------------------------------------------------------------------

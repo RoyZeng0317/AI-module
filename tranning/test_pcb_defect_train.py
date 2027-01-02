@@ -23,7 +23,7 @@ def _write_label(path: Path, class_id: int):
     x1, y1, x2, y2 = BOX
     cx, cy = (x1 + x2) / 2 / IMG_SIZE, (y1 + y2) / 2 / IMG_SIZE
     w, h = (x2 - x1) / IMG_SIZE, (y2 - y1) / IMG_SIZE
-    path.write_text(f"{class_id} {cx:.4f} {cy:.4f} {w:.4f} {h:.4f}\n")
+    path.write_text(f"{class_id} {cx:.4f} {cy:.4f} {w:.4f} {h:.4f}\n", encoding="utf-8")
 
 
 def _make_synthetic_yolo_dataset(root: Path, n_train: int = 6, n_val: int = 2):

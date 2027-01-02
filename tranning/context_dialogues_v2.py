@@ -275,7 +275,7 @@ def make_dataset(folder=DEFAULT_FOLDER, seed=42, tokenizer_dir=DEFAULT_TOKENIZER
         raise ValueError("回答超過共同response_budget。")
 
     # 單輪保留能力：與 v1 相同的 regression（pairs 前 20 筆）與 replay，結果可跨版本比較
-    pairs = json.loads((ROOT / "data/pairs.json").read_text(encoding="utf-8"))
+    pairs = json.loads((ROOT / "data/dialogue/pairs.json").read_text(encoding="utf-8"))
     regression = [dict(row, history=[], task="legacy_regression", dialogue_id=f"legacy:{i}") for i, row in enumerate(pairs[:20])]
     replay = [dict(row, history=[], task="legacy_replay", dialogue_id=f"legacy:{i+20}") for i, row in enumerate(pairs[20:])]
     heldout = {row["prompt"] for row in regression}

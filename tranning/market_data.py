@@ -5,6 +5,7 @@
 """
 import csv
 import json
+import os
 import re
 import sys
 import time
@@ -20,6 +21,7 @@ import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE_DIR / "lib"))
+import local_time
 from stocks_predict import US_BUSINESS_DAY      # 美股行事曆
 
 UNIVERSE = BASE_DIR / "data" / "stock_lists" / "universe.csv"
@@ -192,7 +194,12 @@ def taifex(contract, now):
     history = pd.read_csv(TAIFEX_FILE, encoding="utf-8-sig", parse_dates=["日期"])
     history = history[history["契約"] == contract]
     path = TAIFEX_SAVED / f"taifex-{contract}.csv"
-    later = pd.read_csv(path, encoding="utf-8-sig", parse_dates=["日期"]) if path.exists() else None
+    later = None
+    if path.exists():
+        try:
+            later = pd.read_csv(path, encoding="utf-8-sig", parse_dates=["日期"])
+        except ValueError:          # 存到一半關機留下的壞檔；從歷史檔的隔天重抓就會補齊
+            print(f"{path.name} 壞掉了，重新下載")
     query = urllib.parse.urlencode({"dataset": "TaiwanFuturesDaily", "data_id": contract, "start_date": f"{history['日期'].max() + pd.Timedelta(days=1):%Y-%m-%d}"})
     try:
         with urllib.request.urlopen(urllib.request.Request(f"{FINMIND}?{query}", headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as answer:
@@ -200,7 +207,9 @@ def taifex(contract, now):
         if rows:
             later = pd.concat([later, read_taifex(rows)]).drop_duplicates("日期", keep="last")
             path.parent.mkdir(parents=True, exist_ok=True)
-            later.to_csv(path, index=False, encoding="utf-8-sig")
+            temporary = path.with_suffix(".tmp")
+            later.to_csv(temporary, index=False, encoding="utf-8-sig")
+            os.replace(temporary, path)
     except (OSError, ValueError, KeyError) as error:
         print(f"FinMind 連不上，{contract} 只用已經有的資料（{type(error).__name__}）")
     return pd.concat([history, later]).drop_duplicates("日期", keep="first").set_index("日期").sort_index()
@@ -232,6 +241,9 @@ def fetch(symbol, start=START, keep_open=False, tries=3):
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt + 1 == tries:
                 raise
+        except (ValueError, KeyError, IndexError, TypeError) as error:      # 被限流時偶爾回傳網頁或空的結果
+            if attempt + 1 == tries:
+                raise NoData(f"Yahoo Finance 回傳的 {symbol} 資料看不懂，請晚點再試") from error
         time.sleep(2 * 3 ** attempt)       # 被限流時等久一點
 
 
@@ -348,7 +360,7 @@ def make_table(symbol, data, signals, kind="股票", target=None):
         raise NoData(f"{market} {target:%Y-%m-%d} 沒有開市")
     if target is None:
         target = next_day(dates[-1], market)
-    if (target - dates[-1]).days > 14 and target > pd.Timestamp.now():     # 春節最長也不到兩週
+    if (target - dates[-1]).days > 14 and target > local_time.today():     # 春節最長也不到兩週
         raise NoData(f"資料只到 {dates[-1]:%Y-%m-%d}，離 {target:%Y-%m-%d} 太久")
     if target <= dates[-1]:
         raise NoData(f"要預測的日子必須晚於資料的最後一天（{dates[-1]:%Y-%m-%d}）")

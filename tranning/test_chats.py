@@ -94,7 +94,7 @@ def test_smart_reply_traced_general_chat_uses_transformer(monkeypatch):
     """
     monkeypatch.setattr(chats.transformer_chat, "reply", lambda message: "Please share the text you want to review.")
 
-    trace, reply = smart_reply_traced("I have a draft to review")
+    trace, reply = smart_reply_traced("Describe a small wooden table")
 
     assert "Transformer" in trace
     assert reply == "Please share the text you want to review."

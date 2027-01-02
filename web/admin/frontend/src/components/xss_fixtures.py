@@ -44,13 +44,13 @@ class Element:
 def load_renderer(path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
     names = {"el", "icon_button", "_escape", "_trim_bare_url", "_inline", "_split_table_row", "_is_table_separator",
-             "_render_table", "render_markdown", "_draw_detections", "_build_message_element",
+             "_render_table", "render_markdown", "_draw_detections", "_build_message_element", "_mark_speaking",
              "_render_messages", "_render_command_menu", "_render_history_list", "svg_span"}
     constants = {"_ESCAPE_MAP", "_TABLE_ROW_RE", "_TABLE_SEP_CELL_RE", "ICONS"}
     nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names or
              isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in n.targets)]
     ns = {"_re": re, "document": SimpleNamespace(createElement=Element), "create_proxy": lambda f:f,
-          "_state": {}, "_is_admin": lambda: True, "_close_open_menu":lambda:None, "_make_command_pick_handler": lambda i:lambda e:None}
+          "_state": {}, "_is_admin": lambda: True, "_close_open_menu":lambda:None, "stop_speaking":lambda:None, "_make_command_pick_handler": lambda i:lambda e:None}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), ns)
     return ns
 

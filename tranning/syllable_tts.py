@@ -53,8 +53,8 @@ TARGET_RMS = 0.08
 RECORD_SECONDS = 1.2
 
 NOT_RECORDED = "語音合成尚未錄製音節，請先執行 `python tranning/syllable_tts.py --record`。"
-NO_VOICE = ("還沒有可以唸回覆的聲音。最快的方法：`pip install sherpa-onnx` 後執行 "
-            "`python lib/KokoroTTS.py --download`；或用 `python tranning/syllable_tts.py --record` 錄自己的聲音。")
+NO_VOICE = ("還沒有可以唸回覆的聲音。最快的方法：`pip install onnxruntime pypinyin` 後執行 "
+            "`python lib/TaiwanTTS.py --download`；或用 `python tranning/syllable_tts.py --record` 錄自己的聲音。")
 
 
 # --- what to record ------------------------------------------------------------------
@@ -293,17 +293,17 @@ def stop_speaking() -> None:
 
 
 def _kokoro():
-    """lib/KokoroTTS.py if its weights were downloaded, else None."""
+    """The downloaded ready-made voice: Taiwanese accent first, then Kokoro."""
     root = str(HERE.parent)
     if root not in sys.path:
         sys.path.append(root)
-    from lib import KokoroTTS
-    return KokoroTTS if KokoroTTS.is_ready() else None
+    from lib import KokoroTTS, TaiwanTTS
+    return next((voice for voice in (TaiwanTTS, KokoroTTS) if voice.is_ready()), None)
 
 
 def _reply_pieces(text: str, voice_dir: Path, backend: str):
     """Which voice reads the reply. "auto": your own recordings when they can
-    say every syllable, otherwise the downloaded Kokoro voice, otherwise your
+    say every syllable, otherwise the downloaded voice (_kokoro), otherwise your
     recordings with gaps. A str is the reason nothing can be spoken."""
     own = _voice(voice_dir) if backend in ("auto", "concat") else None
     if own is not None and own.units:

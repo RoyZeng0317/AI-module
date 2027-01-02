@@ -30,6 +30,7 @@ import math
 import random
 import re
 import statistics
+import zipfile
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -55,6 +56,26 @@ def _decode(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+def _guess_delimiter(text: str) -> str:
+    try:
+        return csv.Sniffer().sniff(text[:4096], ",;\t|").delimiter
+    except csv.Error:          # 只有一個欄位的檔案沒有分隔符號，Sniffer 會直接報錯
+        first = text.lstrip().split("\n", 1)[0]
+        return max(",;\t|", key=first.count)
+
+
+def _unique_names(names) -> list[str]:
+    """空白標題補名字、重複標題加編號；否則同名欄位會互相覆蓋，資料就不見了。"""
+    result = []
+    for i, name in enumerate(names):
+        name = base = name.strip() or f"col{i}"
+        n = 2
+        while name in result:
+            name, n = f"{base}_{n}", n + 1
+        result.append(name)
+    return result
+
+
 def load_table(path) -> tuple[list[dict], list[str]]:
     """讀成 (rows, columns)。巢狀值（list/dict）保留原樣，分析時視為 nested 型別。"""
     path = Path(path)
@@ -66,21 +87,31 @@ def load_table(path) -> tuple[list[dict], list[str]]:
             import openpyxl
         except ImportError as exc:
             raise ValueError("讀 .xlsx 需要 openpyxl（pip install openpyxl），或先另存成 .csv") from exc
-        sheet = openpyxl.load_workbook(path, read_only=True, data_only=True).active
-        values = list(sheet.iter_rows(values_only=True))
+        try:
+            # 先整份讀進記憶體：read_only 模式會一直開著檔案，Windows 上使用者就不能再存檔
+            sheet = openpyxl.load_workbook(io.BytesIO(path.read_bytes()), read_only=True, data_only=True).active
+            values = list(sheet.iter_rows(values_only=True))
+        except (zipfile.BadZipFile, KeyError, AttributeError) as exc:
+            raise ValueError("這個 .xlsx 檔案損毀，或不是真正的 Excel 檔") from exc
         if not values:
             return [], []
-        columns = [str(c) if c is not None else f"col{i}" for i, c in enumerate(values[0])]
+        columns = _unique_names(str(c) if c is not None else "" for c in values[0])
         rows = [{c: ("" if v is None else v) for c, v in zip(columns, row)} for row in values[1:]
                 if any(v not in (None, "") for v in row)]
         return rows, columns
     text = _decode(path.read_bytes())
     if ext in (".csv", ".tsv"):
-        delimiter = "\t" if ext == ".tsv" else (csv.Sniffer().sniff(text[:4096], ",;\t|").delimiter
-                                                if text.strip() else ",")
-        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-        rows = [dict(r) for r in reader if any((v or "").strip() for v in r.values())]
-        return rows, list(reader.fieldnames or [])
+        delimiter = "\t" if ext == ".tsv" else _guess_delimiter(text)
+        try:
+            lines = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if any(v.strip() for v in r)]
+        except csv.Error as exc:
+            raise ValueError(f"這個檔案不是正常的 {ext[1:].upper()} 格式：{exc}") from exc
+        if not lines:
+            return [], []
+        # 有的列比標題長：多出來的值要留著並且看得到，不能默默丟掉
+        width = max(map(len, lines))
+        columns = _unique_names(lines[0] + [""] * (width - len(lines[0])))
+        return [dict(zip(columns, row + [""] * (width - len(row)))) for row in lines[1:]], columns
     if ext == ".txt":
         rows = [{"text": line} for line in text.splitlines() if line.strip()]
         return rows, ["text"]

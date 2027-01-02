@@ -25,7 +25,7 @@ def test_offline_disables_router_and_skips_network():
 
 def test_cli_requires_run_and_writes_review_records(tmp_path):
     cases, output = tmp_path / "cases.json", tmp_path / "out.jsonl"
-    cases.write_text(json.dumps([dict(id="a", prompt="hello", language="en", expected_intent="greeting", review_criteria=["relevant"])]))
+    cases.write_text(json.dumps([dict(id="a", prompt="hello", language="en", expected_intent="greeting", review_criteria=["relevant"])]), encoding="utf-8")
     args = ["--cases", str(cases), "--output", str(output)]
     with pytest.raises(SystemExit):
         main(args)

@@ -108,7 +108,7 @@ class DiagGUI:
         cmd = [sys.executable, "-m", "pyright", target]
         try:
             proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=180, cwd=PROJECT_ROOT,
+                cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, cwd=PROJECT_ROOT,
             )
             out = (proc.stdout or "") + (proc.stderr or "")
             return out.strip(), "pyright"

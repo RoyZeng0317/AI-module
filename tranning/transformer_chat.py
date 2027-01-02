@@ -122,6 +122,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from bpe_tokenizer import BPETokenizer, EOS, PAD, SEP
+from train_utils import save_torch
 from typo_augment import inject_typos
 from context_format import FORMAT_VERSION, RESPONSE_BUDGET, build_prompt
 
@@ -721,7 +722,7 @@ def _evaluate_loss(model, loader, device):
     return total / count
 
 
-def _split_sft_pairs(pairs, val_split, seed, val_pairs=None):
+def _split_sft_pairs(pairs, val_split, seed, val_pairs=None, allow_overlap=False):
     """Keep identical prompts together; never validate on training data."""
     def key(pair):
         return pair["prompt"].strip().casefold()
@@ -731,7 +732,7 @@ def _split_sft_pairs(pairs, val_split, seed, val_pairs=None):
     if val_pairs is not None:
         if not val_pairs:
             raise ValueError("Validation pairs must not be empty")
-        if {key(p) for p in pairs} & {key(p) for p in val_pairs}:
+        if not allow_overlap and {key(p) for p in pairs} & {key(p) for p in val_pairs}:
             raise ValueError("Training and validation contain overlapping prompts")
         return list(pairs), list(val_pairs)
     if not 0 < val_split < 1:
@@ -904,9 +905,9 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
         ckpt_dir = out_dir / "checkpoint"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         tokenizer.save(ckpt_dir)
-        (ckpt_dir / "config.json").write_text(json.dumps(config, indent=2))
-        torch.save(ckpt_model.state_dict(), ckpt_dir / "model.pt")
-        (ckpt_dir / "history.json").write_text(json.dumps(ckpt_history, indent=2))
+        (ckpt_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+        save_torch(ckpt_model.state_dict(), ckpt_dir / "model.pt")
+        (ckpt_dir / "history.json").write_text(json.dumps(ckpt_history, indent=2), encoding="utf-8")
 
     history = _run_epochs(model, train_loader, val_loader, optimizer, scheduler,
                            epochs, patience, device, tag="pretrain",
@@ -920,9 +921,9 @@ def pretrain(corpus_path: Path, out_dir: Path = DEFAULT_PRETRAIN_DIR, epochs: in
     # concurrent reader (e.g. a chat REPL pointed at this checkpoint) with a
     # tensor-shape mismatch instead of just seeing the old, still-good model.
     tokenizer.save(out_dir)
-    (out_dir / "config.json").write_text(json.dumps(config, indent=2))
-    torch.save(model.state_dict(), out_dir / "model.pt")
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    save_torch(model.state_dict(), out_dir / "model.pt")
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     return model, tokenizer, history
 
 
@@ -935,17 +936,20 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
              device: str | None = None, gpu_mem_fraction: float | None = DEFAULT_GPU_MEM_FRACTION,
              checkpoint_every: int = 0, freeze_embeddings: bool = False, freeze_layers: int = 0,
              label_smoothing: float = 0.0, typo_noise_prob: float = 0.0,
-             lm_corpus: Path | None = None, lm_mix_ratio: float = 0.5, split_seed: int = 42):
+             lm_corpus: Path | None = None, lm_mix_ratio: float = 0.5, split_seed: int = 42,
+             allow_val_overlap: bool = False):
     """Anti-overfitting knobs (freeze_embeddings/freeze_layers/
     label_smoothing/typo_noise_prob/lm_corpus+lm_mix_ratio) all default
     off here -- see the module docstring's 2026-09-30 note for what each
-    one does and why; the CLI enables the first four by default."""
+    one does and why; the CLI enables the first four by default.
+    allow_val_overlap: only for runs whose stated goal is memorization
+    (schmitt_trigger_train.py); val_loss then says nothing about new prompts."""
     device = _resolve_device(device)
     _cap_gpu_memory(device, gpu_mem_fraction)
     pairs = json.loads(Path(data_path).read_text(encoding="utf-8"))
     explicit_val = (json.loads(Path(val_data_path).read_text(encoding="utf-8"))
                     if val_data_path is not None else None)
-    train_pairs, val_pairs = _split_sft_pairs(pairs, val_split, split_seed, explicit_val)
+    train_pairs, val_pairs = _split_sft_pairs(pairs, val_split, split_seed, explicit_val, allow_val_overlap)
 
     pretrain_dir = Path(pretrain_dir)
     tokenizer = BPETokenizer.load(pretrain_dir)
@@ -999,9 +1003,9 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
         ckpt_dir = out_dir / "checkpoint"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         tokenizer.save(ckpt_dir)
-        (ckpt_dir / "config.json").write_text(json.dumps(saved_config, indent=2))
-        torch.save(ckpt_model.state_dict(), ckpt_dir / "model.pt")
-        (ckpt_dir / "history.json").write_text(json.dumps(ckpt_history, indent=2))
+        (ckpt_dir / "config.json").write_text(json.dumps(saved_config, indent=2), encoding="utf-8")
+        save_torch(ckpt_model.state_dict(), ckpt_dir / "model.pt")
+        (ckpt_dir / "history.json").write_text(json.dumps(ckpt_history, indent=2), encoding="utf-8")
 
     history = _run_epochs(model, train_loader, val_loader, optimizer, scheduler,
                            epochs, patience, device, tag="finetune",
@@ -1013,9 +1017,9 @@ def finetune(data_path: Path, pretrain_dir: Path = DEFAULT_PRETRAIN_DIR,
     # together after training finishes, not before, so out_dir never sits in
     # a mismatched half-written state for the whole training run.
     tokenizer.save(out_dir)
-    (out_dir / "config.json").write_text(json.dumps(saved_config, indent=2))
-    torch.save(model.state_dict(), out_dir / "model.pt")
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "config.json").write_text(json.dumps(saved_config, indent=2), encoding="utf-8")
+    save_torch(model.state_dict(), out_dir / "model.pt")
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     return model, tokenizer, history
 
 

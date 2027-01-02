@@ -105,7 +105,7 @@ def parse_yahoo(reply, now):
     if now < session["end"]:
         today = pd.Timestamp(session["start"], unit="s", tz="UTC").tz_convert("America/New_York")
         close = close[close.index < today.strftime("%Y-%m-%d")]
-    return close
+    return close[~close.index.duplicated(keep="last")]      # Yahoo 偶爾同一天給兩筆，不去掉會整批改用備用來源
 
 
 def from_yahoo():
@@ -312,7 +312,7 @@ def report(code, data_dir=DATA_DIR, us=None):
     sure = result["threshold"] is not None and abs(chance - 0.5) >= result["threshold"]
     say(f"預測 {target_day:%Y-%m-%d}：{'上漲' if chance >= 0.5 else '未上漲（下跌或平盤）'}，"
           f"{'屬於有把握的日子' if sure else '沒有把握'}（模型分數 {chance:.3f}，不是實際的上漲機率）")
-    if target_day < pd.Timestamp.now().normalize():
+    if target_day < pd.Timestamp.now("Asia/Taipei").tz_localize(None).normalize():
         say("注意：這一天已經過去了。要預測接下來的交易日，請先更新 data/Stocks Info 的 Excel。")
     if not beats_baseline(everyday):
         say("注意：每天都預測時沒有明顯贏過固定猜法，這檔股票的預測不能當作依據。")

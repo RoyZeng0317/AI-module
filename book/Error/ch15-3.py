@@ -1,5 +1,6 @@
 # ch15-3
-fn = 'data15_3.txt'
+from pathlib import Path
+fn = Path(__file__).with_name('data15_3.txt')
 
 try:
     with open(fn) as file_Obj:

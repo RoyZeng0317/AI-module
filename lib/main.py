@@ -84,7 +84,14 @@ def voice():
     if conversation.busy:
         return
     if is_recording():
-        text = stop_recording()
+        try:
+            text = stop_recording()
+        except Exception as exc:        # 辨識失敗也要把按鈕還原，否則會一直停在錄音中的樣子
+            text = ""
+            gui.chat_display.configure(state="normal")
+            gui.chat_display.insert(tk.END, f"[語音] 辨識失敗：{exc}\n\n", "system")
+            gui.chat_display.configure(state="disabled")
+            gui.chat_display.see(tk.END)
         voice_button.icon_type = "mic"
         voice_button.redraw(gui.MUTED_FG)
         reset_waveform()

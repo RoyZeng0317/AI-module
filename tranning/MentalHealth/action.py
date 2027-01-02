@@ -257,7 +257,7 @@ def train(csv_path: Path = DEFAULT_CSV, out_dir: Path = DEFAULT_OUT_DIR, epochs:
     (out_dir / "vocab.json").write_text(json.dumps(vocab, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "config.json").write_text(
         json.dumps({"embed_size": embed_size, "hidden_size": hidden_size, "max_len": max_len,
-                     "dropout": dropout, "score_min": SCORE_MIN, "score_max": SCORE_MAX}, indent=2)
+                     "dropout": dropout, "score_min": SCORE_MIN, "score_max": SCORE_MAX}, indent=2), encoding="utf-8"
     )
 
     stopper = EarlyStopper(patience)

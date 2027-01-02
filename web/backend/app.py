@@ -8,7 +8,7 @@ Then open http://localhost:8080/
 """
 
 import asyncio, io, json, os, re, sys, time, wave
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -98,7 +98,7 @@ import notify_store
 import session_store
 import usage_store
 import region_signals
-from security_headers import PYSCRIPT_CSP, SecurityHeadersMiddleware, security_headers
+from security_headers import PYSCRIPT_CSP, BodyLimitMiddleware, SecurityHeadersMiddleware, security_headers
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
 import tools
 from detector import detect, detect_photo, load_image
@@ -129,6 +129,9 @@ PUBLIC_ERROR = "Sinco 暫時沒辦法處理，請稍後再試一次"
 _log = logging.getLogger("sinco")
 # 程式回覆裡「請執行 python xxx.py」這類給開發者看的說明
 _DEV_HINT = re.compile(r"執行\s*`?python3? (?:-m )?(?:tranning|lib|web)[/.]")
+# 連線失敗時附在後面的程式錯誤原文，例如「（URLError）」「：^TWII URLError: <urlopen error …>；SPY …」
+_RAW_NETWORK_ERROR = re.compile(r"（[^（）\n]*\b(?:URL|HTTP|Connect|Connection|Timeout|SSL|OS)\w*Error\b[^（）\n]*）"
+                                r"|(?<=無法下載外部市場的資料)：[^\n]*")
 _NOT_TRAINED = ("模型尚未訓練", "Transformer 模型尚未訓練")
 
 
@@ -136,6 +139,7 @@ def _public_reply(reply: str) -> str:
     """使用者版的回答：拿掉給開發者看的說明；模型根本沒準備好就當成暫時不能用。"""
     if reply.startswith(_NOT_TRAINED):
         raise HTTPException(status_code=503, detail=reply)
+    reply = _RAW_NETWORK_ERROR.sub("", reply)
     if not _DEV_HINT.search(reply):
         return reply
     kept = "\n".join(line for line in reply.split("\n") if not _DEV_HINT.search(line)).strip()
@@ -198,7 +202,9 @@ def _logged_in(connection: HTTPConnection) -> bool:
 # （見 _resolve_client_id），沒登入才退回來源 IP。狀態存在記憶體裡（重啟就重
 # 置），跟這個專案「單機/私人用」的規模相符，不需要 Redis 之類的外部儲存。
 CHAT_RATE_LIMIT = 20
+MAX_MESSAGE_CHARS = 4000      # 用量上限是送出之後才扣，沒有這行的話最後一則可以貼上任意長度
 CHAT_RATE_WINDOW_SEC = 60
+MAX_BODY_BYTES = 45 * 1024 * 1024   # 所有路由的總上限；各路由另有更小的限制
 _chat_request_log: dict[str, list[float]] = defaultdict(list)
 
 def _client_ip(request: HTTPConnection) -> str:
@@ -208,11 +214,11 @@ def _client_ip(request: HTTPConnection) -> str:
     一個固定 key 累加，不會直接丟 AttributeError。"""
     return request.client.host if request.client is not None else "unknown"
 
-def _check_chat_rate_limit(client_ip: str) -> None:
+def _check_chat_rate_limit(client_ip: str, limit: int | None = None) -> None:
     now = time.time()
     log = _chat_request_log[client_ip]
     log[:] = [t for t in log if now - t < CHAT_RATE_WINDOW_SEC]
-    if len(log) >= CHAT_RATE_LIMIT:
+    if len(log) >= (CHAT_RATE_LIMIT if limit is None else limit):
         raise HTTPException(
             status_code=429,
             detail=f"請求過於頻繁，請 {CHAT_RATE_WINDOW_SEC} 秒後再試",
@@ -246,11 +252,22 @@ def _start_charge(connection: HTTPConnection) -> str:
 # ═══════════════════════════════════════════════════════════════
 _ANSWERING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-answer")
 _LOOKING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-look")
+_speaking_turn = asyncio.Lock()   # 合成只用 CPU，一次一段，好幾個人同時聽也不會吃滿
 _FILES = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-files")   # /data 不可同時寫進同一個輸出資料夾
 
 
+MAX_WAITING = 20          # 排在這之後的人要等好幾分鐘，不如直接請他晚點再試，也避免照片堆在記憶體裡
+_waiting: Counter = Counter()
+
+
 async def _run_on(worker: ThreadPoolExecutor, func, *args, **kwargs):
-    return await asyncio.get_running_loop().run_in_executor(worker, lambda: func(*args, **kwargs))
+    if _waiting[worker] >= MAX_WAITING:
+        raise HTTPException(status_code=429, detail="現在使用的人太多，請稍後再試")
+    _waiting[worker] += 1
+    try:
+        return await asyncio.get_running_loop().run_in_executor(worker, lambda: func(*args, **kwargs))
+    finally:
+        _waiting[worker] -= 1
 
 
 # 同一個對話一次只回答一題：第二題要等第一題的回覆存好，紀錄才不會變成「問、問、答、答」。
@@ -355,6 +372,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(BodyLimitMiddleware, limit=MAX_BODY_BYTES)
 # 安全標頭（說明見 web/SECURITY.md）：最後加入＝最外層，靜態檔、JSON、404、轉址都會帶到。
 app.add_middleware(SecurityHeadersMiddleware, policy=PYSCRIPT_CSP)
 
@@ -385,17 +403,21 @@ async def http_error_handler(request: Request, exc: HTTPException):
 
 # ═══════════════════════════════════════════════════════════════
 # 語音：原生 App／手機端把錄音丟上來轉文字、把回覆轉成聲音。辨識跟桌面版、CLI
-# 用的是同一顆 speech_to_text.py，合成是本機的 lib/KokoroTTS.py，都不連雲端。
+# 用的是同一顆 speech_to_text.py，合成是本機的 lib/TaiwanTTS.py，都不連雲端。
 # 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
 # ═══════════════════════════════════════════════════════════════
+MAX_PHOTO_BYTES = 40 * 1024 * 1024       # 手機兩億像素的 JPEG 約 30 MB
 MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
 MAX_VOICE_SECONDS = 60                    # 檔案小不代表錄音短：取樣率寫很低的檔案，重新取樣後會吃光記憶體
 MAX_SPEAK_CHARS = 2000
+MAX_PART_CHARS = 20000                    # 分段拿時每次只合成一小段，文章可以比較長
+SPEAK_RATE_LIMIT = 30                     # 一篇回覆要拿好幾段，跟聊天分開算，才不會聽完就不能發問
 
 
 class SpeakRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=MAX_SPEAK_CHARS)
-    voice: Optional[str] = None           # Kokoro 聲音編號 "0"～"102"，不給就用預設
+    text: str = Field(min_length=1, max_length=MAX_PART_CHARS)
+    voice: Optional[str] = None           # 不給就是台灣口音；"0"～"102" 是 Kokoro 的聲音編號
+    part: Optional[int] = Field(default=None, ge=0)   # 只要第幾段（0 起算），總段數在回應標頭 X-Voice-Parts；不給就是整篇
 
 
 def _transcribe(data: bytes) -> str:
@@ -415,16 +437,15 @@ def _transcribe(data: bytes) -> str:
     return stt.recognize_waveform(waveform)
 
 
-def _speak_wav(text: str, voice: str | None) -> bytes:
-    from lib import KokoroTTS
-    if voice is not None and not (voice.isascii() and voice.isdigit()):
-        raise HTTPException(status_code=400, detail="voice 必須是聲音編號，例如 3")
+def _synthesize(text: str, voice: int | None) -> list:
+    from lib import TaiwanTTS
     try:
-        pieces = list(KokoroTTS.stream(text, int(voice) if voice is not None else None))
-    except RuntimeError as exc:           # 沒裝 sherpa-onnx 或沒下載權重
+        return list(TaiwanTTS.reply_stream(text, voice))
+    except RuntimeError as exc:           # 沒裝套件或沒下載聲音
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    if not pieces:
-        raise HTTPException(status_code=400, detail="這段文字沒有可以唸的內容")
+
+
+def _wav_bytes(pieces: list) -> bytes:
     samples = np.concatenate([p for p, _ in pieces])
     out = io.BytesIO()
     with wave.open(out, "wb") as wf:
@@ -446,8 +467,25 @@ async def voice_transcribe_endpoint(request: Request, audio: UploadFile = File(.
 
 @router.post("/api/voice/speak")
 async def voice_speak_endpoint(payload: SpeakRequest, request: Request):
-    _check_chat_rate_limit(_resolve_client_id(request))
-    return Response(content=await run_in_threadpool(_speak_wav, payload.text, payload.voice), media_type="audio/wav")
+    from lib import KokoroTTS
+    _check_chat_rate_limit(f"speak:{_resolve_client_id(request)}", SPEAK_RATE_LIMIT)
+    if payload.part is None and len(payload.text) > MAX_SPEAK_CHARS:
+        raise HTTPException(status_code=422, detail=f"一次最多唸 {MAX_SPEAK_CHARS} 字")
+    if payload.voice is not None and not (payload.voice.isascii() and payload.voice.isdigit()):
+        raise HTTPException(status_code=400, detail="voice 必須是聲音編號，例如 3")
+    voice = int(payload.voice) if payload.voice is not None else None
+    parts = KokoroTTS.parts(payload.text)
+    wanted = parts if payload.part is None else parts[payload.part:payload.part + 1]
+    pieces = []
+    for part in wanted:                   # 一段一段排隊，長文章才不會讓其他人等它整篇唸完
+        async with _speaking_turn:
+            if await request.is_disconnected():
+                return Response(status_code=499)   # 排隊時對方已經按停止，不用再算
+            pieces += await run_in_threadpool(_synthesize, part, voice)
+    if not pieces:
+        raise HTTPException(status_code=400, detail="這段文字沒有可以唸的內容")
+    return Response(content=await run_in_threadpool(_wav_bytes, pieces), media_type="audio/wav",
+                    headers={"X-Voice-Parts": str(len(parts))})
 
 
 @router.get("/api/health")
@@ -506,7 +544,9 @@ def _detect_payload(connection, data: bytes, conf: float, find) -> dict:
 @router.post("/api/detect", dependencies=[Depends(_require_login)])
 async def detect_frame(request: Request, frame: UploadFile = File(...), conf: float = Query(0.25, ge=0, le=1)):
     """單張照片用較準、認得較多東西的 detect_photo()；即時畫面要快，用 detect()。"""
-    data = await frame.read()
+    data = await frame.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail=f"照片太大（上限 {MAX_PHOTO_BYTES // 1024 // 1024} MB）")
     return await _run_on(_LOOKING, _detect_payload, request, data, conf, detect_photo)
 
 
@@ -522,7 +562,14 @@ async def detect_stream(ws: WebSocket, conf: float = Query(0.35, ge=0, le=1)):
     try:
         while True:
             data = await ws.receive_bytes()
-            await ws.send_json(await _run_on(_LOOKING, _detect_payload, ws, data, conf, detect))
+            try:
+                result = await _run_on(_LOOKING, _detect_payload, ws, data, conf, detect)
+            except Exception as exc:
+                # 一格出錯不要斷線：畫面會停住，使用者也不知道為什麼
+                _log.warning("即時偵測失敗：%s: %s", type(exc).__name__, exc)
+                result = {"detections": [], "width": 0, "height": 0,
+                          "error": exc.detail if isinstance(exc, HTTPException) and exc.status_code < 500 else PUBLIC_ERROR}
+            await ws.send_json(result)
     except WebSocketDisconnect:
         pass
 
@@ -706,7 +753,7 @@ def _run_local_command(message: str, admin: bool = False) -> tuple[str, str] | N
         from lib.components.see_image import see_image
         if admin:
             # 路徑解析與讀圖方式跟 see_image() 一致；讀不到時交給它回報原因。
-            image = cv2.imread(str(Path(arg.strip().strip('"')).expanduser())) if arg else None
+            image = load_image(Path(arg.strip().strip('"')).expanduser()) if arg else None
             reason = content_guard.block_reason(image) if image is not None else None
             if reason:
                 return "reply", reason
@@ -794,6 +841,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
+    if len(payload.message) > MAX_MESSAGE_CHARS and not admin_gui.is_admin(request):
+        raise HTTPException(status_code=413, detail=f"一次最多 {MAX_MESSAGE_CHARS} 個字，請分段傳送")
 
     use_gemma = payload.force_mode == gemma_web.MODE
     if use_gemma:
@@ -978,4 +1027,5 @@ if __name__ == "__main__":
     import uvicorn
     # Cloud Run (and most container platforms) inject the port to listen on
     # via $PORT; default to 8000 for local dev where it's unset.
-    uvicorn.run(app, host="localhost", port=int(os.environ.get("PORT", 8080)))
+    # 平常只讓這台電腦連得到；容器裡要設 HOST=0.0.0.0，外面才連得進來（見 web/Dockerfile）。
+    uvicorn.run(app, host=os.environ.get("HOST", "localhost"), port=int(os.environ.get("PORT", 8080)))

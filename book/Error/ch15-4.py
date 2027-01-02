@@ -10,5 +10,6 @@ def wordsNum(fn):
         wordList = data.split()
         print(f"{fn} article of words number is {len(wordList)}")   # words number
 
-file = 'data15_4.txt'
+from pathlib import Path
+file = Path(__file__).with_name('data15_4.txt')
 wordsNum(file)

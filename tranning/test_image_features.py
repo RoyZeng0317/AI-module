@@ -79,7 +79,7 @@ def test_split_compare_fit_final_and_predict(tmp_path):
     assert 0 <= final["test_acc"] <= 1 and final["n_train"] == 2 * 7 * 2
     label, confidence = feats.predict(tmp_path / "data" / "test" / "dots" / "dots_1.png", out)
     assert label in {"dots", "stripes"} and 0 <= confidence <= 1
-    assert json.loads((out / "report.json").read_text())["model"] == "extra_trees"
+    assert json.loads((out / "report.json").read_text(encoding="utf-8"))["model"] == "extra_trees"
 
 
 def test_tree_importance_groups_sum_to_one(tmp_path):

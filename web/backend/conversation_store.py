@@ -39,11 +39,13 @@ owner 相符的對話才會被回傳／修改／刪除——避免不同呼叫�
 或動到別人的對話。
 """
 
-import json
 import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))   # 單獨執行時也找得到 lib
+from lib.components.json_store import load_json, save_json  # noqa: E402
 
 if getattr(sys, "frozen", False):
     MEMORY_DIR = Path(sys.executable).resolve().parent / "memory"
@@ -73,18 +75,12 @@ def _resolve_path(path: Path | None) -> Path:
 
 def _load(path: Path | None = None) -> list[dict]:
     path = _resolve_path(path)
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    return load_json(path)
 
 
 def _save(conversations: list[dict], path: Path | None = None) -> None:
     path = _resolve_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(conversations, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(conversations, path, indent=None)
 
 
 def _find(conversations: list[dict], conversation_id: str) -> dict | None:

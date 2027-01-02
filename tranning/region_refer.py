@@ -45,6 +45,7 @@ from bayesian_utils import low_confidence_warning  # noqa: E402
 from data_split import assign_groups  # noqa: E402
 from embedding_model import DEFAULT_OUT_DIR as TEXT_ENCODER_DIR  # noqa: E402
 from embedding_model import embed_texts, load_encoder  # noqa: E402
+from image_io import imread, imwrite  # noqa: E402
 from train_utils import EarlyStopper, plateau_scheduler  # noqa: E402
 
 RUNS = Path(__file__).resolve().parent / "region_refer_runs"
@@ -94,7 +95,7 @@ def make_synthetic(out: Path, n: int = 300, size: int = IMG_SIZE, seed: int = 0)
             caption = f"{_position_word(cx, cy, size)}的{color_name}{shape}"
             x1, y1, x2, y2 = max(cx - r - 2, 0), max(cy - r - 2, 0), min(cx + r + 2, size), min(cy + r + 2, size)
             crop_path = crop_dir / f"{idx}.jpg"
-            cv2.imwrite(str(crop_path), canvas[y1:y2, x1:x2])
+            imwrite(crop_path, canvas[y1:y2, x1:x2])
             pairs.append({"crop": str(crop_path.relative_to(out).as_posix()), "caption": caption, "scene": scene})
             idx += 1
 
@@ -104,7 +105,7 @@ def make_synthetic(out: Path, n: int = 300, size: int = IMG_SIZE, seed: int = 0)
 
 
 def _load_crop_tensor(path: Path, crop_size: int = CROP_SIZE) -> torch.Tensor:
-    img = cv2.imread(str(path))
+    img = imread(path)
     if img is None:
         raise ValueError(f"無法讀取裁圖：{path}")
     img = cv2.resize(img, (crop_size, crop_size), interpolation=cv2.INTER_AREA)
@@ -209,8 +210,8 @@ def train(data_dir: Path, out_dir: Path = RUNS, epochs: int = 30, batch_size: in
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), out_dir / "region_model.pt")
-    (out_dir / "config.json").write_text(json.dumps({"embed_dim": embed_dim, "crop_size": crop_size}, indent=2))
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    (out_dir / "config.json").write_text(json.dumps({"embed_dim": embed_dim, "crop_size": crop_size}, indent=2), encoding="utf-8")
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     return model, history
 
 
@@ -308,7 +309,7 @@ def main():
     if a.refer:
         if not (a.query and a.yolo_weights):
             p.error("--refer 需要搭配 --query 與 --yolo-weights")
-        image = cv2.imread(str(a.refer))
+        image = imread(a.refer)
         if image is None:
             raise ValueError(f"無法讀取圖片：{a.refer}")
         result = refer(image, a.query, a.yolo_weights, region_runs=a.out_dir)

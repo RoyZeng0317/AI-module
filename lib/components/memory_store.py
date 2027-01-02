@@ -10,11 +10,12 @@ JSON 陣列檔案 memory.json 裡。這裡刻意不做語意搜尋/embedding—�
 刪除的真實資料，不是餵給模型的固定提示詞。
 """
 
-import json
 import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from lib.components.json_store import load_json, save_json
 
 if getattr(sys, "frozen", False):
     # PyInstaller onefile (nova.exe, built to live at the project root): see
@@ -48,18 +49,12 @@ def _resolve_path(path: Path | None) -> Path:
 
 def _load(path: Path | None = None) -> list[dict]:
     path = _resolve_path(path)
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
+    return load_json(path)
 
 
 def _save(entries: list[dict], path: Path | None = None) -> None:
     path = _resolve_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_json(entries, path)
 
 
 def list_memories(category: str | None = None, path: Path | None = None) -> list[dict]:

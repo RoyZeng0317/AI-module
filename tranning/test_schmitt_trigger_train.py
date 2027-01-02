@@ -118,7 +118,7 @@ def test_templates_wire_the_intended_opamp_pins_in_real_kicad(tmp_path):
         subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadxml", "-o", str(net), str(sch)],
                        check=True, capture_output=True)
         return {n: {f"{r}.{p}" for r, p in re.findall(r'ref="([^"]+)" pin="([^"]+)"', b)}
-                for n, b in re.findall(r'<net [^>]*name="([^"]*)"[^>]*>(.*?)</net>', net.read_text(), re.S)}
+                for n, b in re.findall(r'<net [^>]*name="([^"]*)"[^>]*>(.*?)</net>', net.read_text(encoding="utf-8"), re.S)}
 
     def node(n, pin):
         return next(v for v in n.values() if pin in v)

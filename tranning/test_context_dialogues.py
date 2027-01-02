@@ -6,6 +6,10 @@ import pytest
 from context_dialogues import MISSING, ROOT, generate_records, make_dataset, validate_splits
 from context_evaluate import evaluate_file, evaluate_records, normalized, score
 
+# 正式模型的 tokenizer 不進版控；沒有它時用版控裡的同款測試版
+TOKENIZER = next(p for p in (ROOT / "tranning/gpt_chat_runs", ROOT / "tranning/gpt_context_runs/pilot_v2")
+                 if (p / "bpe_vocab.json").exists())
+
 
 def test_reproducible_grouped_splits_and_counterfactuals():
     splits = generate_records(42)
@@ -39,7 +43,7 @@ def test_split_leaks_are_rejected(key):
 def test_manifest_hashes_unknown_coverage_and_frozen_output(tmp_path):
     first = tmp_path / "first"
     second = tmp_path / "second"
-    a, b = make_dataset(first), make_dataset(second)
+    a, b = make_dataset(first, tokenizer_dir=TOKENIZER), make_dataset(second, tokenizer_dir=TOKENIZER)
     assert a == b
     assert a["unk_tokens"] == 0 and a["max_reply_tokens_with_eos"] <= 60
     assert a["files"]["test.json"]["records"] == 200
@@ -47,7 +51,7 @@ def test_manifest_hashes_unknown_coverage_and_frozen_output(tmp_path):
     assert (first / "test.json").read_bytes() == (second / "test.json").read_bytes()
     original = (first / "test.json").read_bytes()
     with pytest.raises(ValueError, match="非空"):
-        make_dataset(first)
+        make_dataset(first, tokenizer_dir=TOKENIZER)
     assert (first / "test.json").read_bytes() == original
 
 
@@ -103,7 +107,7 @@ def test_duplicate_count_and_conflicting_expected_answer():
 def test_regression_metadata_uses_checkpoint_format(tmp_path, monkeypatch):
     import transformer_chat
     folder = tmp_path / "checkpoint"; folder.mkdir()
-    (folder / "config.json").write_text(json.dumps({"context_format": "dialogue_v1"}))
+    (folder / "config.json").write_text(json.dumps({"context_format": "dialogue_v1"}), encoding="utf-8")
     for name in ("model.pt", "bpe_vocab.json", "bpe_merges.json"):
         (folder / name).write_bytes(b"fake")
     data = tmp_path / "regression.json"

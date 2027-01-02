@@ -1,0 +1,28 @@
+# 給 web/Dockerfile 用（建置範圍是專案根目錄）。BuildKit 會自動讀 <Dockerfile 名稱>.dockerignore。
+**/.env
+**/.env.*
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+**/*.parquet
+**/*.broken-*
+
+# 個人紀錄：對話、帳號、用量只留在原本的電腦
+memory
+.git
+.venv
+web/backend/tests
+
+# 訓練用的大型資料，後端執行時用不到
+data/dataset
+data/object_detection
+data/Emotion_datasets
+data/mental_statements_raw.csv
+data/handwriting
+tranning/commonvoice_tw
+tranning/yolo_data
+tranning/region_refer_data
+tranning/imagegen/demo_images
+lib/sdxl_checkpoints
+lib/ltxvideo_checkpoints

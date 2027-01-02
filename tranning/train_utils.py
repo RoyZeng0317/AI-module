@@ -65,12 +65,20 @@ def plateau_scheduler(optimizer: torch.optim.Optimizer, factor: float = 0.5, pat
     return torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=factor, patience=patience)
 
 
+def save_torch(data, path) -> None:
+    """先寫到暫存檔再換上去：訓練到一半關機，也不會把上一份好的權重寫壞。"""
+    path = Path(path)
+    temporary = path.with_name(path.name + ".tmp")
+    torch.save(data, temporary)
+    os.replace(temporary, path)
+
+
 def save_checkpoint(model: torch.nn.Module, out_dir: Path, history: list[dict]) -> None:
     """Writes best_model.pt + history.json — the same two files all three
     manual-loop scripts wrote at the end of train()."""
     out_dir = Path(out_dir)
-    torch.save(model.state_dict(), out_dir / "best_model.pt")
-    (out_dir / "history.json").write_text(json.dumps(history, indent=2))
+    save_torch(model.state_dict(), out_dir / "best_model.pt")
+    (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
 
 
 def loss_gap_warning(train_loss: float, val_loss: float, epoch: int, epochs: int,

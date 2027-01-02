@@ -24,7 +24,7 @@ from tkinter import filedialog, messagebox
 import cv2
 from PIL import Image, ImageTk
 
-from detector import detect
+from detector import detect, load_image
 
 IMAGE_FILETYPES = [("PCB 影像", "*.jpg *.jpeg *.png *.bmp"), ("全部檔案", "*.*")]
 
@@ -62,7 +62,7 @@ class PCBInspectionPanel:
         if not path:
             return
 
-        frame = cv2.imread(path)
+        frame = load_image(path)
         if frame is None:
             messagebox.showerror("PCB 檢查", f"無法讀取影像：{path}")
             return

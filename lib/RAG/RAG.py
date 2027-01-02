@@ -16,7 +16,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 if getattr(sys, "frozen", False):
     _PROJECT_ROOT = Path(sys.executable).resolve().parent
 else:
-    _PROJECT_ROOT = Path(__file__).resolve().parent.parent
+    _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _TRANNING_DIR = str(_PROJECT_ROOT / "tranning")
 if _TRANNING_DIR not in sys.path:
     sys.path.insert(0, _TRANNING_DIR)

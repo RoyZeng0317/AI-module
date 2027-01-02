@@ -60,5 +60,5 @@ def test_training_loop_runs_end_to_end(tmp_path):
     assert (out_dir / "best_model.pt").exists()
     assert all(h["grad_norm"] > 0 for h in history)
 
-    stats = json.loads((out_dir / "stats.json").read_text())
+    stats = json.loads((out_dir / "stats.json").read_text(encoding="utf-8"))
     assert len(stats["x_mean"][0]) == 3

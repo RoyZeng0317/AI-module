@@ -231,7 +231,7 @@ def train(train_manifest: Path, val_manifest: Path, images_root: Path, out_dir: 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "charset.json").write_text(json.dumps(charset, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "config.json").write_text(
-        json.dumps({"img_height": img_height, "img_width": img_width, "hidden_size": hidden_size}, indent=2)
+        json.dumps({"img_height": img_height, "img_width": img_width, "hidden_size": hidden_size}, indent=2), encoding="utf-8"
     )
 
     stopper = EarlyStopper(patience)

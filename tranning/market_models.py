@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_time
 import market_data as md
 
 RUNS = Path(__file__).resolve().parent / "market_runs"
@@ -297,7 +298,7 @@ def load(market, folder=RUNS):
 
 
 def recent_start():
-    return f"{pd.Timestamp.now() - pd.DateOffset(months=20):%Y-%m-%d}"     # 夠算一年的比例與均線
+    return f"{pd.Timestamp(local_time.today()) - pd.DateOffset(months=20):%Y-%m-%d}"     # 夠算一年的比例與均線
 
 
 def ask(symbols, day=None, workers=6, progress=None, folder=RUNS, now=None):

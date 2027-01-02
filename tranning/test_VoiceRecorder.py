@@ -4,8 +4,10 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import pytest
-import VoiceRecorder as vr
-from VoiceTTS import features
+
+pytest.importorskip("sounddevice", reason="沒有安裝 sounddevice 或 PortAudio", exc_type=(ImportError, OSError))
+import VoiceRecorder as vr  # noqa: E402
+from VoiceTTS import features  # noqa: E402
 
 
 def test_prompts_and_split():

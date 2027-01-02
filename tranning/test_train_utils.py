@@ -67,7 +67,7 @@ def test_save_checkpoint_writes_model_and_history(tmp_path):
     save_checkpoint(model, tmp_path, history)
 
     assert (tmp_path / "best_model.pt").exists()
-    assert json.loads((tmp_path / "history.json").read_text()) == history
+    assert json.loads((tmp_path / "history.json").read_text(encoding="utf-8")) == history
 
 
 def test_loss_gap_warning_overfitting_and_underfitting():
@@ -97,3 +97,20 @@ def test_gpu_limit_does_not_rest_for_the_time_the_computer_was_asleep(monkeypatc
     clock[0] += 68 * 60
     limit.rest()
     assert slept == [pytest.approx(0.3), limit.MAX_REST]
+
+
+def test_interrupted_save_keeps_the_previous_weights(tmp_path, monkeypatch):
+    import torch
+
+    import train_utils
+    path = tmp_path / "model.pt"
+    train_utils.save_torch({"a": 1}, path)
+
+    def power_cut(data, target):
+        target.write_bytes(b"half")
+        raise OSError("power cut")
+
+    monkeypatch.setattr(torch, "save", power_cut)
+    with pytest.raises(OSError):
+        train_utils.save_torch({"a": 2}, path)
+    assert torch.load(path) == {"a": 1}

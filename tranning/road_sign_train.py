@@ -129,7 +129,7 @@ def train(data_dir: Path, out_dir: Path, epochs: int, batch_size: int, lr: float
     scheduler = plateau_scheduler(optimizer)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "classes.json").write_text(json.dumps(classes, ensure_ascii=False, indent=2))
+    (out_dir / "classes.json").write_text(json.dumps(classes, ensure_ascii=False, indent=2), encoding="utf-8")
 
     stopper = EarlyStopper(patience)
     history = []

@@ -95,6 +95,12 @@ def read_numbers(text: str) -> str:
     text = re.sub(r"(?<!\d)(\d{4})(?=年)", lambda m: _digits(m[1]), text)
     # phone numbers, codes: a leading zero or more digits than anyone reads as an amount
     text = re.sub(r"(?<![\d.])(?:0\d+|\d{9,})(?![\d.])", lambda m: _digits(m[0]), text)
+    # hotlines are dialled digit by digit: 打 1925 或 1995、119 專線 (but 110 個)
+    hotline = rf"(?:1925|1995|1980|1966|1922|119|110|112|113|165)(?!\s*[\d.{_MEASURE}公元萬億百])"
+    also = rf"(?:\s*(?:或|和|、|/)\s*{hotline})*"
+    text = re.sub(rf"(?<=[打撥])\s*{hotline}{also}|(?<![\d.]){hotline}{also}(?=\s*(?:安心|生命線|張老師|[^，。\s\d]{{0,4}}專線))"
+                  rf"|(?<![\d.])1925\s*(?:或|和|、|/)\s*1995(?!\d)",
+                  lambda m: re.sub(r"\d+", lambda d: _digits(d[0]), m[0]), text)
     text = re.sub(rf"(?<![\d.])2(?=[{_MEASURE}])", "兩", text)
     return re.sub(num, lambda m: number_to_chinese(m[0]), text)
 

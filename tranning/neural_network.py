@@ -106,7 +106,7 @@ def train(data: Path, target: str, out_dir: Path, epochs: int, lr: float,
     out_dir.mkdir(parents=True, exist_ok=True)
     stats = {"x_mean": x_mean.tolist(), "x_std": x_std.tolist(),
               "y_mean": y_mean.tolist(), "y_std": y_std.tolist()}
-    (out_dir / "stats.json").write_text(json.dumps(stats))
+    (out_dir / "stats.json").write_text(json.dumps(stats), encoding="utf-8")
 
     history = []
     for epoch in range(1, epochs + 1):

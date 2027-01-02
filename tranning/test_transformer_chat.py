@@ -295,7 +295,7 @@ def test_finetune_records_clean_loss_and_validation_membership(tmp_path):
     _, _, history = finetune(data_path, pretrain_dir, out, epochs=1, device="cpu",
                             label_smoothing=0.2, typo_noise_prob=0.5)
     assert history[0]["train_eval_loss"] >= 0
-    config = json.loads((out / "config.json").read_text())
+    config = json.loads((out / "config.json").read_text(encoding="utf-8"))
     split = config["validation"]
     assert split["split_seed"] == 42
     assert not set(split["train_prompts"]) & set(split["val_prompts"])
@@ -361,7 +361,7 @@ def test_modern_pretrain_finetune_reply_and_lora_targets(tmp_path):
     pre, fin = tmp_path / "pre", tmp_path / "fin"
     pretrain(corpus, pre, epochs=1, batch_size=4, block_size=32, n_layer=2, n_embd=48, n_head=4,
              vocab_size=300, device="cpu", gpu_mem_fraction=None, arch="modern", n_kv_head=2)
-    config = json.loads((pre / "config.json").read_text())
+    config = json.loads((pre / "config.json").read_text(encoding="utf-8"))
     assert config["arch"] == "modern" and config["n_kv_head"] == 2
     data = tmp_path / "pairs.json"
     data.write_text(json.dumps([{"prompt": f"你好{i}", "reply": "我很好"} for i in range(12)], ensure_ascii=False),

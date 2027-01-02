@@ -217,7 +217,7 @@ def test_unusable_training_data_is_reported(manifest, tmp_path):
         sh.train([manifest("long", ["a" * 200])], [ok], tmp_path / "o", epochs=1, **OPTIONS)
     with pytest.raises(ValueError, match="沒有文字"):
         sh.load_manifests([manifest("empty", [""])])
-    (tmp_path / "none.json").write_text("[]")
+    (tmp_path / "none.json").write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match="空的"):
         sh.load_manifests([tmp_path / "none.json"])
     with pytest.raises(FileNotFoundError, match="--train"):
@@ -407,7 +407,7 @@ def test_manifest_with_bom_and_wrong_keys(manifest, tmp_path):
     path = manifest("a", ["你好"])
     path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
     assert sh.load_manifests([path])[0]["text"] == "你好"
-    path.write_text('[{"img": "a", "label": "b"}]')
+    path.write_text('[{"img": "a", "label": "b"}]', encoding="utf-8")
     with pytest.raises(ValueError, match="格式不對"):
         sh.load_manifests([path])
 
@@ -422,7 +422,7 @@ def test_cp950_console_and_readable_errors(manifest, tmp_path):
     out = ["--out-dir", tmp_path / "out"]
     run = subprocess.run([*command, *paths, *out, "--epochs", "1", "--preset", "tiny"], env=env, capture_output=True)
     assert run.returncode == 0, run.stderr.decode("cp950")
-    (tmp_path / "bad.png").write_text("not an image")
+    (tmp_path / "bad.png").write_text("not an image", encoding="utf-8")
     run = subprocess.run([*command, "--read", tmp_path / "bad.png", *out], env=env, capture_output=True)
     message = run.stderr.decode("cp950")
     assert run.returncode == 1 and "不是能讀取的圖片" in message and "Traceback" not in message

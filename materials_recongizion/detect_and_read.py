@@ -16,10 +16,9 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(_ROOT / "web" / "backend"), str(Path(__file__).resolve().parent)]
 
-import cv2  # noqa: E402
 
 from capacitor import recognize_capacitor  # noqa: E402
-from detector import detect  # noqa: E402
+from detector import detect, load_image  # noqa: E402
 from resistor import recognize_resistor  # noqa: E402
 
 DEFAULT_WEIGHTS = _ROOT / "tranning" / "materials_yolo_runs" / "train" / "weights" / "best.pt"
@@ -43,7 +42,7 @@ def main():
     ap.add_argument("--weights", type=Path)
     ap.add_argument("--conf", type=float, default=0.35)
     a = ap.parse_args()
-    image = cv2.imread(str(a.image))
+    image = load_image(a.image)
     if image is None:
         raise ValueError(f"無法讀取圖片：{a.image}")
     for det in detect_and_read(image, a.weights, a.conf):

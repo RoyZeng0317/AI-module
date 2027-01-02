@@ -108,7 +108,7 @@ def resolve_weights(weights_arg: str) -> str:
         return weights_arg
     # circuit_diagram_train.py now lives in tranning/ (moved out of the old
     # frontend/src/components/), and its default --out-dir is repo-root-relative
-    trained = Path(__file__).resolve().parents[2] / "tranning" / "circuit_diagram_runs" / "train" / "weights" / "best.pt"
+    trained = Path(__file__).resolve().parents[3] / "tranning" / "circuit_diagram_runs" / "train" / "weights" / "best.pt"
     if trained.exists():
         return str(trained)
     print(f"[視覺電路圖] 尚未訓練電路元件權重,退回通用 COCO 模型 ({MODEL_NAME})——"

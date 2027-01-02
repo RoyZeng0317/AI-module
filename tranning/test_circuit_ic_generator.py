@@ -179,7 +179,7 @@ def _kicad_netlist(tmp_path: Path, ic: str) -> dict:
     subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadxml", "-o", str(net), str(sch)],
                    check=True, capture_output=True)
     nets = {}
-    for name, body in re.findall(r'<net [^>]*name="([^"]*)"[^>]*>(.*?)</net>', net.read_text(), re.S):
+    for name, body in re.findall(r'<net [^>]*name="([^"]*)"[^>]*>(.*?)</net>', net.read_text(encoding="utf-8"), re.S):
         nets[name] = {f"{r}.{p}" for r, p in re.findall(r'ref="([^"]+)" pin="([^"]+)"', body)}
     return nets
 

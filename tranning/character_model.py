@@ -189,7 +189,7 @@ def train(train_manifest: Path, val_manifest: Path, out_dir: Path, epochs: int, 
     (out_dir / "traits.json").write_text(json.dumps(trait_vocab, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "config.json").write_text(
         json.dumps({"embed_size": embed_size, "hidden_size": hidden_size, "max_len": max_len,
-                     "dropout": dropout}, indent=2)
+                     "dropout": dropout}, indent=2), encoding="utf-8"
     )
 
     stopper = EarlyStopper(patience)

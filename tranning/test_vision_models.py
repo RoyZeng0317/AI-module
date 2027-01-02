@@ -91,7 +91,7 @@ def test_classifier_strong_recipe_end_to_end(tmp_path, arch):
     clf._loaded_models.clear()
     _, classes, history = clf.train(tmp_path / "data", out, 4, 4, 1e-3, 5, 32, False, 0.3, 0.05,
                                     device="cpu", check_leakage=False, architecture=arch, recipe="strong", seed=0)
-    config = json.loads((out / "config.json").read_text())
+    config = json.loads((out / "config.json").read_text(encoding="utf-8"))
     assert config["architecture"] == arch and config["recipe"] == "strong"
     assert len(history) == 4 and all(np.isfinite(h["val_loss"]) for h in history)
     sample = next((tmp_path / "data" / "val" / "dark").glob("*.png"))
@@ -134,8 +134,8 @@ def test_old_feature_cnn_checkpoint_still_loads(tmp_path):
     out.mkdir()
     model = clf.FeatureCNN(2, 0.3)
     torch.save(model.state_dict(), out / "best_model.pt")
-    (out / "classes.json").write_text(json.dumps(["a", "b"]))
-    (out / "config.json").write_text(json.dumps({"image_size": 32, "dropout": 0.3, "architecture": "feature_cnn"}))
+    (out / "classes.json").write_text(json.dumps(["a", "b"]), encoding="utf-8")
+    (out / "config.json").write_text(json.dumps({"image_size": 32, "dropout": 0.3, "architecture": "feature_cnn"}), encoding="utf-8")
     clf._loaded_models.clear()
     loaded = clf._load(out)
     assert isinstance(loaded[0], clf.FeatureCNN)

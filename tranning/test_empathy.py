@@ -178,9 +178,9 @@ def test_character_also_cares_in_a_crisis():
 
 def test_missing_or_broken_model_keeps_explicit_rules(tmp_path, monkeypatch):
     assert empathy_model.load(tmp_path) is None
-    (tmp_path / "model.pt").write_text("version https://git-lfs.github.com/spec/v1")
-    (tmp_path / "config.json").write_text(json.dumps({"model": {}}))
-    (tmp_path / "vocab.json").write_text("[]")
+    (tmp_path / "model.pt").write_text("version https://git-lfs.github.com/spec/v1", encoding="utf-8")
+    (tmp_path / "config.json").write_text(json.dumps({"model": {}}), encoding="utf-8")
+    (tmp_path / "vocab.json").write_text("[]", encoding="utf-8")
     empathy_model.load.cache_clear()
     assert empathy_model.load(tmp_path) is None
     monkeypatch.setattr(empathy_model, "scores", lambda *_: None)

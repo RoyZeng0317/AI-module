@@ -158,11 +158,11 @@ def predict_crop(gray, stem, index, bundle, output_dir):
     features, heatmap = extract_features(gray)
     class_id = int(bundle["model"].predict([features])[0])
     output_dir.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(output_dir / f"{stem}_{index}_gray.png"), gray)
+    Image.fromarray(gray).save(output_dir / f"{stem}_{index}_gray.png")      # cv2.imwrite 在 Windows 存不了中文檔名
     normalized = np.empty_like(heatmap)
     cv2.normalize(heatmap, normalized, 0, 255, cv2.NORM_MINMAX)
-    cv2.imwrite(str(output_dir / f"{stem}_{index}_heatmap.png"), cv2.applyColorMap(
-        normalized.astype(np.uint8), cv2.COLORMAP_JET))
+    colored = cv2.applyColorMap(normalized.astype(np.uint8), cv2.COLORMAP_JET)
+    Image.fromarray(cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)).save(output_dir / f"{stem}_{index}_heatmap.png")
     return class_id
 
 

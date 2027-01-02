@@ -88,7 +88,7 @@ def test_download_reuses_only_checksum_verified_cache(tmp_path, monkeypatch):
     raw = tmp_path / "raw"; raw.mkdir(); (raw / "x.json").write_bytes(data)
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"files": [{"filename": "x.json", "sha256": hashlib.sha256(data).hexdigest(),
-                                             "bytes": len(data), "url": "https://example.com/x"}]}))
+                                             "bytes": len(data), "url": "https://example.com/x"}]}), encoding="utf-8")
     import urllib.request
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: pytest.fail("valid cache must not download"))
     download_sources(manifest, raw)
@@ -108,7 +108,7 @@ def test_build_and_validate_complete_archives(tmp_path):
     raw = tmp_path / "raw"; raw.mkdir()
     (raw / "esconv.json").write_text(json.dumps([{"emotion_type": "sadness", "dialog": [
         {"speaker": "seeker", "content": "I feel lonely and miss my friends", "annotation": {}},
-        {"speaker": "supporter", "content": "Would you like to tell me more?", "annotation": {"strategy": "Question"}}]}]))
+        {"speaker": "supporter", "content": "Would you like to tell me more?", "annotation": {"strategy": "Question"}}]}]), encoding="utf-8")
     with tarfile.open(raw / "empathetic.tar.gz", "w:gz") as archive:
         for split in ("train", "valid", "test"):
             buf = io.StringIO(); writer = csv.DictWriter(buf, fieldnames=["conv_id", "utterance_idx", "speaker_idx", "context", "utterance"])
@@ -124,21 +124,21 @@ def test_build_and_validate_complete_archives(tmp_path):
                    TV_ID=split, Dialogue_ID=split, Utterance_ID="0", Speaker="x")
         with (raw / f"cped_{split}.csv").open("w", newline="") as output:
             writer = csv.DictWriter(output, fieldnames=list(row)); writer.writeheader(); writer.writerow(row)
-    (raw / "goemotions_labels.txt").write_text("sadness\nneutral\n")
+    (raw / "goemotions_labels.txt").write_text("sadness\nneutral\n", encoding="utf-8")
     for split in ("train", "dev", "test"):
-        (raw / f"goemotions_{split}.tsv").write_text(f"Unique comment for {split}\t0,1\t{split}\n")
+        (raw / f"goemotions_{split}.tsv").write_text(f"Unique comment for {split}\t0,1\t{split}\n", encoding="utf-8")
     legacy = tmp_path / "pairs.json"; original = '[{"prompt": "我今天心情不好", "reply": "你怎麼了？願意聊聊嗎？"}]'
-    legacy.write_text(original)
+    legacy.write_text(original, encoding="utf-8")
     out = tmp_path / "output"
     report = build(raw, out, legacy)
     checked = validate_outputs(out)
     assert report["pairs"]["train"]["count"] >= 1
     assert checked["classification"]["cped"] == {"train": 1, "val": 1, "test": 1}
-    assert legacy.read_text() == original
+    assert legacy.read_text(encoding="utf-8") == original
     # A regression that accidentally copies a training pair into validation
     # must fail actual output validation, not only the converter's unit tests.
-    train_rows = json.loads((out / "pairs_train.json").read_text())
+    train_rows = json.loads((out / "pairs_train.json").read_text(encoding="utf-8"))
     injected = dict(train_rows[0], split="val")
-    (out / "pairs_val.json").write_text(json.dumps([injected]))
+    (out / "pairs_val.json").write_text(json.dumps([injected]), encoding="utf-8")
     with pytest.raises(ValueError, match="leakage"):
         validate_outputs(out)

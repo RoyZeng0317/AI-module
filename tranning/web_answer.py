@@ -31,6 +31,7 @@ from bs4 import BeautifulSoup
 from urllib3.exceptions import HTTPError
 
 from fine_segmenter import canonical, canonical_char
+from local_time import local_now
 from url_display import source_link
 
 # 誠實標示自己是誰：維基百科對假冒瀏覽器的通用標頭限流更嚴
@@ -169,7 +170,7 @@ def _zh_date(day: datetime) -> str:
 
 def build_query(message: str, history=None, now: datetime | None = None) -> str:
     """去掉口語贅字、把相對日期換成實際日期，代名詞追問時補上前一題的主題。"""
-    now = now or datetime.now()
+    now = now or local_now()
     query = _strip(resolve_followup(message, history))
     yesterday, tomorrow = now - timedelta(days=1), now + timedelta(days=1)
     if re.search(f"[{_CJK}]", query):

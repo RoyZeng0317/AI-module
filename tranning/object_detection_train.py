@@ -62,7 +62,7 @@ def train(data, weights=ROOT / "yolo11n.pt", epochs=150, batch=4, imgsz=640, out
     model = YOLO(str(weights))
     # 8.4.90 的 check_det_dataset 即使 plots=False 仍下載字型。
     # 此入口不繪製訓練圖；僅暫停該字型檢查，完整保留資料驗證，離開時還原。
-    with patch("ultralytics.data.utils.check_font", return_value=None):
+    with patch("ultralytics.data.utils.check_font", return_value=None, create=True):   # 新版已沒有這個函式
         model.train(data=str(data), epochs=epochs, batch=batch, imgsz=imgsz, workers=0, device=_device(),
                     project=str(out_dir.parent), name=out_dir.name, exist_ok=False, plots=False,
                     nbs=batch, optimizer="AdamW", lr0=0.001, warmup_epochs=0, cos_lr=True,

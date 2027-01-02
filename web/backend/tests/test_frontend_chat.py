@@ -41,7 +41,7 @@ def test_send_prevents_duplicate_requests_and_resets_after_initialization_failur
             raise RuntimeError("offline")
 
         dom = {key: Node() for key in ("chat_send", "input_status", "chat_log", "chat_input")}
-        ns.update(_state={}, _dom=dom, _send_chat_once=fail, _append_chat=lambda *args: errors.append(args))
+        ns.update(_state={}, _dom=dom, stop_speaking=lambda: None, _send_chat_once=fail, _append_chat=lambda *args: errors.append(args))
         task = asyncio.create_task(ns["send_chat"]("hello"))
         await started.wait()
         await ns["send_chat"]("duplicate")

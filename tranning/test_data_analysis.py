@@ -156,3 +156,34 @@ def test_automatic_output_folders_are_never_shared(tmp_path, monkeypatch):
     with ThreadPoolExecutor(8) as pool:
         folders = list(pool.map(lambda _: da._out_dir(tmp_path / "d.csv", None, "split"), range(40)))
     assert len(set(folders)) == 40 and all(folder.is_dir() for folder in folders)
+
+
+# ---------------------------------------------------------------- 不整齊的檔案
+
+@pytest.mark.parametrize("content, rows, columns", [
+    ("name\nann\nbob\n", [{"name": "ann"}, {"name": "bob"}], ["name"]),                       # 只有一欄
+    ("a,b\n1,2,3\n4\n", [{"a": "1", "b": "2", "col2": "3"}, {"a": "4", "b": "", "col2": ""}], ["a", "b", "col2"]),
+    ("a,a\n1,2\n", [{"a": "1", "a_2": "2"}], ["a", "a_2"]),                                   # 標題重複
+    ("a,,b\n1,2,3\n", [{"a": "1", "col1": "2", "b": "3"}], ["a", "col1", "b"]),               # 標題空白
+    ("", [], []),
+])
+def test_untidy_csv(tmp_path, content, rows, columns):
+    path = tmp_path / "x.csv"
+    path.write_text(content, encoding="utf-8")
+    assert da.load_table(path) == (rows, columns)
+    da.run_command(f'analyze "{path}"', save_report=False)
+
+
+def test_damaged_excel_gives_a_readable_error(tmp_path):
+    pytest.importorskip("openpyxl")
+    path = tmp_path / "x.xlsx"
+    path.write_bytes(b"not excel")
+    with pytest.raises(ValueError, match="損毀"):
+        da.load_table(path)
+
+
+def test_cell_too_long_for_csv_gives_a_readable_error(tmp_path):
+    path = tmp_path / "x.csv"
+    path.write_text("a,b\n1," + "x" * 200_000 + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="CSV"):
+        da.load_table(path)

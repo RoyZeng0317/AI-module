@@ -14,6 +14,7 @@ mode / memory_store.py 的 JSON / 目標資料夾的 CLAUDE.md)，模型本身�
 現算出來的主旨（見該檔案 session_subject()）。
 """
 
+import os
 import re
 import tkinter as tk
 from pathlib import Path
@@ -34,8 +35,8 @@ from lib.components.session_store import (
 )
 
 # .md 指令定義檔跟這支程式檔不是同一個資料夾：這支在 app/components/，
-# 指令檔在旁邊的 app/command/ 底下
-COMMAND_DIR = Path(__file__).resolve().parent.parent / "command"
+# 指令檔在專案根目錄的 app/command/ 底下（這支程式從 app/ 搬到 lib/ 之後路徑也要跟著改）
+COMMAND_DIR = Path(__file__).resolve().parents[2] / "app" / "command"
 BUILTIN_COMMANDS = {"clear", "model", "memory", "init", "character", "learn", "resume", "chat", "conversations", "see", "data", "image", "control", "cloud"}
 COMMANDS = sorted(BUILTIN_COMMANDS | {p.stem for p in COMMAND_DIR.glob("*.md")})
 
@@ -53,7 +54,7 @@ MAX_FILE_SUGGESTIONS = 12
 PREVIEW_MAX_LINES = 30
 PREVIEW_MAX_CHARS = 2000
 MENTION_PATTERN = re.compile(r"@(\S+)")
-_ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|~[\\/])")
+_ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|~[\\/]" + (")" if os.name == "nt" else "|/)"))   # / 開頭只有 Mac、Linux 算絕對路徑
 
 
 def _is_external_path(token: str) -> bool:

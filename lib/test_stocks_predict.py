@@ -198,16 +198,16 @@ def test_damaged_us_file_is_downloaded_again(tmp_path, monkeypatch):
     good = pd.DataFrame(1.0, index=pd.bdate_range("2026-01-01", "2026-12-18"), columns=sp.US_SYMBOLS)
     needed = pd.Timestamp("2026-12-18")
     text = good.to_csv()
-    monkeypatch.setattr(sp, "download_us", lambda p: Path(p).write_text(text))
+    monkeypatch.setattr(sp, "download_us", lambda p: Path(p).write_text(text, encoding="utf-8"))
     for damaged in ("", "<html>", text.splitlines()[0], text[:-30], "date,SPY\n2026-12-18,1\n"):
-        path.write_text(damaged)
+        path.write_text(damaged, encoding="utf-8")
         assert len(sp.load_us(needed, path)) == len(good)
 
     def offline(path):
         raise OSError("offline")
     monkeypatch.setattr(sp, "download_us", offline)
     assert len(sp.load_us(pd.Timestamp("2026-12-24"), path)) == len(good)   # 離線時先用舊資料
-    path.write_text("")
+    path.write_text("", encoding="utf-8")
     with pytest.raises(SystemExit, match="無法下載美股資料"):
         sp.load_us(needed, path)
 

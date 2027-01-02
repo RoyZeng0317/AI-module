@@ -102,7 +102,7 @@ def test_own_voice_first_then_kokoro_then_hint(tmp_path, monkeypatch):
     assert next(iter(tts._reply_pieces("你好 GUI", d, "auto")))[1] == 24000   # recordings skip English
     monkeypatch.setattr(tts, "_kokoro", lambda: None)
     assert tts._reply_pieces("你好嗎", d, "auto")[0][1] == SAMPLE_RATE       # better with gaps than mute
-    assert "KokoroTTS.py --download" in tts._reply_pieces("你好", tmp_path / "none", "auto")
+    assert "TaiwanTTS.py --download" in tts._reply_pieces("你好", tmp_path / "none", "auto")
 
 
 def test_play_stream_plays_every_piece_in_order(monkeypatch):
@@ -131,6 +131,8 @@ def test_play_stream_stops_quickly_and_reports_synthesis_errors(monkeypatch):
     ("電話0912345678", "電話零九一二三四五六七八"), ("1,250元", "一千二百五十元"), ("1,2,3", "一,二,三"),
     ("14:30開會", "十四點三十分開會"), ("9:05", "九點零五分"), ("8:00", "八點"), ("20%的人", "百分之二十的人"),
     ("-5°C", "零下五度"), ("攝氏-5°C", "攝氏零下五度"), ("氣溫18.5°C", "氣溫十八點五度"), ("2026年12月25日", "二零二六年十二月二十五日"),
-    ("2個人", "兩個人"), ("12個", "十二個"), ("3-5天", "三-五天"), ("A-2", "A-二"), ("沒有數字", "沒有數字")])
+    ("2個人", "兩個人"), ("12個", "十二個"), ("3-5天", "三-五天"), ("A-2", "A-二"), ("沒有數字", "沒有數字"),
+    ("打 1925 或 1995", "打 一九二五 或 一九九五"), ("1925 安心專線", "一九二五 安心專線"), ("1925 和 1995 都有人接聽", "一九二五 和 一九九五 都有人接聽"),
+    ("請打119", "請打一一九"), ("打 110 個包", "打 一百一十 個包"), ("100、110、120", "一百、一百一十、一百二十")])
 def test_numbers_are_read_the_way_people_say_them(written, said):
     assert read_numbers(written) == said

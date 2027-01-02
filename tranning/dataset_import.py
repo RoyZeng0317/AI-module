@@ -63,6 +63,7 @@ Usage:
 
 import argparse
 import json
+import os
 import random
 import re
 import wave
@@ -113,7 +114,7 @@ def collect_pairs(source: Path) -> tuple[list[dict], list[str]]:
     entries = []
     skipped = []
     for path in sorted(source.glob("*.txt")):
-        parsed = split_prompt_reply(path.read_text(encoding="utf-8"))
+        parsed = split_prompt_reply(read_text(path))
         if parsed is None:
             skipped.append(f"{path.name}（格式不符，需要至少 prompt+reply 兩段內容）")
             continue
@@ -138,7 +139,7 @@ def collect_sidecar(source: Path, kind: str) -> tuple[list[dict], list[str]]:
         if not sidecar.exists():
             skipped.append(f"{path.name}（找不到同檔名的 .txt 文字稿）")
             continue
-        text = sidecar.read_text(encoding="utf-8").strip()
+        text = read_text(sidecar).strip()
         if not text:
             skipped.append(f"{path.name}（對應的 .txt 是空的）")
             continue
@@ -197,7 +198,7 @@ def collect_md_chat(source: Path) -> tuple[list[dict], list[str]]:
     entries = []
     skipped = []
     for path in sorted(source.glob("*.md")):
-        parsed = parse_md_chat(path.read_text(encoding="utf-8"))
+        parsed = parse_md_chat(read_text(path))
         if not parsed:
             skipped.append(f"{path.name}（沒有偵測到任何使用者/助理成對內容）")
             continue
@@ -213,39 +214,64 @@ def write_manifest(entries: list[dict], out: Path, val_ratio: float = 0.0, seed:
     val），就只寫一個檔案到 out；否則洗牌後切成 <out 去掉副檔名>_train.json
     / _val.json 兩個檔案。回傳統計摘要（CLI 印出訊息、測試斷言都會用到）。
     """
-    if out.exists():
-        try:
-            existing = json.loads(out.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            existing = []
-        for e in existing:
-            if e not in entries:
-                entries.append(e)
-
-    if val_ratio <= 0 or len(entries) < 2:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
-        return {
-            "total": len(entries), "train_path": str(out), "val_path": None,
-            "train_count": len(entries), "val_count": 0,
-        }
-
-    shuffled = entries[:]
-    random.Random(seed).shuffle(shuffled)
-    n_val = max(1, round(len(shuffled) * val_ratio))
-    n_val = min(n_val, len(shuffled) - 1)  # 至少留 1 筆給 train
-    val_entries = shuffled[:n_val]
-    train_entries = shuffled[n_val:]
-
     train_path = out.with_name(f"{out.stem}_train{out.suffix}")
     val_path = out.with_name(f"{out.stem}_val{out.suffix}")
-    train_path.parent.mkdir(parents=True, exist_ok=True)
-    train_path.write_text(json.dumps(train_entries, ensure_ascii=False, indent=2), encoding="utf-8")
-    val_path.write_text(json.dumps(val_entries, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {
-        "total": len(entries), "train_path": str(train_path), "val_path": str(val_path),
-        "train_count": len(train_entries), "val_count": len(val_entries),
-    }
+    splitting = val_ratio > 0
+    # 之前切好的兩份要保留，而且不能換邊：原本的驗證資料跑進訓練集，成績就不準了
+    old_train = _read_manifest(train_path) if splitting else []
+    old_val = _read_manifest(val_path) if splitting else []
+    seen = {_entry_key(e) for e in old_train + old_val}
+    fresh = []
+    for e in [*entries, *_read_manifest(out)]:
+        if _entry_key(e) not in seen:
+            seen.add(_entry_key(e))
+            fresh.append(e)
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    total = len(old_train) + len(old_val) + len(fresh)
+    if not splitting or total < 2:
+        _write_json(fresh, out)
+        return {"total": len(fresh), "train_path": str(out), "val_path": None,
+                "train_count": len(fresh), "val_count": 0}
+
+    random.Random(seed).shuffle(fresh)
+    n_val = min(max(1, round(total * val_ratio)), total - 1)
+    n_new = min(max(0, n_val - len(old_val)), len(fresh))
+    val_entries, train_entries = old_val + fresh[:n_new], old_train + fresh[n_new:]
+    _write_json(train_entries, train_path)
+    _write_json(val_entries, val_path)
+    return {"total": total, "train_path": str(train_path), "val_path": str(val_path),
+            "train_count": len(train_entries), "val_count": len(val_entries)}
+
+
+def _entry_key(entry) -> str:
+    return json.dumps(entry, ensure_ascii=False, sort_keys=True)
+
+
+def _read_manifest(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:       # 當成空的會把使用者原本的訓練資料整份蓋掉
+        raise ValueError(f"{path} 已經存在但讀不出來，沒有寫入任何東西。請先修好或移走它（{exc}）") from exc
+
+
+def _write_json(data: list[dict], path: Path) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, path)      # 寫到一半當機也不會留下半份檔案
+
+
+def read_text(path: Path) -> str:
+    """一般是 UTF-8；舊版記事本存的中文檔是 cp950，也要讀得出來。"""
+    raw = Path(path).read_bytes()
+    for encoding in ("utf-8-sig", "cp950"):
+        try:
+            return raw.decode(encoding).replace("\r\n", "\n")
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
 
 
 def extract_video_frames(source: Path, out: Path, interval: float = 1.0, image_ext: str = ".jpg") -> dict:
@@ -326,6 +352,9 @@ def main():
 
     if not entries:
         print(f"沒有在 {args.source} 底下找到任何可用的檔案。")
+        for s in skipped:
+            print(f"  - {s}")
+        return
 
     summary = write_manifest(entries, args.out, val_ratio=args.val_ratio, seed=args.seed)
     print(f"共匯入 {summary['total']} 筆")
