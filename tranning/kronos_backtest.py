@@ -415,7 +415,7 @@ def trade(table, pick=PICK, repeats=5000):
         mine = (1 + one["扣成本"]).prod() - 1
         totals[key] = {"每期平均超額": extra.mean(), "超額_低": interval(np.c_[extra, np.ones(len(extra))])[0], "超額_高": interval(np.c_[extra, np.ones(len(extra))])[1],
                        "贏過全部買的期數": int((extra > 0).sum()), "期數": len(one), "累積_扣成本": mine, "累積_全部50檔扣成本": (1 + one["全部50檔"] - COST).prod() - 1,
-                       "累積_全部50檔一直抱著": (1 + one["全部50檔"]).prod() - 1, "比多少比例的亂選好": float((luck < mine).mean()), "前減後": (one["前10檔"] - one["後10檔"]).mean()}
+                       "累積_全部50檔每期換股未扣成本": (1 + one["全部50檔"]).prod() - 1, "比多少比例的亂選好": float((luck < mine).mean()), "前減後": (one["前10檔"] - one["後10檔"]).mean()}
     return rows.drop(columns="隨機"), pd.DataFrame(totals).T.rename_axis("做法").reset_index()
 
 
