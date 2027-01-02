@@ -105,6 +105,7 @@ def test_v2_fixture_cold_warm_api(manifests):
         img.generate(["紅色圓形"],manifests,seed=42)
 
 
+@pytest.mark.skipif(not (ROOT / "lib/img_runs/t2i_shapes/pilot_v1/model.pt").exists(), reason="v1 權重只在本機，不進 git")
 def test_real_v1_exact_png_regression(tmp_path):
     run = ROOT / "lib/img_runs/t2i_shapes/pilot_v1"
     before = hashlib.sha256((run / "model.pt").read_bytes()).hexdigest()
@@ -120,7 +121,8 @@ def test_real_v1_exact_png_regression(tmp_path):
     img._cache.clear()
     before_rng = torch.random.get_rng_state().clone()
     result = img.generate(["紅色圓形"],run,save_to=tmp_path,seed=42)
-    assert result[0].read_bytes() == reference.read_bytes()
+    with Image.open(result[0]) as new, Image.open(reference) as old:   # 比像素：PNG 壓縮結果會隨系統不同
+        assert new.size == old.size and new.tobytes() == old.tobytes()
     assert torch.equal(before_rng,torch.random.get_rng_state())
     assert hashlib.sha256((run / "model.pt").read_bytes()).hexdigest() == before
 

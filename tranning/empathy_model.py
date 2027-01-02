@@ -8,6 +8,7 @@
 訓練見 empathy_data.py；把分數變成回覆見 empathy.py。
 """
 import json
+import logging
 import re
 import sys
 import unicodedata
@@ -106,7 +107,7 @@ def load(out_dir: Path = MODEL_DIR):
         model.load_state_dict({k: v.float() for k, v in state.items()})
     except Exception as exc:  # 壞檔、缺欄位、LFS 指標檔會丟出多種例外
         if (Path(out_dir) / "model.pt").exists():
-            print(f"[empathy] 模型檔無法讀取，已停用情緒判斷：{exc}", file=sys.stderr)
+            logging.getLogger("sinco.empathy").warning("模型檔無法讀取，已停用情緒判斷：%s", exc)
         return None
     return model.eval(), {w: i for i, w in enumerate(words)}
 

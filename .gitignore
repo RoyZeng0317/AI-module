@@ -243,8 +243,16 @@ data/pcb_split/
 
 /lib/stocks_runs/
 
+# 證交所每日行情資料庫（twse_db.py update 可重新下載）
+/data/twse/*.db*
+
 # 照片辨識第一次使用時自動下載的權重（見 web/backend/detector.py）
 /yolo26m.pt
 /yolo26m-cls.pt
 /yolov8m-oiv7.pt
 data/empathy/raw/
+
+# Kronos 回測用的官方程式、權重與中途存檔（可重新下載、重新計算）
+lib/kronos_model/
+output/kronos/work/
+output/kronos/明細.csv

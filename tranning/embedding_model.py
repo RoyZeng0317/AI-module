@@ -13,20 +13,11 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from bpe_tokenizer import BPETokenizer, PAD
+from train_utils import resolve_device as _resolve_device
 
 DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "embed_runs"
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_GPU_MEM_FRACTION = 0.5  # same RTX 4060 8GB headroom cap as transformer_chat.py
-
-
-def _resolve_device(device: str | None = None) -> str:
-    if device is not None:
-        return device
-    if torch.cuda.is_available():
-        return "cuda"
-    if hasattr(torch, "xpu") and torch.xpu.is_available():
-        return "xpu"
-    return "cpu"
 
 
 def _cap_gpu_memory(device: str, fraction: float | None) -> None:

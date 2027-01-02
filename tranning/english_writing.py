@@ -72,6 +72,7 @@ import random
 import re
 
 import calculus_generator as cg  # reuse format_question()/format_problem() for the CLI
+from quiz_topics import pick_topic
 
 
 def _pack(topic: str, topic_zh: str, question: str, steps: list, answer: str, **extra) -> dict:
@@ -504,11 +505,7 @@ def generate_problem(topic: str | None = None, subtype: str | None = None, seed:
     same item back (used by tests and --seed on the CLI).
     """
     rng = random.Random(seed)
-    if topic in (None, "random"):
-        topic = rng.choice(list(GENERATORS))
-    if topic not in GENERATORS:
-        raise ValueError(f"未知主題：{topic!r}，可用選項：{', '.join(GENERATORS)}, random")
-    return GENERATORS[topic](rng, subtype=subtype)
+    return pick_topic(GENERATORS, topic, rng)(rng, subtype=subtype)
 
 
 def check_answer(problem: dict, user_text: str) -> dict:

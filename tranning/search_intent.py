@@ -10,6 +10,7 @@ CPU 就能訓練與推論（單句不到 1 毫秒），不佔顯示卡。
 訓練資料由 search_intent_data.py 產生；人工驗收題在 data/web_search/eval_routing.json。
 """
 import json
+import logging
 import re
 import sys
 import unicodedata
@@ -101,7 +102,7 @@ def load(path: Path = MODEL_PATH):
             bias, threshold = float(data["bias"]), float(data["threshold"])
     except Exception as exc:  # 壞掉的 zip／缺欄位會丟出多種例外
         if Path(path).exists():
-            print(f"[search_intent] 模型檔無法讀取，已停用自動上網判斷：{exc}", file=sys.stderr)
+            logging.getLogger("sinco.search_intent").warning("模型檔無法讀取，已停用自動上網判斷：%s", exc)
         return None
     return (coef, bias, threshold) if coef.shape == (DIM,) else None
 

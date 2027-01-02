@@ -14,13 +14,15 @@ to-do #14 的已知限制、跟 app/components/cli.py 的 switch_character() 一
 還沒做到「一個角色各自獨立聊天 checkpoint」）。
 """
 
-import json
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
+from collections.abc import Callable
+from typing import Any
 
 import persona_chat
 from chats import DEFAULT_OUT_DIR
+from lib.components.character_cards import load_character_cards as read_character_cards
 
 TRANNING_DIR = Path(__file__).resolve().parents[2] / "tranning"
 CHARACTERS_DIR = TRANNING_DIR / "characters"
@@ -36,20 +38,10 @@ WARN = "#c98b3a"
 
 
 def load_character_cards() -> list[dict]:
-    if not CHARACTERS_DIR.exists():
-        return []
-    cards = []
-    for path in sorted(CHARACTERS_DIR.glob("*.json")):
-        try:
-            card = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if card.get("name"):
-            cards.append(card)
-    return cards
+    return read_character_cards(CHARACTERS_DIR)
 
 
-def _build_card_row(parent: tk.Widget, card: dict, on_switch) -> tk.Frame:
+def _build_card_row(parent: tk.Widget, card: dict, on_switch: Callable[[], None]) -> tk.Frame:
     row = tk.Frame(parent, bg=PANEL_BG, bd=1, relief="solid")
 
     tk.Label(row, text=card["name"], bg=PANEL_BG, fg=FG, font=("Segoe UI", 11, "bold"),
@@ -79,7 +71,7 @@ def _build_card_row(parent: tk.Widget, card: dict, on_switch) -> tk.Frame:
     return row
 
 
-def open_character_browser(parent: tk.Tk, conversation) -> tk.Toplevel:
+def open_character_browser(parent: tk.Tk, conversation: Any) -> tk.Toplevel:
     """開啟角色卡瀏覽器視窗，回傳建立好的 Toplevel（方便測試檢查內容/呼叫切換）。"""
     win = tk.Toplevel(parent)
     win.title("sinco 角色卡瀏覽器")
@@ -103,7 +95,7 @@ def open_character_browser(parent: tk.Tk, conversation) -> tk.Toplevel:
     canvas.pack(side="left", fill="both", expand=True)
     scrollbar.pack(side="right", fill="y")
 
-    def switch_to(name: str, out_dir: Path):
+    def switch_to(name: str, out_dir: Path) -> None:
         conversation.set_persona(out_dir, name)
         current_var.set(f"目前人格：{name}")
 

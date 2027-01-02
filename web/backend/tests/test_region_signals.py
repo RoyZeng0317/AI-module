@@ -1,4 +1,5 @@
 """規則契約與反例；不宣稱所在地分類準確度。"""
+from __future__ import annotations  # 只取出部分函式執行，型別註記不需要載入
 import ast
 from pathlib import Path
 from unittest.mock import patch
@@ -92,11 +93,11 @@ def test_public_ipv4_and_ipv6_lookup_boundary(tmp_path, monkeypatch):
 
 
 def test_browser_timezone_failure_and_success():
-    source = Path("web/admin/frontend/src/components/action.py").read_text(encoding="utf-8")
+    source = Path("web/admin/frontend/src/components/ui_chat.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_client_timezone")
     namespace = {}
-    exec(compile(ast.Module(body=[function], type_ignores=[]), "action.py", "exec"), namespace)
+    exec(compile(ast.Module(body=[function], type_ignores=[]), "ui_chat.py", "exec", annotations.compiler_flag), namespace)
     assert namespace["_client_timezone"]() is None  # Intl absent: chat can continue.
     from types import SimpleNamespace
     formatter = SimpleNamespace(resolvedOptions=lambda: SimpleNamespace(timeZone="Asia/Kuala_Lumpur"))

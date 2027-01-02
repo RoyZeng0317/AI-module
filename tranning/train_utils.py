@@ -14,8 +14,13 @@ import os
 import sys
 import time
 from pathlib import Path
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import torch
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    from PIL import Image
 
 
 class EarlyStopper:
@@ -55,7 +60,8 @@ class EarlyStopper:
             model.load_state_dict(self.best_state)
 
 
-def plateau_scheduler(optimizer: torch.optim.Optimizer, factor: float = 0.5, patience: int = 2):
+def plateau_scheduler(optimizer: torch.optim.Optimizer, factor: float = 0.5,
+                      patience: int = 2) -> torch.optim.lr_scheduler.ReduceLROnPlateau:
     """Same ReduceLROnPlateau settings road_sign_train.py / OCR.py /
     speech_to_text.py each independently constructed — backs the learning
     rate off only once validation loss actually stalls, instead of decaying
@@ -65,7 +71,7 @@ def plateau_scheduler(optimizer: torch.optim.Optimizer, factor: float = 0.5, pat
     return torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=factor, patience=patience)
 
 
-def save_torch(data, path) -> None:
+def save_torch(data: object, path: str | Path) -> None:
     """先寫到暫存檔再換上去：訓練到一半關機，也不會把上一份好的權重寫壞。"""
     path = Path(path)
     temporary = path.with_name(path.name + ".tmp")
@@ -123,7 +129,7 @@ def positive_int(text: str) -> int:
     return value
 
 
-def open_image(path: Path):
+def open_image(path: Path) -> "Image.Image":
     """讀成轉正的 PIL 圖片。透明背景當白紙；16 位元依比例換成 8 位元，直接轉換會變成全白。"""
     import numpy as np
     from PIL import Image, ImageOps, UnidentifiedImageError
@@ -146,7 +152,7 @@ def open_image(path: Path):
         return image.copy()
 
 
-def run_cli(main) -> None:
+def run_cli(main: Callable[[], object]) -> None:
     """命令列入口：預期內的錯誤只印一行說明，主控台印不出來的字用 ? 代替。
 
     台灣 Windows 的主控台／重新導向常是 cp950，直接印簡體字會 UnicodeEncodeError，
@@ -207,6 +213,25 @@ def limit_cpu(share: float) -> int:
         pass
     print(f"CPU 最多用 {cores}/{total} 個核心", file=sys.stderr, flush=True)      # 不混進 --json 的輸出
     return cores
+
+
+def resolve_device(device: str | None = None) -> str:
+    """CUDA (NVIDIA) > XPU (Intel Arc, via PyTorch's native `torch.xpu`
+    backend) > CPU. This is what lets a checkpoint trained on today's NVIDIA
+    card also pick up an accelerator automatically on a future machine with
+    an Intel Arc Pro card instead of silently falling back to CPU-only
+    inference there -- `torch.xpu` exists as an attribute on modern PyTorch
+    builds even without any Intel GPU present (confirmed: `hasattr`
+    succeeds, `is_available()` just returns False), so this check is safe to
+    run unconditionally on any machine/build.
+    """
+    if device is not None:
+        return device
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch, "xpu") and torch.xpu.is_available():
+        return "xpu"
+    return "cpu"
 
 
 class GpuLimit:

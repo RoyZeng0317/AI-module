@@ -1,6 +1,7 @@
 """Export actual Python renderer outputs and dynamic sinks for Chromium XSS tests.
 No app startup, model loading, network, or real conversation storage is used.
 """
+from __future__ import annotations  # 只取出部分函式執行，型別註記不需要載入
 import ast, html, json, re, sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,8 +42,14 @@ class Element:
         return f'<{self.tag}{attributes}>{content}{"".join(c.serialize() for c in self.children)}</{self.tag}>'
 
 
+def read_source(path):
+    """action.py 的內容分散在同資料夾的 ui_*.py，檢查時要合起來看。"""
+    parts = [path, *sorted(path.parent.glob("ui_*.py"))] if path.name == "action.py" else [path]
+    return "\n".join(part.read_text(encoding="utf-8") for part in parts)
+
+
 def load_renderer(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = ast.parse(read_source(path))
     names = {"el", "icon_button", "_escape", "_trim_bare_url", "_inline", "_split_table_row", "_is_table_separator",
              "_render_table", "render_markdown", "_draw_detections", "_build_message_element", "_mark_speaking",
              "_render_messages", "_render_command_menu", "_render_history_list", "svg_span"}
@@ -51,7 +58,7 @@ def load_renderer(path):
              isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in n.targets)]
     ns = {"_re": re, "document": SimpleNamespace(createElement=Element), "create_proxy": lambda f:f,
           "_state": {}, "_is_admin": lambda: True, "_close_open_menu":lambda:None, "stop_speaking":lambda:None, "_make_command_pick_handler": lambda i:lambda e:None}
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), ns)
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec", annotations.compiler_flag), ns)
     return ns
 
 

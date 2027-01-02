@@ -41,6 +41,7 @@ import argparse
 import random
 
 import calculus_generator as cg  # reuse format_question()/format_problem()
+from quiz_topics import pick_topic
 
 _NAMES = ["小明", "小華", "小美", "小強", "阿仁", "淑芬", "志偉", "雅婷"]
 _ROOMS = ["廚房", "臥室", "客廳", "書房", "浴室", "花園", "車庫", "陽台"]
@@ -184,11 +185,7 @@ def generate_problem(topic: str | None = None, seed: int | None = None) -> dict:
     tests and by --seed on the CLI); None means a fresh random problem.
     """
     rng = random.Random(seed)
-    if topic in (None, "random"):
-        topic = rng.choice(list(GENERATORS))
-    if topic not in GENERATORS:
-        raise ValueError(f"未知主題：{topic!r}，可用選項：{', '.join(GENERATORS)}, random")
-    return GENERATORS[topic](rng)
+    return pick_topic(GENERATORS, topic, rng)(rng)
 
 
 def main():

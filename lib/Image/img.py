@@ -37,7 +37,7 @@ Usage:
     python img.py --deblur blurry.jpg
 """
 
-import argparse, json, random, sys
+import argparse, hashlib, json, math, random, sys, time, uuid
 from pathlib import Path
 
 import torch, torch.nn as nn, torch.nn.functional as F
@@ -105,16 +105,47 @@ class CondDecoder(draw.Decoder):
         return self.deconv(h)
 
 
+class ResizeCondDecoder(nn.Module):
+    """Opt-in v2: nearest resize then 3x3 convolution; raw sigmoid RGB."""
+
+    def __init__(self, latent_dim: int, image_size: int, cond_dim: int):
+        super().__init__()
+        self.reduced = image_size // 16
+        self.fc = nn.Linear(latent_dim + cond_dim, 256 * self.reduced * self.reduced)
+        layers = []
+        for i, (source, target) in enumerate(zip((256, 128, 64, 32), (128, 64, 32, 3))):
+            layers += [nn.Upsample(scale_factor=2, mode="nearest"), nn.Conv2d(source, target, 3, padding=1)]
+            layers += [nn.Sigmoid()] if i == 3 else [nn.BatchNorm2d(target), nn.ReLU()]
+            if i < 2:
+                layers += [nn.Dropout2d(0.1)]
+        self.deconv = nn.Sequential(*layers)
+
+    def forward(self, z, cond):
+        return self.deconv(self.fc(torch.cat([z, cond], dim=1)).view(-1, 256, self.reduced, self.reduced))
+
+
+def _t2i_contract(decoder_kind="transpose", loss_kind="bce", foreground_weight=4.0, architecture_version=None):
+    if decoder_kind not in ("transpose", "resize_conv") or loss_kind not in ("bce", "foreground_l1"):
+        raise ValueError("unknown decoder_kind or loss_kind")
+    if not math.isfinite(foreground_weight) or foreground_weight < 0:
+        raise ValueError("foreground_weight must be finite and nonnegative")
+    version = 1 if decoder_kind == "transpose" else 2
+    if architecture_version is not None and (type(architecture_version) is not int or architecture_version != version):
+        raise ValueError("unknown or mismatched architecture_version")
+    return version
+
+
 class TextToImageVAE(nn.Module):
     """CVAE: (image, caption) -> mu/logvar; (z, caption) -> image. Generation samples
     z ~ N(0, I) and conditions on a brand-new prompt instead of an encoded image."""
 
-    def __init__(self, vocab: dict, latent_dim: int = LATENT_DIM, image_size: int = IMAGE_SIZE, cond_dim: int = COND_DIM):
+    def __init__(self, vocab: dict, latent_dim: int = LATENT_DIM, image_size: int = IMAGE_SIZE, cond_dim: int = COND_DIM, decoder_kind="transpose"):
         super().__init__()
         self.vocab, self.latent_dim = vocab, latent_dim
         self.text_encoder = CharTextEncoder(vocab, cond_dim)
         self.encoder = CondEncoder(latent_dim, image_size, cond_dim)
-        self.decoder = CondDecoder(latent_dim, image_size, cond_dim)
+        _t2i_contract(decoder_kind)
+        self.decoder = (CondDecoder if decoder_kind == "transpose" else ResizeCondDecoder)(latent_dim, image_size, cond_dim)
 
     def forward(self, x, captions):
         cond = self.text_encoder(captions, x.device)
@@ -123,9 +154,11 @@ class TextToImageVAE(nn.Module):
         return self.decoder(z, cond), mu, logvar
 
     @torch.no_grad()
-    def generate(self, prompts: list[str], device="cpu"):
+    def generate(self, prompts: list[str], device="cpu", seed=None):
         cond = self.text_encoder(prompts, device)
-        z = torch.randn(len(prompts), self.latent_dim, device=device)
+        generator = torch.Generator(device=device)
+        generator.manual_seed(seed) if seed is not None else generator.seed()
+        z = torch.randn(len(prompts), self.latent_dim, device=device, generator=generator)
         return self.decoder(z, cond)
 
 
@@ -287,10 +320,25 @@ def _split(dataset, val_split: float):
     return torch.utils.data.random_split(dataset, [len(dataset) - n_val, n_val], generator=generator)
 
 
-def _vae_loss_fn(beta: float):
+def foreground_l1_loss(recon, target, mu, logvar, beta=1.0, foreground_weight=4.0):
+    """Target-only continuous foreground weights, mean normalized per image."""
+    _t2i_contract(loss_kind="foreground_l1", foreground_weight=foreground_weight)
+    if not math.isfinite(beta) or beta < 0:
+        raise ValueError("beta must be finite and nonnegative")
+    weight = 1 + foreground_weight * (1 - target.detach()).amax(dim=1, keepdim=True)
+    weight = weight / weight.mean((1, 2, 3), keepdim=True)
+    reconstruction = (weight * (recon - target).abs()).sum() / target.size(0)
+    kl = -0.5 * (1 + logvar - mu.square() - logvar.exp()).sum() / target.size(0)
+    return reconstruction + beta * kl, reconstruction, kl
+
+
+def _vae_loss_fn(beta: float, loss_kind="bce", foreground_weight=4.0):
+    _t2i_contract(loss_kind=loss_kind, foreground_weight=foreground_weight)
     def loss_fn(model, inputs, target):
         recon, mu, logvar = model(*inputs)
-        loss, _, _ = draw.vae_loss(recon, target, mu, logvar, beta)
+        loss, reconstruction, kl = (draw.vae_loss(recon, target, mu, logvar, beta) if loss_kind == "bce" else
+                                    foreground_l1_loss(recon, target, mu, logvar, beta, foreground_weight))
+        model._loss_parts = {loss_kind: reconstruction.item(), "kl": kl.item()}
         return loss
     return loss_fn
 
@@ -299,11 +347,13 @@ def _deblur_loss_fn(model, inputs, target):
     return F.l1_loss(model(*inputs), target)
 
 
-def _run_epoch(model, loader, optimizer, loss_fn, device, train_mode: bool):
+def _run_epoch(model, loader, optimizer, loss_fn, device, train_mode: bool, budget=None):
     model.train(train_mode)
-    total, count = 0.0, 0
+    total, count, parts = 0.0, 0, {}
     with torch.set_grad_enabled(train_mode):
         for inputs, target in loader:
+            if budget is not None and (time.monotonic() >= budget["deadline"] or train_mode and budget["steps"] >= budget["max_steps"]):
+                raise InterruptedError("training time/step limit reached")
             if torch.is_tensor(inputs):
                 inputs = (inputs,)
             inputs = tuple(x.to(device) if torch.is_tensor(x) else x for x in inputs)
@@ -311,16 +361,27 @@ def _run_epoch(model, loader, optimizer, loss_fn, device, train_mode: bool):
             if train_mode:
                 optimizer.zero_grad()
             loss = loss_fn(model, inputs, target)
+            if not torch.isfinite(loss):
+                raise FloatingPointError("non-finite loss; training stopped")
             if train_mode:
                 loss.backward()
+                if any(p.grad is not None and not torch.isfinite(p.grad).all() for p in model.parameters()):
+                    raise FloatingPointError("non-finite gradients; training stopped")
+                if budget is not None and time.monotonic() >= budget["deadline"]:
+                    raise InterruptedError("training time limit reached before optimizer step")
                 optimizer.step()
+                if budget is not None:
+                    budget["steps"] += 1
+            for key, value in getattr(model, "_loss_parts", {}).items():
+                parts[key] = parts.get(key, 0.0) + value * target.size(0)
             total += loss.item() * target.size(0)
             count += target.size(0)
+    model._last_epoch_parts = {key: value / count for key, value in parts.items()}
     return total / count
 
 
 def _train(model, train_set, val_set, out_dir: Path, epochs: int, batch_size: int, loss_fn,
-           lr: float, patience: int, device):
+           lr: float, patience: int, device, budget=None):
     train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_set, batch_size=batch_size, shuffle=False)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-5)
@@ -328,8 +389,22 @@ def _train(model, train_set, val_set, out_dir: Path, epochs: int, batch_size: in
 
     best_val, no_improve, history = float("inf"), 0, []
     for epoch in range(1, epochs + 1):
-        train_loss = _run_epoch(model, train_loader, optimizer, loss_fn, device, True)
-        val_loss = _run_epoch(model, val_loader, optimizer, loss_fn, device, False)
+        try:
+            train_loss = _run_epoch(model, train_loader, optimizer, loss_fn, device, True, budget)
+            train_parts = dict(getattr(model, "_last_epoch_parts", {}))
+            val_loss = _run_epoch(model, val_loader, optimizer, loss_fn, device, False, budget)
+        except (InterruptedError, FloatingPointError, RuntimeError, KeyboardInterrupt) as exc:
+            if budget is None:
+                raise
+            budget["stop_reason"] = str(exc)
+            record = {"status": "stopped", "reason": str(exc), "steps": budget["steps"]}
+            (out_dir / "stop.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            (out_dir / "history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
+            with (Path(__file__).resolve().parents[2] / "ErrorLog.md").open("a", encoding="utf-8") as log:
+                log.write(f"\n- 文字生圖訓練停止：{out_dir}；{exc}；未自動重跑。\n")
+            if isinstance(exc, InterruptedError):
+                break
+            raise
         scheduler.step(val_loss)
 
         gap, warning = val_loss - train_loss, ""
@@ -338,7 +413,9 @@ def _train(model, train_set, val_set, out_dir: Path, epochs: int, batch_size: in
         elif history and epoch > 5 and abs(history[-1]["train_loss"] - train_loss) < 1e-4:
             warning = "  [警告：loss 幾乎沒在下降，可能欠擬合或學習率太小]"
         print(f"epoch {epoch:3d}  train={train_loss:.2f}  val={val_loss:.2f}{warning}")
-        history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss})
+        history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss,
+                        **{f"train_{k}": v for k, v in train_parts.items()},
+                        **{f"val_{k}": v for k, v in getattr(model, "_last_epoch_parts", {}).items()}})
 
         if val_loss < best_val:
             best_val, no_improve = val_loss, 0
@@ -346,6 +423,8 @@ def _train(model, train_set, val_set, out_dir: Path, epochs: int, batch_size: in
         else:
             no_improve += 1
             if no_improve >= patience:
+                if budget is not None:
+                    budget["stop_reason"] = "early_stopping"
                 print(f"early stopping：驗證 loss 已經 {patience} 個 epoch 沒有進步")
                 break
 
@@ -355,19 +434,79 @@ def _train(model, train_set, val_set, out_dir: Path, epochs: int, batch_size: in
 
 def train_text_to_image(manifest_path, out_dir=DEFAULT_T2I_DIR, epochs=100, batch_size=16,
                          latent_dim=LATENT_DIM, image_size=IMAGE_SIZE, cond_dim=COND_DIM,
-                         beta=1.0, lr=1e-3, val_split=0.1, patience=15, device=None):
-    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    dataset = CaptionedImageDataset(manifest_path, image_size)
-    vocab = build_vocab([caption for _, caption in dataset.items])
-    train_set, val_set = _split(dataset, val_split)
-
-    model = TextToImageVAE(vocab, latent_dim, image_size, cond_dim).to(device)
+                         beta=1.0, lr=1e-3, val_split=0.1, patience=15, device=None,
+                         val_manifest=None, seed=42, max_seconds=600, max_steps=10000,
+                         decoder_kind="transpose", loss_kind="bce", foreground_weight=4.0):
+    started = time.monotonic()
+    architecture_version = _t2i_contract(decoder_kind, loss_kind, foreground_weight)
+    if any(type(x) is not int or x <= 0 for x in (epochs, batch_size, latent_dim, cond_dim, patience, max_steps, image_size)) or type(seed) is not int:
+        raise ValueError("epochs/batch/dimensions/patience/max_steps must be positive")
+    if image_size < 16 or image_size % 16 or not all(math.isfinite(x) for x in (lr, beta, max_seconds)) or lr <= 0 or beta < 0 or max_seconds <= 0:
+        raise ValueError("invalid image size, learning rate, beta or time limit")
+    if not 0 < val_split < 1:
+        raise ValueError("val_split must be between 0 and 1")
     out_dir = Path(out_dir)
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise FileExistsError(f"refusing to overwrite nonempty training directory: {out_dir}")
+    dataset = CaptionedImageDataset(manifest_path, image_size)
+    if not len(dataset):
+        raise ValueError("empty training manifest")
+    if val_manifest:
+        train_set, val_set = dataset, CaptionedImageDataset(val_manifest, image_size)
+        if not len(val_set) or {p.resolve() for p, _ in train_set.items} & {p.resolve() for p, _ in val_set.items}:
+            raise ValueError("validation must be nonempty and have separate images")
+        captions = [caption for _, caption in train_set.items]
+    else:
+        train_set, val_set = _split(dataset, val_split)
+        captions = [dataset.items[i][1] for i in train_set.indices] if hasattr(train_set, "indices") else [c for _, c in dataset.items]
+    vocab = build_vocab(captions)
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    model = TextToImageVAE(vocab, latent_dim, image_size, cond_dim, decoder_kind).to(device)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "config.json").write_text(json.dumps(
-        {"latent_dim": latent_dim, "image_size": image_size, "cond_dim": cond_dim, "vocab": vocab}, indent=2), encoding="utf-8")
-
-    history = _train(model, train_set, val_set, out_dir, epochs, batch_size, _vae_loss_fn(beta), lr, patience, device)
+    config = {"latent_dim": latent_dim, "image_size": image_size, "cond_dim": cond_dim, "vocab": vocab,
+              "seed": seed, "manifest": str(Path(manifest_path).resolve()),
+              "val_manifest": str(Path(val_manifest).resolve()) if val_manifest else None,
+              "epochs": epochs, "batch_size": batch_size, "lr": lr, "beta": beta,
+              "patience": patience, "max_seconds": max_seconds, "max_steps": max_steps,
+              "schema_version": 1, "architecture_version": architecture_version,
+              "decoder_kind": decoder_kind, "loss_kind": loss_kind, "foreground_weight": foreground_weight,
+              "task": "t2i", "architecture": "TextToImageVAE",
+              "text_encoder": "char_mean", "torch_version": str(torch.__version__),
+              "train_manifest_sha256": hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest(),
+              "dev_manifest_sha256": hashlib.sha256(Path(val_manifest).read_bytes()).hexdigest() if val_manifest else None,
+              "channels": 3, "pixel_range": [0, 1], "loss_reduction": "pixel_sum_per_batch"}
+    (out_dir / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
+    budget = {"deadline": started + max_seconds, "max_steps": max_steps, "steps": 0}
+    cuda = torch.device(device).type == "cuda"
+    if cuda:
+        torch.cuda.synchronize(device)
+        torch.cuda.reset_peak_memory_stats(device)
+    training_started = time.monotonic()
+    status = "completed"
+    try:
+        history = _train(model, train_set, val_set, out_dir, epochs, batch_size,
+                         _vae_loss_fn(beta, loss_kind, foreground_weight), lr, patience, device, budget)
+        status = "stopped" if "stop_reason" in budget else "completed"
+    except BaseException as exc:
+        status = "stopped"
+        budget.setdefault("stop_reason", f"{type(exc).__name__}: {exc}")
+        raise
+    finally:
+        if cuda:
+            torch.cuda.synchronize(device)
+        summary = {"status": status, "stop_reason": budget.get("stop_reason", "epochs_completed"),
+                   "steps": budget["steps"], "device": str(device),
+                   "device_name": torch.cuda.get_device_name(device) if cuda else "cpu",
+                   "training_elapsed_seconds": time.monotonic() - training_started,
+                   "run_elapsed_seconds": time.monotonic() - started,
+                   "cuda_max_memory_allocated_bytes": torch.cuda.max_memory_allocated(device) if cuda else None,
+                   "cuda_max_memory_reserved_bytes": torch.cuda.max_memory_reserved(device) if cuda else None,
+                   "measurement_scope": "PyTorch allocator peaks; not total GPU usage. Time limit is cooperative."}
+        (out_dir / "run_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return model, history
 
 
@@ -408,35 +547,50 @@ _cache: dict = {}
 
 
 def _load(out_dir, cache_key: str, build_fn):
-    key = (str(out_dir), cache_key)
-    if key in _cache:
-        return _cache[key]
     config_path, weights_path = Path(out_dir) / "config.json", Path(out_dir) / "model.pt"
     if not (config_path.exists() and weights_path.exists()):
         return None
+    key = (str(Path(out_dir).resolve()), cache_key, hashlib.sha256(config_path.read_bytes() + weights_path.read_bytes()).hexdigest())
+    if key in _cache:
+        return _cache[key]
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    model = build_fn(config)
+    if cache_key == "t2i" and (config.get("task", "t2i") != "t2i" or config.get("architecture", "TextToImageVAE") != "TextToImageVAE"):
+        raise ValueError("incompatible text-to-image checkpoint")
+    if cache_key == "t2i":
+        _t2i_contract(config.get("decoder_kind", "transpose"), config.get("loss_kind", "bce"),
+                      config.get("foreground_weight", 4.0), config.get("architecture_version", 1))
+    with torch.random.fork_rng(devices=[]):
+        model = build_fn(config)
     model.load_state_dict(torch.load(weights_path, map_location="cpu"))
     model.eval()
     _cache[key] = (model, config)
     return _cache[key]
 
 
-def generate(prompts: list[str], out_dir=DEFAULT_T2I_DIR, save_to=None) -> list[Path]:
-    """Sample images from text prompts. [] + a printed message if no checkpoint yet."""
-    loaded = _load(out_dir, "t2i", lambda c: TextToImageVAE(c["vocab"], c["latent_dim"], c["image_size"], c["cond_dim"]))
+def generate(prompts: list[str], out_dir=DEFAULT_T2I_DIR, save_to=None, seed=None) -> list[Path]:
+    """Save raw model samples and provenance in a fresh directory; no drawing fallback."""
+    loaded = _load(out_dir, "t2i", lambda c: TextToImageVAE(c["vocab"], c["latent_dim"], c["image_size"], c["cond_dim"], c.get("decoder_kind", "transpose")))
     if loaded is None:
         print("文字生圖模型尚未訓練，請先提供圖片+文字說明的 manifest 並執行 --train-t2i 進行訓練。")
         return []
-    model, _ = loaded
-    save_to = Path(save_to) if save_to else Path(out_dir) / "samples"
-    save_to.mkdir(parents=True, exist_ok=True)
-
-    paths = []
-    for i, image in enumerate(model.generate(prompts)):
-        path = save_to / f"sample_{i:03d}.png"
+    if not prompts or any(not isinstance(p, str) or not p.strip() for p in prompts):
+        raise ValueError("prompts must contain nonempty text")
+    model, config = loaded
+    seed = random.SystemRandom().randrange(2**63) if seed is None else seed
+    root = Path(save_to) if save_to else Path(out_dir) / "samples"
+    sample_dir = root / ("sample_" + uuid.uuid4().hex)
+    sample_dir.mkdir(parents=True, exist_ok=False)
+    paths, records = [], []
+    checkpoint = Path(out_dir).resolve() / "model.pt"
+    identity = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    for i, image in enumerate(model.generate(prompts, seed=seed)):
+        path = sample_dir / f"sample_{i:03d}.png"
         transforms.ToPILImage()(image).save(path)
         paths.append(path)
+        records.append({"image": path.name, "caption": prompts[i], "prompt": prompts[i], "seed": seed,
+                        "batch_index": i, "batch_prompts": prompts, "checkpoint": str(checkpoint),
+                        "checkpoint_sha256": identity, "model_config": config})
+    (sample_dir / "samples.json").write_text(json.dumps({"checkpoint": str(checkpoint), "checkpoint_sha256": identity, "config": config, "seed": seed, "samples": records}, ensure_ascii=False, indent=2), encoding="utf-8")
     return paths
 
 
@@ -488,10 +642,24 @@ def main():
     parser.add_argument("--out-dir", type=Path, default=None)
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--val-manifest", type=Path)
+    parser.add_argument("--latent-dim", type=int, default=LATENT_DIM)
+    parser.add_argument("--image-size", type=int, default=IMAGE_SIZE)
+    parser.add_argument("--cond-dim", type=int, default=COND_DIM)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--beta", type=float, default=1.0)
+    parser.add_argument("--decoder-kind", choices=("transpose", "resize_conv"), default="transpose")
+    parser.add_argument("--loss-kind", choices=("bce", "foreground_l1"), default="bce")
+    parser.add_argument("--foreground-weight", type=float, default=4.0)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--patience", type=int, default=15)
+    parser.add_argument("--max-seconds", type=float, default=600)
+    parser.add_argument("--max-steps", type=int, default=10000)
+    parser.add_argument("--save-to", type=Path)
     args = parser.parse_args()
 
     if args.generate:
-        for path in generate(args.generate, out_dir=args.out_dir or DEFAULT_T2I_DIR):
+        for path in generate(args.generate, out_dir=args.out_dir or DEFAULT_T2I_DIR, seed=args.seed, save_to=args.save_to):
             print(f"寫入：{path}")
     elif args.edit:
         path = edit(args.edit[0], args.edit[1], out_dir=args.out_dir or DEFAULT_EDIT_DIR)
@@ -502,7 +670,11 @@ def main():
         if path:
             print(f"寫入：{path}")
     elif args.train_t2i:
-        train_text_to_image(args.train_t2i, out_dir=args.out_dir or DEFAULT_T2I_DIR, epochs=args.epochs, batch_size=args.batch_size)
+        train_text_to_image(args.train_t2i, out_dir=args.out_dir or DEFAULT_T2I_DIR, epochs=args.epochs, batch_size=args.batch_size,
+                            val_manifest=args.val_manifest, latent_dim=args.latent_dim, image_size=args.image_size,
+                            cond_dim=args.cond_dim, lr=args.lr, beta=args.beta, seed=args.seed, patience=args.patience,
+                            max_seconds=args.max_seconds, max_steps=args.max_steps, decoder_kind=args.decoder_kind,
+                            loss_kind=args.loss_kind, foreground_weight=args.foreground_weight)
     elif args.train_edit:
         train_editor(args.train_edit, out_dir=args.out_dir or DEFAULT_EDIT_DIR, epochs=args.epochs, batch_size=args.batch_size)
     elif args.train_deblur:

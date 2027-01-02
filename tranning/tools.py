@@ -88,6 +88,7 @@ memory-bounded on purpose, since a runaway fetch is the easy way to make a
 """
 
 import json
+import logging
 import os
 import re
 import sys
@@ -96,6 +97,10 @@ from datetime import datetime, timedelta
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # 執行時才在函式裡載入，這裡只給型別檢查用
+    import numpy as np
 
 import requests
 from bs4 import BeautifulSoup
@@ -122,33 +127,18 @@ else:
 _PAIRS_PATH = _PROJECT_ROOT / "data" / "dialogue" / "pairs.json"
 _WEB_BACKEND_DIR = _PROJECT_ROOT / "web" / "backend"
 _LIB_DIR = _PROJECT_ROOT / "lib"
+from reply_language import _CJK_RE, _bilingual, _detect_lang
+from quiz_requests import (
+    _calculus_topic_if_requested, _english_writing_topic_if_requested, _is_solve_last_request,
+    _logic_topic_if_requested, _math_word_problem_topic_if_requested, _quiz_domain_label,
+    _writing_submission_if_requested,
+)
+from youtube_lookup import _video_query_if_requested, youtube_search
 
 WEATHER_TIMEOUT = 6
 SEARCH_TIMEOUT = 6
 MAX_PAGE_BYTES = 2 * 1024 * 1024  # stop reading a page past 2MB
 PAGE_FETCH_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; sinco-bot/1.0)"}
-
-# --- reply language: 依提問語言（繁體中文／美式英文）輸出 -------------------
-# route_reply() 這裡組出來的固定字串（天氣/圖片/影片/搜尋查無結果等）過去
-# 一律寫死繁體中文，使用者用英文提問（_SEARCH_PATTERNS／_IMAGE_PREFIXES／
-# _YOUTUBE_REQUEST_HINTS 本來就有收英文句型，只是回覆內容沒有跟著切換）時
-# 答非所問。這裡只是粗略啟發式（含中文字就當中文、否則含英文字母就當英文，
-# 兩者都沒有預設中文），不是真正的語言偵測模型——但夠用來決定下面這些
-# 「sinco 自己組的句子」要用哪個語言版本；外部資料源本身回傳的內容（例如
-# 台股行情、微積分出題內容）不在這次調整範圍內，見各自呼叫處的說明。
-_CJK_RE = re.compile(r"[一-鿿㐀-䶿]")
-
-
-def _detect_lang(message: str) -> str:
-    if _CJK_RE.search(message):
-        return "zh"
-    if re.search(r"[A-Za-z]", message):
-        return "en"
-    return "zh"
-
-
-def _bilingual(lang: str, zh: str, en: str) -> str:
-    return en if lang == "en" else zh
 
 
 # 「下雨／氣溫／幾度」要帶今明後天才算天氣，避免「下雨的時候好想睡」「水幾度會滾」誤觸發
@@ -223,93 +213,6 @@ def _is_known_trained_prompt(message: str) -> bool:
     normalized = message.strip().lower()
     return any(p.get("prompt", "").strip().lower() == normalized for p in pairs)
 
-# --- quiz: "出一題..." request verbs shared by calculus / math word problem
-# / logic reasoning topic detectors below — needs BOTH one of these verbs
-# AND a subject-matter keyword, same two-part shape as the weather/search
-# patterns above (a bare mention of "微積分"/"數學"/"邏輯" with no request
-# verb, e.g. "我要交微積分作業", should NOT fire).
-_QUIZ_REQUEST_HINTS = (
-    "出一題", "出題", "來一題", "考我", "給我一題", "出个题",
-    "quiz me", "give me a problem", "practice",
-)
-# checked in this order: specific subtopic keywords first, generic "微積分"
-# last — "積分" is a literal substring of "微積分" (微/積/分), so if the
-# generic phrase were stripped out of the message *after* checking "積分"
-# instead of before, "出一題微積分" (no explicit subtopic) would always be
-# misread as an integral-only request instead of "pick any of the three".
-_CALCULUS_TOPIC_KEYWORDS = (
-    ("導數", "derivative"), ("求導", "derivative"), ("differentiate", "derivative"),
-    ("極限", "limit"), ("limit", "limit"),
-    ("微分", "derivative"), ("derivative", "derivative"),
-    ("積分", "integral"), ("integral", "integral"), ("integrate", "integral"),
-)
-
-# 數學應用題：同 calculus 的「先查子主題關鍵字，再查通用詞」順序與理由
-_MATH_WORD_PROBLEM_TOPIC_KEYWORDS = (
-    ("單位換算", "unit_conversion"), ("換算", "unit_conversion"), ("unit conversion", "unit_conversion"),
-    ("比例", "ratio"), ("百分比", "ratio"), ("折扣", "ratio"), ("打折", "ratio"), ("單價", "ratio"),
-    ("percentage", "ratio"), ("ratio", "ratio"), ("discount", "ratio"),
-    ("加減乘除", "arithmetic"), ("四則運算", "arithmetic"), ("加減法", "arithmetic"), ("乘除法", "arithmetic"),
-    ("arithmetic", "arithmetic"),
-)
-_MATH_WORD_PROBLEM_GENERIC_HINTS = ("應用題", "數學題", "數學", "math problem", "math")
-
-# 邏輯推理：同上，子主題優先於通用詞
-_LOGIC_TOPIC_KEYWORDS = (
-    ("空間", "spatial"), ("方位", "spatial"), ("spatial", "spatial"),
-    ("演繹", "deduction"), ("三段論", "deduction"), ("deduction", "deduction"),
-    ("比較", "comparison"), ("排序", "comparison"), ("comparison", "comparison"),
-)
-_LOGIC_GENERIC_HINTS = ("邏輯", "推理", "logic", "reasoning")
-
-# 英文寫作：同上，子主題優先於通用詞。通用詞刻意只放「英文寫作」/「英文」
-# （不是「文法」/「作文」這些具體子主題關鍵字本身），否則先把「英文」從
-# 「英文文法」裡挖掉會連子主題關鍵字一起清空，永遠比對不到 grammar/vocabulary
-# ——跟 calculus 先處理「微積分」整體再比對「積分」子字串是同一種順序考量。
-_ENGLISH_WRITING_TOPIC_KEYWORDS = (
-    ("倒裝", "grammar"), ("假設語氣", "grammar"), ("分詞構句", "grammar"), ("關係子句", "grammar"),
-    ("分裂句", "grammar"), ("強調句", "grammar"), ("文法", "grammar"),
-    ("inversion", "grammar"), ("subjunctive", "grammar"), ("participle", "grammar"),
-    ("relative clause", "grammar"), ("cleft", "grammar"), ("grammar", "grammar"),
-    ("學術詞彙", "vocabulary"), ("搭配詞", "vocabulary"), ("慣用語", "vocabulary"), ("詞彙", "vocabulary"),
-    ("collocation", "vocabulary"), ("idiom", "vocabulary"), ("vocabulary", "vocabulary"),
-    ("作文", "essay"), ("寫作", "essay"), ("essay", "essay"), ("writing", "essay"),
-)
-_ENGLISH_WRITING_GENERIC_HINTS = ("英文寫作", "英文", "english writing", "english")
-
-# --- calculus / math / logic / english_writing: reveal the previously posed
-# quiz ("解題") ---------------------------------------------------------
-_SOLVE_LAST_HINTS = {
-    "解題", "解答案", "公佈答案", "看答案", "揭曉答案", "解答",
-    "show answer", "reveal answer", "solve it",
-}
-
-# --- english_writing only: grade the user's OWN submitted answer ("批改") --
-# 跟 "解題"（公佈 sinco 自己的參考答案）不同，這裡是使用者自己打出答案，
-# 交給 english_writing.check_answer() 做規則式（非模型）批改。最長的前綴
-# 排最前面比對，避免「批改」這個最短前綴搶先吃掉「批改我的答案」這種更長
-# 的句子（跟 _video_query_if_requested() 處理 hint 詞的長度排序是同一個
-# 理由）。
-_WRITING_CHECK_PREFIXES = (
-    "批改我的答案", "批改我的作文", "批改：", "批改:", "批改",
-    "check my writing", "check my answer", "grade my answer",
-)
-
-
-def _writing_submission_if_requested(message: str) -> str | None:
-    """None unless `message` starts with a "批改"/"check my answer" prefix —
-    returns the submitted answer text after the prefix (colon/space
-    stripped), or "" if the prefix matched with nothing after it (caller
-    asks the user to include their answer rather than silently treating an
-    empty submission as wrong).
-    """
-    text = message.strip()
-    lower = text.lower()
-    for prefix in sorted(_WRITING_CHECK_PREFIXES, key=len, reverse=True):
-        if lower.startswith(prefix.lower()):
-            return text[len(prefix):].strip(" :：\n")
-    return None
-
 
 # module-level "last quiz question" cache — shared by all four quiz domains
 # (calculus / math word problem / logic reasoning / english_writing) so a
@@ -322,100 +225,6 @@ def _writing_submission_if_requested(message: str) -> str | None:
 # object through chats.py's otherwise-stateless
 # smart_reply_traced()/route_reply() call chain.
 _last_quiz_problem: dict | None = None
-
-
-def _calculus_topic_if_requested(message: str) -> str | None:
-    """None unless the message both (a) reads as a "quiz me" request and
-    (b) names a calculus topic — returns "derivative"/"integral"/"limit"
-    for an explicit subtopic, or "random" for a generic "微積分"/"calculus"
-    mention with no subtopic (calculus_generator.generate_problem() then
-    picks one at call time).
-    """
-    text = message.strip().lower()
-    if not any(hint in text for hint in _QUIZ_REQUEST_HINTS):
-        return None
-
-    remaining = text.replace("微積分", "").replace("calculus", "")
-    mentioned_generic = remaining != text
-    for keyword, topic in _CALCULUS_TOPIC_KEYWORDS:
-        if keyword in remaining:
-            return topic
-    return "random" if mentioned_generic else None
-
-
-def _math_word_problem_topic_if_requested(message: str) -> str | None:
-    """Same shape as _calculus_topic_if_requested() but for
-    word_problem_generator.py's topics ("arithmetic"/"unit_conversion"/
-    "ratio"/"random")."""
-    text = message.strip().lower()
-    if not any(hint in text for hint in _QUIZ_REQUEST_HINTS):
-        return None
-
-    remaining = text
-    for generic in _MATH_WORD_PROBLEM_GENERIC_HINTS:
-        remaining = remaining.replace(generic, "")
-    mentioned_generic = remaining != text
-    for keyword, topic in _MATH_WORD_PROBLEM_TOPIC_KEYWORDS:
-        if keyword in remaining:
-            return topic
-    return "random" if mentioned_generic else None
-
-
-def _quiz_domain_label(topic: str) -> str:
-    """Map a generated problem's "topic" key back to which of the four
-    generator modules produced it, for building a heading that actually
-    names the right subject (format_question()/format_problem() default to
-    calculus-flavoured wording — see calculus_generator.py's docstring on
-    those two functions — which is wrong for the other three domains)."""
-    if topic in calculus_generator.GENERATORS:
-        return "微積分"
-    if topic in word_problem_generator.GENERATORS:
-        return "數學應用題"
-    if topic in logic_reasoning_generator.GENERATORS:
-        return "邏輯推理"
-    if topic in english_writing.GENERATORS:
-        return "英文寫作"
-    return "題目"  # should be unreachable — every generator's topic is one of the above
-
-
-def _english_writing_topic_if_requested(message: str) -> str | None:
-    """Same shape as _calculus_topic_if_requested() but for
-    english_writing.py's topics ("grammar"/"vocabulary"/"essay"/"random")."""
-    text = message.strip().lower()
-    if not any(hint in text for hint in _QUIZ_REQUEST_HINTS):
-        return None
-
-    remaining = text
-    for generic in _ENGLISH_WRITING_GENERIC_HINTS:
-        remaining = remaining.replace(generic, "")
-    mentioned_generic = remaining != text
-    for keyword, topic in _ENGLISH_WRITING_TOPIC_KEYWORDS:
-        if keyword in remaining:
-            return topic
-    return "random" if mentioned_generic else None
-
-
-def _logic_topic_if_requested(message: str) -> str | None:
-    """Same shape as _calculus_topic_if_requested() but for
-    logic_reasoning_generator.py's topics ("spatial"/"deduction"/
-    "comparison"/"random")."""
-    text = message.strip().lower()
-    if not any(hint in text for hint in _QUIZ_REQUEST_HINTS):
-        return None
-
-    remaining = text
-    for generic in _LOGIC_GENERIC_HINTS:
-        remaining = remaining.replace(generic, "")
-    mentioned_generic = remaining != text
-    for keyword, topic in _LOGIC_TOPIC_KEYWORDS:
-        if keyword in remaining:
-            return topic
-    return "random" if mentioned_generic else None
-
-
-def _is_solve_last_request(message: str) -> bool:
-    normalized = message.strip().strip("。！？!?").lower()
-    return normalized in {h.lower() for h in _SOLVE_LAST_HINTS}
 
 
 def get_weather(location: str, lang: str = "zh") -> str:
@@ -601,7 +410,7 @@ def _technical_definition(message: str, lang: str) -> tuple[str, str] | None:
     return "本機已審核詞條（來源核對 2026-10-18），非本輪即時搜尋", _with_source(text + "\n" + label, url)
 
 
-def _with_source(text: str, url) -> str:
+def _with_source(text: str, url: str | None) -> str:
     link = source_link(url)
     return f"{text}\n{link}" if link else text
 
@@ -743,7 +552,7 @@ def _read_the_web(question: str, lang: str) -> str | None:
     try:
         text, _ = web_answer.answer(question, lang=lang)
     except Exception as exc:  # 外部網頁格式不可預期，不能讓聊天中斷
-        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        logging.getLogger("sinco.web_answer").warning("%s: %s", type(exc).__name__, exc)
         text = None
     return text or general_web_search(question, lang=lang)
 
@@ -755,7 +564,7 @@ def _with_more_sources(result: str, source: str, question: str, lang: str) -> st
     try:
         return web_answer.add_sources(result, question, lang)
     except Exception as exc:  # 補來源失敗不影響已經查到的答案
-        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        logging.getLogger("sinco.web_answer").warning("%s: %s", type(exc).__name__, exc)
         return result
 
 
@@ -812,7 +621,7 @@ def _image_source_if_requested(message: str) -> str | None:
     return None
 
 
-def _load_image_bgr(source: str, lang: str = "zh"):
+def _load_image_bgr(source: str, lang: str = "zh") -> "tuple[np.ndarray | None, str | None]":
     """回傳 (image, error)：image 是 cv2 讀進來的 BGR ndarray，成功時
     error 是 None；失敗時 image 是 None、error 是給使用者看的訊息（依 `lang`
     輸出繁體中文或英文）。本機路徑跟 http(s) 網址都支援——網址的部分只下載
@@ -882,113 +691,6 @@ def recognize_image(source: str, lang: str = "zh") -> str:
         return f"Detected {len(detections)} object(s): {items}"
     items = "、".join(f'{d.get("name", d["label"])}（信心度 {d["confidence"]:.0%}）' for d in detections[:10])
     return f"偵測到 {len(detections)} 個物件：{items}"
-
-
-# --- video search: "找...的影片" / "搜尋影片 X" / "YouTube 搜尋 X" ------------
-# 直接發送請求到 YouTube 搜尋結果頁——實測過會擋自動化請求的是百度百科
-# （403＋JS 驗證碼，見上方 wikipedia_search() 旁的教訓），YouTube 搜尋結果頁
-# 沒有這層阻擋，一般 requests.get() 就能拿到 200＋內嵌的 ytInitialData JSON，
-# 一樣是純資料擷取，不是呼叫任何 AI 摘要服務，符合 Rule 06。
-YOUTUBE_TIMEOUT = 10
-_YOUTUBE_KEYWORD = re.compile(r"影片|視頻|video|youtube", re.IGNORECASE)
-_YOUTUBE_REQUEST_HINTS = ("找", "搜尋", "查一下", "查詢", "search", "find")
-_YOUTUBE_INITIAL_DATA = re.compile(r"var ytInitialData = (\{.*?\});</script>")
-
-
-def _video_query_if_requested(message: str) -> str | None:
-    """None unless the message both (a) reads as a "find/search" request and
-    (b) mentions 影片/視頻/video/youtube——同一種「兩件事都要有」的兩段式判斷
-    （同上方天氣/微積分/圖片的設計），避免「我剛看了一部很好看的電影」這種
-    沒有搜尋意圖的句子被誤判。找到就把 hint 詞跟關鍵字都剝掉，剩下的當查詢字。
-    """
-    text = message.strip()
-    lower = text.lower()
-    if not _YOUTUBE_KEYWORD.search(text):
-        return None
-    if not any(hint in lower for hint in _YOUTUBE_REQUEST_HINTS):
-        return None
-
-    query = text
-    for hint in sorted(_YOUTUBE_REQUEST_HINTS, key=len, reverse=True):
-        query = re.sub(re.escape(hint), "", query, flags=re.IGNORECASE)
-    query = _YOUTUBE_KEYWORD.sub("", query)
-    query = query.strip(" 的:：")
-    return query or None
-
-
-def _youtube_result_text(video: dict, lang: str = "zh") -> str:
-    title = "".join(r.get("text", "") for r in video.get("title", {}).get("runs", []))
-    channel = "".join(
-        r.get("text", "")
-        for r in video.get("ownerText", {}).get("runs", []) or video.get("longBylineText", {}).get("runs", [])
-    )
-    duration = video.get("lengthText", {}).get("simpleText", _bilingual(lang, "直播/未知長度", "live/unknown length"))
-    views = (video.get("viewCountText") or video.get("shortViewCountText") or {}).get("simpleText", "")
-    snippets = video.get("detailedMetadataSnippets") or []
-    summary = "".join(r.get("text", "") for r in snippets[0].get("snippetText", {}).get("runs", [])) if snippets else ""
-    url = f"https://www.youtube.com/watch?v={video.get('videoId')}"
-
-    line = f"《{title}》（{channel}，{duration}"
-    if views:
-        line += f"，{views}"
-    line += "）"
-    if summary:
-        line += f"\n{_bilingual(lang, '重點', 'Summary')}：{summary}"
-    # 連結單獨佔一行、不跟標籤黏在同一行文字裡混排其他內容——跟
-    # general_web_search() 同一個理由：那一行只有純網址，點開時才會取得
-    # 完整 URL，不會被前後文字截斷。
-    line += f"\n{url}"
-    return line
-
-
-def youtube_search(query: str, max_results: int = 3, lang: str = "zh") -> str | None:
-    """搜尋 YouTube，回傳前 `max_results` 部影片的整理結果（標題／頻道／長度／
-    觀看次數／連結，有簡介片段的話也一併附上；`lang` 決定標籤文字用繁體中文
-    還是英文）。找不到結果或請求失敗回傳 None，交由呼叫端（route_reply()）
-    決定要顯示什麼訊息。
-    """
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-        "Accept-Language": "zh-TW,zh;q=0.9",
-    }
-    try:
-        resp = requests.get(
-            "https://www.youtube.com/results",
-            params={"search_query": query},
-            headers=headers,
-            timeout=YOUTUBE_TIMEOUT,
-        )
-        resp.raise_for_status()
-    except requests.RequestException:
-        return None
-
-    match = _YOUTUBE_INITIAL_DATA.search(resp.text)
-    if not match:
-        return None
-    try:
-        data = json.loads(match.group(1))
-    except json.JSONDecodeError:
-        return None
-
-    videos: list[dict] = []
-
-    def walk(node):
-        if len(videos) >= max_results:
-            return
-        if isinstance(node, dict):
-            if "videoRenderer" in node:
-                videos.append(node["videoRenderer"])
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(data)
-    if not videos:
-        return None
-    return "\n\n".join(_youtube_result_text(v, lang=lang) for v in videos[:max_results])
 
 
 _WEATHER_NOISE = re.compile(
@@ -1129,6 +831,162 @@ def web_fallback(message: str, history: list[tuple[str, str]] | None = None) -> 
         "This needs an online lookup, but I could not find reliable results. The connection may be down. Try other words, or type 'search' and a topic.")
 
 
+def _command_reply(message: str, lang: str) -> tuple[str, str] | None:
+    """白名單終端機指令；像是要執行指令、但不在白名單時明確拒絕。公開版不會呼叫這裡。"""
+    command_key = terminal_exec.detect_command(message)
+    if command_key is not None:
+        argv, _timeout = terminal_exec.WHITELISTED_COMMANDS[command_key]
+        cmd_display = " ".join(argv)
+        reason = (f'偵測到指令執行請求，比對到白名單指令「{command_key}」'
+                   f'（固定內建指令，非使用者輸入直接執行），實際執行 `{cmd_display}`')
+        returncode, stdout, stderr = terminal_exec.run_command(command_key)
+        if returncode is None:
+            return reason, _bilingual(lang, f"指令執行失敗：{stderr}", f"Command execution failed: {stderr}")
+        body = stdout.strip() or _bilingual(lang, "（沒有任何輸出）", "(no output)")
+        reply = f"```\n{body}\n```"
+        if returncode != 0:
+            reply += "\n" + _bilingual(lang, f"（結束碼 {returncode}，指令可能執行失敗）",
+                                        f"(exit code {returncode}, the command may have failed)")
+        if stderr.strip():
+            reply += f"\n{_bilingual(lang, '錯誤輸出', 'stderr')}：\n```\n{stderr.strip()}\n```"
+        return reason, reply
+
+    if terminal_exec.looks_like_execution_request(message):
+        reason = "偵測到指令執行請求，但沒有比對到白名單裡的任何指令"
+        available = "、".join(sorted(terminal_exec.WHITELISTED_COMMANDS))
+        reply = _bilingual(
+            lang,
+            f"這個指令不在白名單內，基於安全考量已拒絕執行。目前可用的白名單指令：{available}。",
+            f"That command isn't whitelisted, so it was refused for safety. Available commands: {available}.",
+        )
+        return reason, reply
+    return None
+
+
+# 依序比對：（判斷主題的函式, 出題模組, 標題用的名稱, 請求名稱, 怎麼產生）
+_QUIZ_DOMAINS = (
+    (_calculus_topic_if_requested, calculus_generator, "微積分", "出題請求",
+     "calculus_generator 即時運算產生新題目（sympy，非模型記憶）"),
+    (_math_word_problem_topic_if_requested, word_problem_generator, "數學應用題", "數學應用題出題請求",
+     "word_problem_generator 即時運算產生新題目（純 Python 算術，非模型記憶）"),
+    (_logic_topic_if_requested, logic_reasoning_generator, "邏輯推理", "邏輯推理出題請求",
+     "logic_reasoning_generator 即時規則推理產生新題目（決定性規則評估，非模型記憶）"),
+    (_english_writing_topic_if_requested, english_writing, "英文寫作", "英文寫作出題請求",
+     "english_writing 產生題目（規則式題庫，非模型記憶）"),
+)
+
+
+def _quiz_reply(message: str, lang: str) -> tuple[str, str] | None:
+    """公佈上一題答案、批改、出題，或解使用者自己打的微積分題。"""
+    global _last_quiz_problem
+
+    if _is_solve_last_request(message):
+        if _last_quiz_problem is None:
+            reason = "偵測到「解題」請求，但目前沒有已出的題目"
+            return reason, "目前還沒有出過題目，請先輸入「出一題微積分／數學／邏輯／英文」之類的指令。"
+        reason = f'偵測到「解題」請求，公佈上一題答案，主題「{_last_quiz_problem["topic_zh"]}」'
+        heading = f'sinco {_quiz_domain_label(_last_quiz_problem["topic"])}出題：{_last_quiz_problem["topic_zh"]}'
+        return reason, calculus_generator.format_problem(_last_quiz_problem, heading=heading)
+
+    writing_submission = _writing_submission_if_requested(message)
+    if writing_submission is not None:
+        if _last_quiz_problem is None or _last_quiz_problem.get("topic") not in english_writing.GENERATORS:
+            reason = "偵測到批改請求，但目前沒有正在進行的英文寫作題目"
+            return reason, _bilingual(
+                lang,
+                "目前沒有正在進行的英文寫作題目，請先輸入「出一題英文文法／詞彙／作文」。",
+                'There is no English-writing question in progress. Try "quiz me on grammar/vocabulary/essay" first.',
+            )
+        if not writing_submission:
+            reason = "偵測到批改請求，但沒有附上要批改的答案內容"
+            return reason, _bilingual(
+                lang, "請在「批改：」後面附上你的答案內容。",
+                'Please include your answer text after "check my answer:".',
+            )
+        result = english_writing.check_answer(_last_quiz_problem, writing_submission)
+        reason = (
+            f'偵測到批改請求，主題「{_last_quiz_problem["topic_zh"]}」，'
+            f'呼叫 english_writing 規則式檢查使用者提交的答案（非模型評分）'
+        )
+        return reason, english_writing.format_feedback(result)
+
+    for topic_if_requested, generator, label, asked, how in _QUIZ_DOMAINS:
+        topic = topic_if_requested(message)
+        if topic is None:
+            continue
+        problem = generator.generate_problem(topic=topic)
+        _last_quiz_problem = problem
+        reason = f'偵測到{asked}，主題「{problem["topic_zh"]}」，呼叫 {how}'
+        return reason, calculus_generator.format_question(problem, heading=f'sinco {label}出題：{problem["topic_zh"]}')
+
+    try:
+        solved = calculus_solver.parse_and_solve(message)
+    except calculus_solver.SolveError as exc:
+        reason = "偵測到解題請求，但 sympy 無法求出封閉形式的解"
+        return reason, _bilingual(
+            lang,
+            f"看得懂這題，但 sinco（sympy）目前算不出封閉形式的解：{exc}。可以換一題試試。",
+            f"I understood the problem, but sinco (sympy) couldn't find a closed-form solution: {exc}. Try a different one.",
+        )
+    if solved is not None:
+        _last_quiz_problem = solved
+        reason = f'偵測到自由輸入的解題請求，主題「{solved["topic_zh"]}」，呼叫 calculus_solver 解析並用 sympy 計算'
+        return reason, calculus_generator.format_problem(solved, heading=f"sinco 解題：{solved['topic_zh']}")
+    return None
+
+
+def _knowledge_reply(message: str, search_message: str, lang: str, public: bool) -> tuple[str, str] | None:
+    """最後一步：名詞解釋、明確的搜尋句型，以及「你知道 X 嗎」這類問法。"""
+    if _ABOUT_THIS_CHAT.search(message):
+        return None
+    stripped_message = _strip_leading_filler(search_message)
+    stripped_message = re.sub(r"^(?:please\s+)?explain\s+", "what is ", stripped_message, flags=re.I)
+    stripped_message = re.sub(r"^(?:名詞解釋|請解釋|解釋一下|解釋)\s*[:：]?\s*", "什麼是", stripped_message)
+    stripped_message = stripped_message.replace("什麼是什麼是", "什麼是")
+    technical = _technical_definition(stripped_message, lang)
+    if technical:
+        return technical
+    for pattern in _SEARCH_PATTERNS:
+        m = pattern.match(stripped_message)
+        if not m:
+            continue
+        subject = m.group(1).strip().strip("的?？!！")
+        if not subject or subject.lower() in _SELF_REFERENCE:
+            return None
+        fresh = bool(re.search(r"搜尋|search|查詢|上網|最新|新聞|today|latest|news", message, re.I))
+        result, source = _lookup(subject, lang=lang, fresh=True) if fresh else _lookup(subject, lang=lang, question=message)
+        reason = f'比對到搜尋句型，查詢主題「{subject}」，查詢 {_SOURCE_LABELS[source]}'
+        # 會過期的內容（新聞、價格）與多網頁摘錄不能拿去當訓練資料背起來
+        if result is not None and not fresh and not public and source != "general_search":
+            auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
+        not_found = _bilingual(
+            lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results.'
+        )
+        return reason, (_with_more_sources(result, source, message, lang) if result else not_found)
+
+    # 上面都沒比對到、也還不是死心的時候：試著把這句話當成「問 sinco 知不知道
+    # X」的隱含查詢句型，而不是直接讓死記式聊天模型硬答一句文不對題的內容。
+    # 找不到可靠資料時直接回報失敗，避免落回一般模型生成不相關答案。
+    if not _is_known_trained_prompt(message):
+        for pattern in _KNOWLEDGE_QUESTION_PATTERNS:
+            m = pattern.match(stripped_message)
+            if not m:
+                continue
+            subject = m.group(1).strip().strip("的?？!！")
+            if not subject or subject.lower() in _SELF_REFERENCE:
+                continue
+            result, source = _lookup(subject, lang=lang, question=message)
+            if result is None:
+                return "知識查詢沒有取得可靠資料", _bilingual(lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。請補充背景或稍後重試。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results. Please add context or try later.')
+            reason = f'沒有比對到現成訓練回覆，判斷為知識詢問句型，主題「{subject}」，自動查詢 {_SOURCE_LABELS[source]}'
+            if not public and source != "general_search":
+                auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
+                reason += " 並存為候選訓練資料（/learn 審核）"
+            return reason, _with_more_sources(result, source, message, lang)
+
+    return None
+
+
 def route_reply(message: str, public: bool = False) -> tuple[str, str] | None:
     """Return (reason, reply) for weather/search/calculus-shaped messages,
     else None.
@@ -1141,8 +999,6 @@ def route_reply(message: str, public: bool = False) -> tuple[str, str] | None:
     public=True 是給外人用的版本：訊息裡的路徑與網址都不讀（別人能指定這台電腦或內部網路的位置），
     不執行白名單指令，查到的內容也不存成候選訓練資料。
     """
-    global _last_quiz_problem
-
     message = message.strip()
     if not message:
         return None
@@ -1213,167 +1069,13 @@ def route_reply(message: str, public: bool = False) -> tuple[str, str] | None:
         )
         return reason, (result or not_found)
 
-    command_key = None if public else terminal_exec.detect_command(message)
-    if command_key is not None:
-        argv, _timeout = terminal_exec.WHITELISTED_COMMANDS[command_key]
-        cmd_display = " ".join(argv)
-        reason = (f'偵測到指令執行請求，比對到白名單指令「{command_key}」'
-                   f'（固定內建指令，非使用者輸入直接執行），實際執行 `{cmd_display}`')
-        returncode, stdout, stderr = terminal_exec.run_command(command_key)
-        if returncode is None:
-            return reason, _bilingual(lang, f"指令執行失敗：{stderr}", f"Command execution failed: {stderr}")
-        body = stdout.strip() or _bilingual(lang, "（沒有任何輸出）", "(no output)")
-        reply = f"```\n{body}\n```"
-        if returncode != 0:
-            reply += "\n" + _bilingual(lang, f"（結束碼 {returncode}，指令可能執行失敗）",
-                                        f"(exit code {returncode}, the command may have failed)")
-        if stderr.strip():
-            reply += f"\n{_bilingual(lang, '錯誤輸出', 'stderr')}：\n```\n{stderr.strip()}\n```"
-        return reason, reply
+    if not public:
+        command_reply = _command_reply(message, lang)
+        if command_reply is not None:
+            return command_reply
 
-    if not public and terminal_exec.looks_like_execution_request(message):
-        reason = "偵測到指令執行請求，但沒有比對到白名單裡的任何指令"
-        available = "、".join(sorted(terminal_exec.WHITELISTED_COMMANDS))
-        reply = _bilingual(
-            lang,
-            f"這個指令不在白名單內，基於安全考量已拒絕執行。目前可用的白名單指令：{available}。",
-            f"That command isn't whitelisted, so it was refused for safety. Available commands: {available}.",
-        )
-        return reason, reply
+    quiz_reply = _quiz_reply(message, lang)
+    if quiz_reply is not None:
+        return quiz_reply
 
-    if _is_solve_last_request(message):
-        if _last_quiz_problem is None:
-            reason = "偵測到「解題」請求，但目前沒有已出的題目"
-            return reason, "目前還沒有出過題目，請先輸入「出一題微積分／數學／邏輯／英文」之類的指令。"
-        reason = f'偵測到「解題」請求，公佈上一題答案，主題「{_last_quiz_problem["topic_zh"]}」'
-        heading = f'sinco {_quiz_domain_label(_last_quiz_problem["topic"])}出題：{_last_quiz_problem["topic_zh"]}'
-        return reason, calculus_generator.format_problem(_last_quiz_problem, heading=heading)
-
-    writing_submission = _writing_submission_if_requested(message)
-    if writing_submission is not None:
-        if _last_quiz_problem is None or _last_quiz_problem.get("topic") not in english_writing.GENERATORS:
-            reason = "偵測到批改請求，但目前沒有正在進行的英文寫作題目"
-            return reason, _bilingual(
-                lang,
-                "目前沒有正在進行的英文寫作題目，請先輸入「出一題英文文法／詞彙／作文」。",
-                'There is no English-writing question in progress. Try "quiz me on grammar/vocabulary/essay" first.',
-            )
-        if not writing_submission:
-            reason = "偵測到批改請求，但沒有附上要批改的答案內容"
-            return reason, _bilingual(
-                lang, "請在「批改：」後面附上你的答案內容。",
-                'Please include your answer text after "check my answer:".',
-            )
-        result = english_writing.check_answer(_last_quiz_problem, writing_submission)
-        reason = (
-            f'偵測到批改請求，主題「{_last_quiz_problem["topic_zh"]}」，'
-            f'呼叫 english_writing 規則式檢查使用者提交的答案（非模型評分）'
-        )
-        return reason, english_writing.format_feedback(result)
-
-    calculus_topic = _calculus_topic_if_requested(message)
-    if calculus_topic is not None:
-        problem = calculus_generator.generate_problem(topic=calculus_topic)
-        _last_quiz_problem = problem
-        reason = (
-            f'偵測到出題請求，主題「{problem["topic_zh"]}」，'
-            f'呼叫 calculus_generator 即時運算產生新題目（sympy，非模型記憶）'
-        )
-        heading = f'sinco 微積分出題：{problem["topic_zh"]}'
-        return reason, calculus_generator.format_question(problem, heading=heading)
-
-    math_topic = _math_word_problem_topic_if_requested(message)
-    if math_topic is not None:
-        problem = word_problem_generator.generate_problem(topic=math_topic)
-        _last_quiz_problem = problem
-        reason = (
-            f'偵測到數學應用題出題請求，主題「{problem["topic_zh"]}」，'
-            f'呼叫 word_problem_generator 即時運算產生新題目（純 Python 算術，非模型記憶）'
-        )
-        heading = f'sinco 數學應用題出題：{problem["topic_zh"]}'
-        return reason, calculus_generator.format_question(problem, heading=heading)
-
-    logic_topic = _logic_topic_if_requested(message)
-    if logic_topic is not None:
-        problem = logic_reasoning_generator.generate_problem(topic=logic_topic)
-        _last_quiz_problem = problem
-        reason = (
-            f'偵測到邏輯推理出題請求，主題「{problem["topic_zh"]}」，'
-            f'呼叫 logic_reasoning_generator 即時規則推理產生新題目（決定性規則評估，非模型記憶）'
-        )
-        heading = f'sinco 邏輯推理出題：{problem["topic_zh"]}'
-        return reason, calculus_generator.format_question(problem, heading=heading)
-
-    english_writing_topic = _english_writing_topic_if_requested(message)
-    if english_writing_topic is not None:
-        problem = english_writing.generate_problem(topic=english_writing_topic)
-        _last_quiz_problem = problem
-        reason = (
-            f'偵測到英文寫作出題請求，主題「{problem["topic_zh"]}」，'
-            f'呼叫 english_writing 產生題目（規則式題庫，非模型記憶）'
-        )
-        heading = f'sinco 英文寫作出題：{problem["topic_zh"]}'
-        return reason, calculus_generator.format_question(problem, heading=heading)
-
-    try:
-        solved = calculus_solver.parse_and_solve(message)
-    except calculus_solver.SolveError as exc:
-        reason = "偵測到解題請求，但 sympy 無法求出封閉形式的解"
-        return reason, _bilingual(
-            lang,
-            f"看得懂這題，但 sinco（sympy）目前算不出封閉形式的解：{exc}。可以換一題試試。",
-            f"I understood the problem, but sinco (sympy) couldn't find a closed-form solution: {exc}. Try a different one.",
-        )
-    if solved is not None:
-        _last_quiz_problem = solved
-        reason = f'偵測到自由輸入的解題請求，主題「{solved["topic_zh"]}」，呼叫 calculus_solver 解析並用 sympy 計算'
-        return reason, calculus_generator.format_problem(solved, heading=f"sinco 解題：{solved['topic_zh']}")
-
-    if _ABOUT_THIS_CHAT.search(message):
-        return None
-    stripped_message = _strip_leading_filler(search_message)
-    stripped_message = re.sub(r"^(?:please\s+)?explain\s+", "what is ", stripped_message, flags=re.I)
-    stripped_message = re.sub(r"^(?:名詞解釋|請解釋|解釋一下|解釋)\s*[:：]?\s*", "什麼是", stripped_message)
-    stripped_message = stripped_message.replace("什麼是什麼是", "什麼是")
-    technical = _technical_definition(stripped_message, lang)
-    if technical:
-        return technical
-    for pattern in _SEARCH_PATTERNS:
-        m = pattern.match(stripped_message)
-        if not m:
-            continue
-        subject = m.group(1).strip().strip("的?？!！")
-        if not subject or subject.lower() in _SELF_REFERENCE:
-            return None
-        fresh = bool(re.search(r"搜尋|search|查詢|上網|最新|新聞|today|latest|news", message, re.I))
-        result, source = _lookup(subject, lang=lang, fresh=True) if fresh else _lookup(subject, lang=lang, question=message)
-        reason = f'比對到搜尋句型，查詢主題「{subject}」，查詢 {_SOURCE_LABELS[source]}'
-        # 會過期的內容（新聞、價格）與多網頁摘錄不能拿去當訓練資料背起來
-        if result is not None and not fresh and not public and source != "general_search":
-            auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
-        not_found = _bilingual(
-            lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results.'
-        )
-        return reason, (_with_more_sources(result, source, message, lang) if result else not_found)
-
-    # 上面都沒比對到、也還不是死心的時候：試著把這句話當成「問 sinco 知不知道
-    # X」的隱含查詢句型，而不是直接讓死記式聊天模型硬答一句文不對題的內容。
-    # 找不到可靠資料時直接回報失敗，避免落回一般模型生成不相關答案。
-    if not _is_known_trained_prompt(message):
-        for pattern in _KNOWLEDGE_QUESTION_PATTERNS:
-            m = pattern.match(stripped_message)
-            if not m:
-                continue
-            subject = m.group(1).strip().strip("的?？!！")
-            if not subject or subject.lower() in _SELF_REFERENCE:
-                continue
-            result, source = _lookup(subject, lang=lang, question=message)
-            if result is None:
-                return "知識查詢沒有取得可靠資料", _bilingual(lang, f"目前無法取得「{subject}」的可靠網路資料（可能是連線失敗、網站驗證或查無結果）。請補充背景或稍後重試。", f'I could not get reliable web results for "{subject}". The site may be unavailable or have no results. Please add context or try later.')
-            reason = f'沒有比對到現成訓練回覆，判斷為知識詢問句型，主題「{subject}」，自動查詢 {_SOURCE_LABELS[source]}'
-            if not public and source != "general_search":
-                auto_learn.save_candidate(prompt=message, reply=result, topic=subject, source=source)
-                reason += " 並存為候選訓練資料（/learn 審核）"
-            return reason, _with_more_sources(result, source, message, lang)
-
-    return None
+    return _knowledge_reply(message, search_message, lang, public)

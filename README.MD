@@ -59,7 +59,7 @@ cd AI-module
 | 8 | 選了角色時用角色卡回答 | `persona_chat.py` | 檢索＋改寫 |
 | 9 | 一般聊天：先比對審核過的句型，再交給模型 | `chat_quality.py`、`transformer_chat.py` | 自訓 Transformer |
 
-程式沒有寫資料夾的都在 `tranning/`。
+程式沒有寫資料夾的都在 `tranning/`。完整的架構圖與資料流見 [架構與技術債](docs/架構與技術債.md)。
 
 ### 網頁後端
 
@@ -123,6 +123,7 @@ cd AI-module
 | 圖片、影片 | 360 圖片、Bing 圖片、YouTube 搜尋頁 |
 | 大盤即時報價 | 證交所 `mis.twse.com.tw` |
 | 股價與指數 | Yahoo Finance；美股備用來源是 Hugging Face `defeatbeta/yahoo-finance-data` |
+| 上市股票五年日資料庫 | 臺灣證券交易所官網（每日行情、除權息、減資、分割、暫停交易），見 [說明](data/twse/README.md) |
 | 台指期（含夜盤） | FinMind `TaiwanFuturesDaily`，次數上限用完會回 402 |
 | 股票新聞 | Google News RSS，只看標題 |
 | 連線國別 | 專案內附的 DB-IP Lite 資料庫 |
@@ -162,11 +163,55 @@ cd AI-module
 | NVIDIA 雲端模型 | `/model nvidia` | 手動切換，會把訊息傳到外部 |
 | Gemma 3 4B | `/model gemma`、離線個人助理 | 用 `start_web_gemma.ps1` 等腳本啟動時 |
 | BGE small zh | 詞義辨識實驗 | 自己執行下載後 |
+| Kronos（K 線預測） | 只做過台股回測，結果沒有操作價值，沒有接到任何功能，見 [報告](Agent/ErrorLog/2027-01-02-Kronos回測.md) | 自己執行下載後 |
 | IndexTTS2、SDXL、LTX-Video | 語音、生圖、影片 | 只有後端程式，沒有接到指令 |
 
 ## 部署步驟
 
-目前實際使用的是「自己的電腦當伺服器」。其他方式的狀態寫在各節。
+| 情況 | 用哪一種 |
+|---|---|
+| 正式上線，或要換一台主機 | [A. Docker](#a-docker正式環境) |
+| 在自己的 Windows 電腦上開發，或要用顯示卡 | [B. 直接安裝](#1-安裝後端windows) |
+
+目前實際使用的是 B，自己的電腦當伺服器。[公開給外人使用之前](#公開給外人使用之前)還有事情要處理。
+
+### A. Docker（正式環境）
+
+需要 [Docker Desktop](https://www.docker.com/products/docker-desktop/)（Linux 裝 Docker Engine 與 Compose）、Git LFS、約 15GB 硬碟空間與 4GB 記憶體。容器版只用 CPU。
+
+```bash
+git lfs pull                                     # 沒下載模型檔時，建置會停下來提醒
+cp .env.example .env                             # 選用；Windows 用 Copy-Item .env.example .env
+docker compose up -d --build --wait              # 第一次要下載套件與模型，之後很快
+docker compose exec backend python web/backend/admin_gui.py --set-password    # 第一次設定管理員
+docker compose exec backend python lib/TaiwanTTS.py --download                # 選用：語音回覆，約 145MB
+python web/backend/check_deploy.py http://localhost:8080                      # 主要功能各試一次
+```
+
+打開 `http://localhost:8080`。一般聊天需要 `tranning/gpt_chat_runs/`，它不在 GitHub，也不會放進映像檔；放在原本的位置就會自動掛載，放別處時在 `.env` 設 `SINCO_CHAT_MODEL`。
+
+| 要做的事 | 指令 |
+|---|---|
+| 看狀態、看紀錄 | `docker compose ps`、`docker compose logs -f` |
+| 更新到新版 | `git pull`、`git lfs pull`、`docker compose up -d --build --wait` |
+| 退回舊版 | `git checkout 舊的版本`，再執行 `docker compose up -d --build --wait` |
+| 停止 | `docker compose down`。**不要加 `-v`**，那會刪除所有帳號與對話 |
+| 備份帳號、對話、用量 | 先 `docker compose stop`，再 `docker compose cp backend:/app/memory ./memory-backup`，最後 `docker compose start` |
+| 還原備份 | 先 `docker compose stop`，再 `docker compose cp ./memory-backup/. backend:/app/memory`、`docker compose run --rm --user root --cap-add ALL backend chown -R sinco:sinco /app/memory`（少了這步會無法寫入），最後 `docker compose start` |
+
+容器版的資料和 B 的 `memory/` 是分開的。`.env` 的每一項都寫在 [.env.example](.env.example)。在容器裡用 `/learn approve` 核准的教材，重建容器後會消失，請在原本的專案核准。
+
+**健康檢查**：`/api/health` 代表程式還活著；`/api/health/ready` 會檢查資料夾能不能寫入、帳號資料庫、網頁檔案，有問題回 503。兩個都不用登入。Docker 每 30 秒檢查一次，`docker compose ps` 會顯示 `healthy` 或 `unhealthy`；程式當掉會自動重啟，`unhealthy` 只會標示，不會重啟。
+
+**紀錄**：每筆一行，格式統一為「時間 等級 來源 [請求編號] 內容」。同一個請求的編號相同，也會在回應標頭 `X-Request-ID`。不記訊息內容與網址參數。`LOG_LEVEL` 調整詳細程度，`LOG_FORMAT=json` 改成給收集工具讀的格式。
+
+```
+2027-01-02T20:20:13+08:00 INFO sinco.access [d0da2df569a8] POST /api/chat 200 294ms 172.31.250.1
+```
+
+**對外連線**：預設只有這台電腦連得到。對外要有 HTTPS，做法見 [第 3 節](#3-讓手機或外面連得到)的 Tailscale，或放在 Caddy、Nginx 這類反向代理後面（要轉送 WebSocket，並帶上 `X-Forwarded-Proto`）。不要把 `SINCO_BIND` 設成 `0.0.0.0` 直接對外，密碼會沒有加密。
+
+**自動檢查**：PR 會跑全部 Python 測試、建置映像檔、真的啟動並各功能試一次（[backend.yml](.github/workflows/backend.yml)）。合併到 `main` 或 `release` 後可以自動把映像檔放到 GitHub Container Registry，預設關閉：在 GitHub 的 Settings → Secrets and variables → Actions → Variables 新增 `PUBLISH_IMAGE`，值填 `true`。專案是公開的，映像檔也可能是公開的，開啟前先確認 [公開前待辦](#公開給外人使用之前)。還沒有固定的主機，所以不會自動部署。
 
 ### 1. 安裝後端（Windows）
 
@@ -177,7 +222,6 @@ cd AI-module
 
    | 功能 | 指令（前面加 `.\.venv\Scripts\python.exe -m`） |
    |---|---|
-   | 語音辨識與合成 | `pip install pypinyin opencc-python-reimplemented onnxruntime` |
    | 下載語音回覆的聲音（約 145MB） | 直接執行 `.\.venv\Scripts\python.exe lib/TaiwanTTS.py --download` |
    | 電腦操作 | `pip install -r lib/screen_control/requirements.txt` |
    | 文件檢索（RAG） | `pip install chromadb` |
@@ -208,7 +252,7 @@ Linux、macOS 沒有安裝腳本，手動建立環境即可：
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install torch torchvision -r web/backend/requirements.txt pymupdf prompt_toolkit rich pypinyin opencc-python-reimplemented
+.venv/bin/pip install torch torchvision -r web/backend/requirements.txt pymupdf prompt_toolkit rich
 .venv/bin/python web/backend/app.py
 ```
 
@@ -221,6 +265,8 @@ python3 -m venv .venv
 | 環境變數 | 作用 |
 |---|---|
 | `PORT` | 後端連接埠，預設 8080 |
+| `HOST` | 要聽哪個位址，預設 `localhost`，只有這台電腦連得到 |
+| `LOG_LEVEL`、`LOG_FORMAT` | 紀錄的詳細程度與格式，見 [A. Docker](#a-docker正式環境) |
 | `MOUNT_PREFIX` | 掛在反向代理子路徑時的前綴 |
 | `SERPER_API_KEY` | 改用 Serper 搜尋（選用） |
 | `SINCO_VOICE` | Kokoro 聲音編號，只在退回 Kokoro 時有作用 |
@@ -242,15 +288,14 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 方式 | 狀態 |
 |---|---|
-| Docker（`web/Dockerfile`） | 在專案根目錄執行 `docker build -f web/Dockerfile -t ai-module-backend .`，再執行 `docker run -p 8080:8080 -v ai-module-memory:/app/memory ai-module-backend`。`-v` 讓帳號與對話在容器刪除後還在。**只模擬過映像檔內容並啟動後端，還沒真的建置過** |
-| Render（`web/render.yaml`） | 設定已改成配合新的 Dockerfile，還沒部署過。免費方案只有 512MB 記憶體，很可能載不動 YOLO 與聊天模型 |
+| Render（`web/render.yaml`） | 用同一個 Dockerfile，還沒部署過。免費方案只有 512MB 記憶體，實測使用時約 1.2 到 1.5GB，不夠用；容器重啟後帳號也會消失，要另外加硬碟 |
 | Firebase Hosting（`web/firebase.json`） | 只放 `web/frontend/` 的舊版靜態頁，不是現在的 8080 網頁；安全標頭改過後還沒重新部署 |
 | Raspberry Pi | 只有 [文件](docs/deployment/前端部屬scp.md)，沒有執行過，其中的前端路徑也已過期 |
 | Windows 安裝檔（`install/build_msi.ps1`） | 安裝桌面版，需要 WiX 5。現有的 `install.msi` 可能落後目前程式（未驗證） |
 
 ### 上線流程
 
-`feature`（開發）→ `develop`（整合測試）→ `release`（上線前測試）→ `main`（正式）。緊急修正從 `main` 進 `hotfix`，修好後合併回 `main` 與 `develop`。只使用這五個分支，GitHub 上沒有自動部署；自動檢查只涵蓋 `desktop/` 與 `mobile/`，Python 測試要自己跑。
+`feature`（開發）→ `develop`（整合測試）→ `release`（上線前測試）→ `main`（正式）。緊急修正從 `main` 進 `hotfix`，修好後合併回 `main` 與 `develop`。只使用這五個分支，GitHub 上沒有自動部署；PR 會自動檢查後端、`lib/`、`tranning/`、`desktop/` 與 `mobile/`。
 
 ## 測試
 
@@ -264,7 +309,7 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 |---|---|
 | `web/backend/tests` | 333 項通過 |
 | `web/image_processing` | 17 項通過 |
-| `lib/`（介面、電腦操作、股票、影像） | 572 項通過、26 項失敗（健檢），失敗原因見下方 |
+| `lib/`（介面、電腦操作、股票、影像） | 597 項通過、1 項略過（健檢；略過的那項需要只在本機的權重） |
 | `tranning/` | 2,088 項通過、6 項略過（健檢） |
 | `shape-vision`、`materials_recongizion` | 22 項通過 |
 | `desktop`、`mobile` | 這次沒有執行，由 GitHub Actions 檢查 |
@@ -277,7 +322,6 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 問題 | 影響 |
 |---|---|
-| `lib/test_img_preparation.py`、`lib/test_img_v2_preparation.py` 共 26 項失敗 | 測試與 `IMAGE_GENERATION.md` 描述的生圖 v2 程式碼從未進 GitHub；目前的 `/image` 不受影響 |
 | `/api/your-endpoint` 沒有作用 | 留下來的範例程式，不影響使用 |
 | `檔案總大綱.md` 提到的 `data_cloud.py`、`W_MSA.py`、`SW-MSA.py` | 只在 Roy 的電腦上，還沒提交 |
 
@@ -312,6 +356,7 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 想知道 | 看這裡 |
 |---|---|
+| 架構圖、資料流、技術債清單 | [docs/架構與技術債.md](docs/架構與技術債.md) |
 | 規則、慣例、常用指令、不要踩的坑 | [CLAUDE.md](CLAUDE.md) |
 | 檔案在哪裡、新檔案放哪裡 | [檔案總大綱.md](檔案總大綱.md) |
 | 所有訓練與資料工具指令 | [docs/操作說明/訓練與工具指令.md](docs/操作說明/訓練與工具指令.md) |
