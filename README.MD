@@ -103,7 +103,7 @@ cd AI-module
 | 情緒與需求 | 直接說 | 盲測 300 題：情緒 66%、需求 75%；隱晦的危機說法 40 題抓到 31 題，**不能當安全網** |
 | 上網查資料 | 問事實問題或「搜尋 X」 | 該上網的 60 題有 58 題會查；只摘句，不統整也不判斷真假 |
 | 語音辨識 | `/voice`、麥克風按鈕 | 測試錄音字錯誤率 28%，多半是同音字選錯；真實麥克風還沒驗收 |
-| 語音回覆 | 同上 | 現成的離線 Kokoro，中國大陸口音 |
+| 語音回覆 | 同上；網頁會自動唸出回覆，可以關閉 | 現成的離線模型，台灣口音，加上 sinco 的音色「共鳴」。沒下載時退回 Kokoro（中國大陸口音） |
 | 物件辨識 | 影像辨識頁、`/see` | 現成 YOLO，約一半的物品特寫仍會認錯；不讀字、不認人 |
 | 手寫辨識 | `swin_handwriting.py --read` | 測試錯誤率：英文 8.5%、簡體 4.1%、單行算式 11%；一張真人照片 27%。沒有接進介面 |
 | 生圖 | `/image <描述>`（GUI、CLI） | 規則式程式畫圖，可用；`/image model` 只會在白底畫一個單色圖形，通過率約 96% |
@@ -157,7 +157,8 @@ cd AI-module
 |---|---|---|
 | YOLO11、YOLO26、YOLOv8 OIV7（Ultralytics，AGPL-3.0） | 物件辨識 | 預設使用，照片模型第一次使用時下載約 120MB |
 | NudeNet | 管理員影像內容檢查 | 管理員辨識影像時 |
-| Kokoro v1.1-zh（Apache 2.0） | 語音回覆 | 自己執行下載後 |
+| 聯發科 vits-mr（Apache 2.0），讀音用小麥注音詞庫（MIT） | 語音回覆，台灣口音 | 自己執行下載後 |
+| Kokoro v1.1-zh（Apache 2.0） | 語音回覆的備用聲音，中國大陸口音 | 自己執行下載後，而且沒有上面的台灣口音時 |
 | NVIDIA 雲端模型 | `/model nvidia` | 手動切換，會把訊息傳到外部 |
 | Gemma 3 4B | `/model gemma`、離線個人助理 | 用 `start_web_gemma.ps1` 等腳本啟動時 |
 | BGE small zh | 詞義辨識實驗 | 自己執行下載後 |
@@ -176,8 +177,8 @@ cd AI-module
 
    | 功能 | 指令（前面加 `.\.venv\Scripts\python.exe -m`） |
    |---|---|
-   | 語音辨識與合成 | `pip install pypinyin opencc-python-reimplemented sherpa-onnx` |
-   | 下載語音回覆的聲音（約 410MB） | 直接執行 `.\.venv\Scripts\python.exe lib/KokoroTTS.py --download` |
+   | 語音辨識與合成 | `pip install pypinyin opencc-python-reimplemented onnxruntime` |
+   | 下載語音回覆的聲音（約 145MB） | 直接執行 `.\.venv\Scripts\python.exe lib/TaiwanTTS.py --download` |
    | 電腦操作 | `pip install -r lib/screen_control/requirements.txt` |
    | 文件檢索（RAG） | `pip install chromadb` |
 
@@ -222,7 +223,7 @@ python3 -m venv .venv
 | `PORT` | 後端連接埠，預設 8080 |
 | `MOUNT_PREFIX` | 掛在反向代理子路徑時的前綴 |
 | `SERPER_API_KEY` | 改用 Serper 搜尋（選用） |
-| `SINCO_VOICE` | Kokoro 聲音編號 |
+| `SINCO_VOICE` | Kokoro 聲音編號，只在退回 Kokoro 時有作用 |
 | `AI_MODULE_CIRCUIT=1` | 在後端開啟 `/circuit` 電路工作台 |
 
 ### 4. 電腦版與手機版 App
