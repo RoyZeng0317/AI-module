@@ -65,7 +65,7 @@ cd AI-module
 
 `web/backend/app.py` 同時提供網頁畫面與 API。同一個網址、同一份程式，登入後由後端決定看到哪一版：
 
-- **使用者版**：自己註冊帳號（`accounts.py`，存在 `memory/accounts.db`）。看不到信心度、模型選擇、連線狀態與錯誤原文，24 小時上限 20,000 字、每分鐘 20 次。
+- **使用者版**：自己註冊帳號（`accounts.py`，存在 `memory/accounts.db`）。看不到信心度、模型選擇、連線狀態與錯誤原文，24 小時上限 20,000 字、每則 4,000 字、每分鐘 20 次。
 - **管理員版**：帳號在後端電腦用 `admin_gui.py --set-password` 設定，有全部功能，沒有用量上限。
 
 | 路由 | 用途 |
@@ -241,7 +241,8 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 方式 | 狀態 |
 |---|---|
-| Render／Docker（`web/Dockerfile`、`web/render.yaml`） | **目前不能用**。映像檔只複製 `backend/` 與 `frontend/`，啟動時找不到 `lib`；後端也只綁 `localhost`，容器外連不到 |
+| Docker（`web/Dockerfile`） | 在專案根目錄執行 `docker build -f web/Dockerfile -t ai-module-backend .`，再執行 `docker run -p 8080:8080 -v ai-module-memory:/app/memory ai-module-backend`。`-v` 讓帳號與對話在容器刪除後還在。**只模擬過映像檔內容並啟動後端，還沒真的建置過** |
+| Render（`web/render.yaml`） | 設定已改成配合新的 Dockerfile，還沒部署過。免費方案只有 512MB 記憶體，很可能載不動 YOLO 與聊天模型 |
 | Firebase Hosting（`web/firebase.json`） | 只放 `web/frontend/` 的舊版靜態頁，不是現在的 8080 網頁；安全標頭改過後還沒重新部署 |
 | Raspberry Pi | 只有 [文件](docs/deployment/前端部屬scp.md)，沒有執行過，其中的前端路徑也已過期 |
 | Windows 安裝檔（`install/build_msi.ps1`） | 安裝桌面版，需要 WiX 5。現有的 `install.msi` 可能落後目前程式（未驗證） |
@@ -256,16 +257,14 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 .\.venv\Scripts\python.exe -m pytest web/backend/tests
 ```
 
-各部分要分開跑，完整清單見 [CLAUDE.md](CLAUDE.md#測試)。2027-01-02 在沒有顯示卡、沒有 tkinter 的 Linux 上的結果：
+各部分要分開跑，完整清單見 [CLAUDE.md](CLAUDE.md#測試)。2027-01-02 在沒有顯示卡的 Linux 上的結果，標「健檢」的數字取自 [健檢報告](Agent/ErrorLog/2027-01-02-專案深度健檢.md)：
 
 | 範圍 | 結果 |
 |---|---|
-| `web/backend/tests` | 316 項通過 |
-| `lib/screen_control` | 170 項通過 |
-| `lib/components` | 147 項通過，另有 2 個檔案需要 tkinter，沒跑到 |
-| 股票（`lib/test_stocks_*.py`） | 64 項通過 |
-| `tranning/` 的聊天、工具、情緒、市場預測 | 295 項通過、1 項失敗 |
-| `tranning/` 其餘約 1,700 項 | 只確認能載入，沒有執行 |
+| `web/backend/tests` | 333 項通過 |
+| `web/image_processing` | 17 項通過 |
+| `lib/`（介面、電腦操作、股票、影像） | 572 項通過、26 項失敗（健檢），失敗原因見下方 |
+| `tranning/` | 2,088 項通過、6 項略過（健檢） |
 | `shape-vision`、`materials_recongizion` | 22 項通過 |
 | `desktop`、`mobile` | 這次沒有執行，由 GitHub Actions 檢查 |
 
@@ -277,11 +276,8 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 問題 | 影響 |
 |---|---|
-| `lib/Image/img.py` 搬家後少算一層資料夾，出現 `No module named 'draw'` | 文字生圖、修圖、去模糊骨架與 `lib/test_img.py` 都不能跑 |
-| `tranning/context_dialogues_v2.py` 仍讀舊位置 `data/pairs.json` | 不能重新產生多輪對話教材，`test_context_v2.py` 有 1 項失敗 |
-| Docker 映像檔缺檔案 | 不能部署到 Render |
-| `tranning/test_chats.py` 有 1 項失敗 | 測試用的句子現在會先被情緒判斷接走 |
-| `web/image_processing/test_app.py` 有 1 項失敗 | 該服務規定不載入 numpy，匯入時卻載入了；不影響使用 |
+| `lib/test_img_preparation.py`、`lib/test_img_v2_preparation.py` 共 26 項失敗 | 測試與 `IMAGE_GENERATION.md` 描述的生圖 v2 程式碼從未進 GitHub；目前的 `/image` 不受影響 |
+| `/api/your-endpoint` 沒有作用 | 留下來的範例程式，不影響使用 |
 | `檔案總大綱.md` 提到的 `data_cloud.py`、`W_MSA.py`、`SW-MSA.py` | 只在 Roy 的電腦上，還沒提交 |
 
 ### 模型能力
@@ -294,7 +290,10 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 ### 系統
 
-- 一張顯示卡一次只回答一個人，其他人排隊；電腦關機服務就停止。
+- 一張顯示卡一次只回答一個人，其他人排隊，最多排 20 件；電腦關機服務就停止。
+- 上傳上限：每個請求 45MB、照片 40MB。
+- 沒有網路時，股票問題要等約 20 秒才回覆。
+- 其他已知風險（部分訓練程式仍直接覆寫權重檔等）見 [健檢報告](Agent/ErrorLog/2027-01-02-專案深度健檢.md)第 3 節。
 - 網頁沒有 `/image`、`/control`、`/cloud`。`/control` 刻意不接，避免別人遠端操作電腦。
 - Windows 上的電腦操作、真實麥克風、iPhone 等還沒有完整驗收。
 - 期交所網站從 2027-01-01 起要求真人驗證，所以台指期改用 FinMind。

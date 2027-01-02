@@ -121,7 +121,9 @@ Rule 06 寫「不考量對外公布」，但 Roy 在 2027-01-01 決定另外做�
 - 回覆、註解、文件用繁體中文。程式寫短、寫清楚，不加用不到的彈性。
 - 每支訓練腳本都有對應的 `test_*.py`，用合成的小資料確認流程。
 - 讀寫文字檔一律加 `encoding="utf-8"`；輸出 JSON 用 `ensure_ascii=False`。
-- 讀圖用 `detector.load_image()`。`cv2.imread()` 在 Windows 讀不到中文路徑。
+- 讀圖：後端用 `detector.load_image()`，其他地方用 `tranning/image_io.py` 的 `imread()`、`imwrite()`。`cv2.imread()` 在 Windows 讀不到中文路徑。
+- JSON 紀錄檔用 `lib/components/json_store.py` 讀寫，權重用 `train_utils.save_torch()` 存，避免中途關機留下壞檔。
+- 「今天、現在」用 `tranning/local_time.py`，不要直接用主機時間；雲端主機常是 UTC，會差一天。
 - 給網頁顯示的文字都當成不可信，用 `textContent`，規則見 [web/SECURITY.md](web/SECURITY.md)。
 - 不確定的事不要編造：查不到、沒訓練、做不到都直接說明。
 
@@ -173,11 +175,14 @@ python -m pytest lib/screen_control                    # 約 100 秒，用假桌
 python -m pytest lib/test_stocks_predict.py lib/test_stocks_news.py
 python -m pytest tranning/test_chats.py                # tranning/ 約 2,000 項，先跑相關的檔案
 cd shape-vision && python -m pytest                    # 一定要在那個資料夾裡跑
+python -m pytest web/image_processing                  # 和 AI-module-Pilot/pilot 一樣，要單獨跑
 dotnet test desktop/tests
 cd mobile/app && flutter analyze && flutter test
 cd mobile/packages/live_qa && flutter analyze && flutter test
 python web/admin/frontend/src/components/test_xss_browser.py   # 改過網頁畫面後手動跑，pytest 不會跑到
 ```
+
+根目錄的 `conftest.py` 會把 pytest 暫存檔放在 `.pytest_tmp/`，跑完自動刪除。`lib/Image/AI_Human_Image_Editor` 的測試要單獨跑，並先設 `PYTHONPATH=src`。
 
 目前已知失敗的項目列在 [README 已知限制](README.MD#已知限制)，不是你改壞的。修好後請更新那張表。
 
