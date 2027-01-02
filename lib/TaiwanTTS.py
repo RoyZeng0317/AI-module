@@ -16,6 +16,7 @@ Research）訓練好的開源模型 vits-mr（Apache 2.0），在本機用 CPU �
 import argparse
 import os
 import re
+import shutil
 import sys
 import threading
 import urllib.request
@@ -62,7 +63,11 @@ def download(checkpoint_dir: str | Path | None = None) -> None:
         if (root / name).exists():
             continue
         part = root / (name + ".part")
-        urllib.request.urlretrieve(url, part)      # 沒收完會丟 ContentTooShortError
+        with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:   # 沒有逾時的話，斷線會永遠卡住
+            shutil.copyfileobj(r, f)
+            size = int(r.headers.get("Content-Length") or 0)
+        if size and not r.headers.get("Content-Encoding") and part.stat().st_size != size:
+            raise RuntimeError(f"{name} 下載不完整，請重新執行 --download")
         part.replace(root / name)
 
 
