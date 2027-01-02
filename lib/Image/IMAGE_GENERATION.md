@@ -1,8 +1,6 @@
 # 圖形文字生圖：Python第一階段
 
-> **2027-01-02 健檢發現**：下文的 v2 選項（`--decoder-kind`、`--loss-kind`、`--foreground-weight`、`--val`、`seed` 等）
-> 在 GitHub 的任何版本都找不到程式碼，只有說明和測試（`lib/test_img_preparation.py`、`lib/test_img_v2_preparation.py`，
-> 共 26 項因此失敗）。目前的 `lib/Image/img.py` 是 v1。生圖請用 `/image` 或 `tranning/imagegen/direct_draw.py`。
+> v2 選項的程式碼曾經遺失，2027-01-02 從 Roy 電腦上的編譯檔（2026-10-29）還原，與編譯檔逐一比對完全相同。
 
 已完成教材、模型入口及獲准的首輪訓練；**候選模型仍未通過品質門檻**。原始輸出已有基本輪廓，但藍色偏灰、邊緣模糊／格紋，嚴格已見0/24、dev0/6。詳見[首輪結果](../data/imagegen_shapes/PILOT_V1_RESULT.md)。先做固定中文提示的單一實心圖形，之後再延伸本地網頁及桌面GUI。
 
