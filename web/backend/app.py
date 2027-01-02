@@ -214,11 +214,11 @@ def _client_ip(request: HTTPConnection) -> str:
     一個固定 key 累加，不會直接丟 AttributeError。"""
     return request.client.host if request.client is not None else "unknown"
 
-def _check_chat_rate_limit(client_ip: str) -> None:
+def _check_chat_rate_limit(client_ip: str, limit: int | None = None) -> None:
     now = time.time()
     log = _chat_request_log[client_ip]
     log[:] = [t for t in log if now - t < CHAT_RATE_WINDOW_SEC]
-    if len(log) >= CHAT_RATE_LIMIT:
+    if len(log) >= (CHAT_RATE_LIMIT if limit is None else limit):
         raise HTTPException(
             status_code=429,
             detail=f"請求過於頻繁，請 {CHAT_RATE_WINDOW_SEC} 秒後再試",
@@ -252,6 +252,7 @@ def _start_charge(connection: HTTPConnection) -> str:
 # ═══════════════════════════════════════════════════════════════
 _ANSWERING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-answer")
 _LOOKING = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-look")
+_speaking_turn = asyncio.Lock()   # 合成只用 CPU，一次一段，好幾個人同時聽也不會吃滿
 _FILES = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sinco-files")   # /data 不可同時寫進同一個輸出資料夾
 
 
@@ -402,18 +403,21 @@ async def http_error_handler(request: Request, exc: HTTPException):
 
 # ═══════════════════════════════════════════════════════════════
 # 語音：原生 App／手機端把錄音丟上來轉文字、把回覆轉成聲音。辨識跟桌面版、CLI
-# 用的是同一顆 speech_to_text.py，合成是本機的 lib/KokoroTTS.py，都不連雲端。
+# 用的是同一顆 speech_to_text.py，合成是本機的 lib/TaiwanTTS.py，都不連雲端。
 # 模型沒訓練／沒下載時回 503 和原因，前端可以據此把麥克風按鈕停用。
 # ═══════════════════════════════════════════════════════════════
 MAX_PHOTO_BYTES = 40 * 1024 * 1024       # 手機兩億像素的 JPEG 約 30 MB
 MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
 MAX_VOICE_SECONDS = 60                    # 檔案小不代表錄音短：取樣率寫很低的檔案，重新取樣後會吃光記憶體
 MAX_SPEAK_CHARS = 2000
+MAX_PART_CHARS = 20000                    # 分段拿時每次只合成一小段，文章可以比較長
+SPEAK_RATE_LIMIT = 30                     # 一篇回覆要拿好幾段，跟聊天分開算，才不會聽完就不能發問
 
 
 class SpeakRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=MAX_SPEAK_CHARS)
-    voice: Optional[str] = None           # Kokoro 聲音編號 "0"～"102"，不給就用預設
+    text: str = Field(min_length=1, max_length=MAX_PART_CHARS)
+    voice: Optional[str] = None           # 不給就是台灣口音；"0"～"102" 是 Kokoro 的聲音編號
+    part: Optional[int] = Field(default=None, ge=0)   # 只要第幾段（0 起算），總段數在回應標頭 X-Voice-Parts；不給就是整篇
 
 
 def _transcribe(data: bytes) -> str:
@@ -433,16 +437,15 @@ def _transcribe(data: bytes) -> str:
     return stt.recognize_waveform(waveform)
 
 
-def _speak_wav(text: str, voice: str | None) -> bytes:
-    from lib import KokoroTTS
-    if voice is not None and not (voice.isascii() and voice.isdigit()):
-        raise HTTPException(status_code=400, detail="voice 必須是聲音編號，例如 3")
+def _synthesize(text: str, voice: int | None) -> list:
+    from lib import TaiwanTTS
     try:
-        pieces = list(KokoroTTS.stream(text, int(voice) if voice is not None else None))
-    except RuntimeError as exc:           # 沒裝 sherpa-onnx 或沒下載權重
+        return list(TaiwanTTS.reply_stream(text, voice))
+    except RuntimeError as exc:           # 沒裝套件或沒下載聲音
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    if not pieces:
-        raise HTTPException(status_code=400, detail="這段文字沒有可以唸的內容")
+
+
+def _wav_bytes(pieces: list) -> bytes:
     samples = np.concatenate([p for p, _ in pieces])
     out = io.BytesIO()
     with wave.open(out, "wb") as wf:
@@ -464,8 +467,25 @@ async def voice_transcribe_endpoint(request: Request, audio: UploadFile = File(.
 
 @router.post("/api/voice/speak")
 async def voice_speak_endpoint(payload: SpeakRequest, request: Request):
-    _check_chat_rate_limit(_resolve_client_id(request))
-    return Response(content=await run_in_threadpool(_speak_wav, payload.text, payload.voice), media_type="audio/wav")
+    from lib import KokoroTTS
+    _check_chat_rate_limit(f"speak:{_resolve_client_id(request)}", SPEAK_RATE_LIMIT)
+    if payload.part is None and len(payload.text) > MAX_SPEAK_CHARS:
+        raise HTTPException(status_code=422, detail=f"一次最多唸 {MAX_SPEAK_CHARS} 字")
+    if payload.voice is not None and not (payload.voice.isascii() and payload.voice.isdigit()):
+        raise HTTPException(status_code=400, detail="voice 必須是聲音編號，例如 3")
+    voice = int(payload.voice) if payload.voice is not None else None
+    parts = KokoroTTS.parts(payload.text)
+    wanted = parts if payload.part is None else parts[payload.part:payload.part + 1]
+    pieces = []
+    for part in wanted:                   # 一段一段排隊，長文章才不會讓其他人等它整篇唸完
+        async with _speaking_turn:
+            if await request.is_disconnected():
+                return Response(status_code=499)   # 排隊時對方已經按停止，不用再算
+            pieces += await run_in_threadpool(_synthesize, part, voice)
+    if not pieces:
+        raise HTTPException(status_code=400, detail="這段文字沒有可以唸的內容")
+    return Response(content=await run_in_threadpool(_wav_bytes, pieces), media_type="audio/wav",
+                    headers={"X-Voice-Parts": str(len(parts))})
 
 
 @router.get("/api/health")

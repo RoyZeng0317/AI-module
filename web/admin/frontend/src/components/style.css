@@ -298,6 +298,8 @@ sinco-orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .msg-copy-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--dim); opacity: 0; transition: opacity .15s, background-color .15s, color .15s; }
 .msg-copy-btn svg { width: 16px; height: 16px; }
 .message:hover .msg-copy-btn, .msg-copy-btn:focus-visible { opacity: 1; }
+.msg-actions { display: flex; }
+.msg-speak-btn.is-speaking { opacity: 1; background: var(--accent-soft); color: var(--accent); }
 .msg-copy-btn:hover { background: var(--raised-hover); color: var(--ink); }
 @media (hover: none) { .msg-copy-btn, .chat-item-more { opacity: 1; } }
 
@@ -425,6 +427,7 @@ sinco-orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .cmd-menu { inset: auto 12px 100%; }
   .chat-empty sinco-orb { width: 150px; }
   .message-bubble { max-width: 92%; }
+  #speakToggle span { display: none; }
 }
 
 /* ---------- 登入與帳號 ---------- */
