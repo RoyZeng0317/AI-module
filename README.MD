@@ -162,6 +162,7 @@ cd AI-module
 | NVIDIA 雲端模型 | `/model nvidia` | 手動切換，會把訊息傳到外部 |
 | Gemma 3 4B | `/model gemma`、離線個人助理 | 用 `start_web_gemma.ps1` 等腳本啟動時 |
 | BGE small zh | 詞義辨識實驗 | 自己執行下載後 |
+| Kronos（K 線預測） | 只做過台股回測，結果沒有操作價值，沒有接到任何功能，見 [報告](Agent/ErrorLog/2027-01-02-Kronos回測.md) | 自己執行下載後 |
 | IndexTTS2、SDXL、LTX-Video | 語音、生圖、影片 | 只有後端程式，沒有接到指令 |
 
 ## 部署步驟
@@ -264,7 +265,7 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 |---|---|
 | `web/backend/tests` | 333 項通過 |
 | `web/image_processing` | 17 項通過 |
-| `lib/`（介面、電腦操作、股票、影像） | 572 項通過、26 項失敗（健檢），失敗原因見下方 |
+| `lib/`（介面、電腦操作、股票、影像） | 597 項通過、1 項略過（健檢；略過的那項需要只在本機的權重） |
 | `tranning/` | 2,088 項通過、6 項略過（健檢） |
 | `shape-vision`、`materials_recongizion` | 22 項通過 |
 | `desktop`、`mobile` | 這次沒有執行，由 GitHub Actions 檢查 |
@@ -277,7 +278,6 @@ iPhone 需要 Mac、Xcode 與 Apple ID。細節見 [desktop/README.md](desktop/R
 
 | 問題 | 影響 |
 |---|---|
-| `lib/test_img_preparation.py`、`lib/test_img_v2_preparation.py` 共 26 項失敗 | 測試與 `IMAGE_GENERATION.md` 描述的生圖 v2 程式碼從未進 GitHub；目前的 `/image` 不受影響 |
 | `/api/your-endpoint` 沒有作用 | 留下來的範例程式，不影響使用 |
 | `檔案總大綱.md` 提到的 `data_cloud.py`、`W_MSA.py`、`SW-MSA.py` | 只在 Roy 的電腦上，還沒提交 |
 
