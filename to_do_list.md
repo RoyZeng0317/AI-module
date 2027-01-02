@@ -650,3 +650,10 @@
     - [x] 在雲端 Linux 實際建置、啟動、弄壞再修好
     - [ ] 在自己的 Windows 電腦用 Docker Desktop 試過，接上真正的聊天主模型
     - [ ] 決定主機與網址；要不要把映像檔放到 GitHub（`PUBLISH_IMAGE`）
+
+74. [ ] 重構與技術債整理（2027-01-02），架構圖、資料流與清單見 [架構與技術債](docs/架構與技術債.md)
+    - [x] 拆開 action.py、tools.py、transformer_chat.py、app.py、chats.py，合併重複程式，補型別，行為不變
+    - [ ] 聊天主模型的備份與下載方式（清單第 1 項）
+    - [ ] `memory/memory.json`、`memory/usage.json` 停止公開追蹤，要先問 Roy（第 2 項）
+    - [ ] 其他訓練程式改用安全存檔（第 3 項）
+    - [ ] 拆 train_gui.py（第 8 項）

@@ -9,6 +9,7 @@
 02. [Error Log](ErrorLog.md)
 03. [檔案總大綱](檔案總大綱.md)：找檔案先看這份；搬動或新增資料夾時一起更新
 04. [訓練與工具指令](docs/操作說明/訓練與工具指令.md)：所有訓練、下載資料、評估的指令
+05. [架構與技術債](docs/架構與技術債.md)：架構圖、資料流、依嚴重程度排序的技術債
 
 ## 接手先做的五件事
 
@@ -94,8 +95,8 @@ Rule 06 寫「不考量對外公布」，但 Roy 在 2027-01-01 決定另外做�
 | 要改什麼 | 主要檔案 | 慣例 |
 |---|---|---|
 | 桌面 GUI | `lib/main.py`、`lib/GUI.py`、`lib/components/conversation.py` | 模型在背景執行緒跑，不要卡住 Tk 主迴圈 |
-| 斜線指令 | `lib/components/command.py`（GUI）、`cli.py`（CLI）、`web/backend/app.py` 的 `_run_local_command()`（網頁） | 三邊各自登記。`app/command/*.md` 只放給模型的提示詞 |
-| 8080 網頁 | `web/admin/frontend/src/components/` | `action.py` 產生內容，`script.js` 只放每秒重畫的動畫，外觀跟 `desktop/` 一致。自動唸回覆用 `/api/voice/speak` 的 `part` 一段一段拿 |
+| 斜線指令 | `lib/components/command.py`（GUI）、`cli.py`（CLI）、`web/backend/local_commands.py` 的 `_run_local_command()`（網頁） | 三邊各自登記。`app/command/*.md` 只放給模型的提示詞 |
+| 8080 網頁 | `web/admin/frontend/src/components/` | `action.py` 是入口，內容在 `ui_*.py`（新增檔案要同時登記到 `index.html` 與 `app.py` 的 `PUBLIC_FILES`），`script.js` 只放每秒重畫的動畫，外觀跟 `desktop/` 一致。自動唸回覆用 `/api/voice/speak` 的 `part` 一段一段拿 |
 | 後端路由 | `web/backend/app.py` | 耗時工作用 `_run_on()`；會耗用量的走 `_start_charge()` |
 | 帳號與權限 | `accounts.py`（使用者）、`admin_gui.py`（管理員） | 前端藏起來不夠，後端也要擋 |
 | App 新功能 | 後端路由＋`desktop/Core/Feature.cs`＋`mobile/app/lib/core/features.dart` | `/api/features` 自動列出路由，按鈕跟著解鎖 |
@@ -120,6 +121,7 @@ Rule 06 寫「不考量對外公布」，但 Roy 在 2027-01-01 決定另外做�
 ## 程式慣例
 
 - 回覆、註解、文件用繁體中文。程式寫短、寫清楚，不加用不到的彈性。
+- 新函式要標型別；FastAPI 路由不標回傳型別，因為 FastAPI 會拿它改寫回應。
 - 每支訓練腳本都有對應的 `test_*.py`，用合成的小資料確認流程。
 - 讀寫文字檔一律加 `encoding="utf-8"`；輸出 JSON 用 `ensure_ascii=False`。
 - 讀圖：後端用 `detector.load_image()`，其他地方用 `tranning/image_io.py` 的 `imread()`、`imwrite()`。`cv2.imread()` 在 Windows 讀不到中文路徑。
