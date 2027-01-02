@@ -1,0 +1,50 @@
+# 正式環境：在專案根目錄執行 docker compose up -d --build，說明見 README「部署步驟」。
+# 設定寫在同一個資料夾的 .env（從 .env.example 複製）；不寫也能啟動。
+
+name: sinco
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: ${SINCO_IMAGE:-sinco-backend:local}
+    restart: unless-stopped
+    init: true
+    ports:
+      # 預設只有這台電腦連得到；對外請經過有 HTTPS 的 Tailscale 或反向代理
+      - "${SINCO_BIND:-127.0.0.1}:${SINCO_PORT:-8080}:8080"
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      TZ: ${TZ:-Asia/Taipei}
+      MOUNT_PREFIX: ${MOUNT_PREFIX:-}
+      SERPER_API_KEY: ${SERPER_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+    volumes:
+      # 帳號、對話、用量。docker compose down 不會刪除，加 -v 才會
+      - memory:/app/memory
+      - stock-cache:/app/lib/stocks_runs
+      - voices:/app/lib/taiwan_tts_checkpoints
+      # 聊天主模型不在 GitHub，也不放進映像檔
+      - ${SINCO_CHAT_MODEL:-./tranning/gpt_chat_runs}:/app/tranning/gpt_chat_runs:ro
+    mem_limit: ${SINCO_MEMORY_LIMIT:-4g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
+    networks: [sinco]
+
+volumes:
+  memory:
+  stock-cache:
+  voices:
+
+networks:
+  sinco:
+    ipam:
+      config:
+        # 管理員的對話用來源 IP 分開存；網段固定，重建容器後才看得到以前的對話
+        - subnet: ${SINCO_SUBNET:-172.31.250.0/24}

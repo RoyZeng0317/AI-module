@@ -141,7 +141,7 @@ class CharacterImageWindow:
             image = self.preview.copy()
             width, height = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
             image.thumbnail((width, height), Image.Resampling.LANCZOS)
-            self.photo = ImageTk.PhotoImage(image)
+            self.photo = ImageTk.PhotoImage(image, master=self.canvas)
             self.canvas.create_image(width//2, height//2, image=self.photo)
 
     def poll(self):

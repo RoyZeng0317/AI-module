@@ -1,0 +1,15 @@
+# 跑全部測試需要的套件：pip install -c web/backend/constraints.txt -r requirements-dev.txt
+-r web/backend/requirements.txt
+torchvision
+chromadb>=0.5
+jieba>=0.42
+langchain-community>=0.3
+langchain-text-splitters>=0.3
+lxml>=5.0
+openai>=1.40
+prompt_toolkit>=3.0
+pyarrow>=15.0
+pymupdf>=1.24
+pytest-xdist>=3.5
+rich>=13.0
+transformers>=4.50

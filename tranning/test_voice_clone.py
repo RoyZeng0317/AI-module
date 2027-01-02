@@ -14,7 +14,9 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import torch
 
+import voice_clone
 from voice_clone import SAMPLE_RATE, attach_voice_ref, clone_voice, save_waveform, synthesize_to_file, train
 
 TEXTS = ["你好", "再見"]
@@ -84,6 +86,18 @@ def test_training_and_clone_run_end_to_end(tmp_path):
     # round-trip: the WAV we just wrote must itself be a valid readable file
     reloaded = save_waveform  # sanity: import present, no separate loader needed here
     assert reloaded is not None
+
+
+def test_model_that_stops_at_once_still_gives_audio(tmp_path, monkeypatch):
+    """模型第一格就說結束時，只有一格無法還原成聲音，以前會直接出錯。"""
+    class Decoder:
+        freq_bins = voice_clone.FREQ_BINS
+        def __call__(self, prev_frame, hidden, *_):
+            return torch.ones(1, self.freq_bins), torch.tensor([99.0]), hidden
+    loaded = (lambda src: (None, None), Decoder(), {"<pad>": 0, "<unk>": 1}, {"max_len": 4, "max_frames": 20})
+    monkeypatch.setattr(voice_clone, "_load", lambda out_dir: loaded)
+    monkeypatch.setattr(voice_clone, "encode_text", lambda *args: [1])
+    assert clone_voice("好", out_dir=tmp_path).size > 0
 
 
 def test_clone_voice_without_checkpoint_returns_placeholder(tmp_path):

@@ -94,7 +94,7 @@ def youtube_search(query: str, max_results: int = 3, lang: str = "zh") -> str | 
 
     videos: list[dict] = []
 
-    def walk(node):
+    def walk(node: object) -> None:
         if len(videos) >= max_results:
             return
         if isinstance(node, dict):

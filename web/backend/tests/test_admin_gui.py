@@ -193,7 +193,7 @@ def test_text_stays_readable_on_every_allowed_background():
     assert re.findall(r"--ink: (#\w{6})", css)[-1] == admin_gui.TEXT_COLOR
     worst = round(255 * (1 - admin_gui.MIN_DIM / 100))
     assert admin_gui.contrast(f"#{worst:02x}{worst:02x}{worst:02x}", admin_gui.TEXT_COLOR) >= admin_gui.MIN_CONTRAST
-    source = (admin_gui.Path(backend.FRONTEND_DIR) / "action.py").read_text(encoding="utf-8")
+    source = (admin_gui.Path(backend.FRONTEND_DIR) / "ui_admin.py").read_text(encoding="utf-8")
     swatches = re.search(r"ADMIN_COLORS = \((.*?)\n\)", source, re.S).group(1)
     colors = re.findall(r"#[0-9a-f]{6}", swatches)
     assert colors and all(admin_gui.contrast(c, admin_gui.TEXT_COLOR) >= admin_gui.MIN_CONTRAST for c in colors)

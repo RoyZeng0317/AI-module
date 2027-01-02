@@ -7,13 +7,14 @@ Run:
 Then open http://localhost:8080/
 """
 
-import asyncio, io, json, os, re, sys, tempfile, time, wave
+import asyncio, os, re, sys, tempfile, time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, closing
 from contextvars import copy_context
 from pathlib import Path
 from weakref import WeakValueDictionary
+from collections.abc import AsyncIterator, Callable
 
 BACKEND_DIR = Path(__file__).resolve().parent
 # 真正會被瀏覽器執行的 PyScript 前端（index.html/style.css/action.py，以及
@@ -24,20 +25,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BACKEND_DIR.parent / "admin" / "frontend" / "src" / "components"
 TRAINING_DIR = BACKEND_DIR.parent.parent / "tranning"
 PROJECT_ROOT_DIR = BACKEND_DIR.parent.parent
-# 斜線指令比照 lib/components/cli.py：角色卡跟共用 checkpoint 目錄、
-# app/command/*.md 提示詞指令的來源路徑跟 CLI/GUI 完全一樣。
-CHARACTERS_DIR = TRAINING_DIR / "characters"
-CHARACTER_CHAT_DIR = CHARACTERS_DIR / "character_chat_runs"
-COMMAND_DIR = PROJECT_ROOT_DIR / "app" / "command"
 DEFAULT_PERSONA = "sinco"
-# /model 的合法值，跟 CLI（cli.py 的 MODEL_MODES／MODEL_LABELS）同一套選項。
-MODEL_MODES = ["auto", "sinco", "code", "nvidia"]
-MODEL_LABELS = {
-    "auto": "自動判斷（預設，程式碼問句自動轉去 code 模型）",
-    "sinco": "一般聊天模型（強制，即使問句看起來像程式碼）",
-    "code": "程式碼模型（強制，即使問句看起來不像程式碼）",
-    "nvidia": "NVIDIA 雲端模型（外部 API，非本專案自訓練，需自行設定環境變數 NVIDIA_API_KEY）",
-}
 # /model nvidia 帶多輪上下文時最多回溯幾輪，跟 CLI 的 RESUME_HISTORY_CAP
 # 同一個數字。
 RESUME_HISTORY_CAP = 20
@@ -59,7 +47,7 @@ sys.path.insert(0, str(COMPONENTS_DIR))
 sys.path.insert(0, str(BACKEND_DIR))
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 import cv2
 import numpy as np
@@ -87,7 +75,6 @@ import gemma_web
 
 import accounts
 import admin_gui
-import auto_learn
 import content_guard
 import conversation_store as convo_store
 import live_api
@@ -104,15 +91,22 @@ from security_headers import PYSCRIPT_CSP, BodyLimitMiddleware, SecurityHeadersM
 from chats import DEFAULT_OUT_DIR, smart_reply_traced
 import tools
 from detector import detect, detect_photo, load_image
-from function import read_as_chat_content
 from gpu_info import get_gpu_info
-from memory_store import CATEGORIES as MEMORY_CATEGORIES
-from memory_store import add_memory, delete_memory, format_memories, list_memories
+from local_commands import (
+    CHARACTER_CHAT_DIR, MODEL_LABELS, MODEL_MODES, _arg_suggestions, _run_local_command, _slash_commands,
+)
+from voice_audio import _synthesize, _transcribe, _wav_bytes
 
 # Only these files are served. frontend/src/ (.env, component sources beyond
 # these three) and frontend/data/ (basic_data.sql) must never be reachable
 # over HTTP.
-PUBLIC_FILES = {"index.html", "style.css", "action.py", "script.js"}
+PUBLIC_FILES = {
+    "index.html", "style.css", "action.py", "script.js",
+    # action.py 拆出來的模組，index.html 的 files 也要列
+    "ui_admin.py", "ui_chat.py", "ui_commands.py", "ui_config.py",
+    "ui_dom.py", "ui_history.py", "ui_icons.py", "ui_markdown.py",
+    "ui_messages.py", "ui_pages.py", "ui_panels.py", "ui_vision.py",
+}
 
 # 部署到子路徑後面（例如 Tailscale Serve 的 `--set-path=/AI-Module`）時，
 # 反向代理原樣把完整路徑轉過來，後端這邊的路由也要掛在同一個前綴下才會對得
@@ -262,7 +256,7 @@ MAX_WAITING = 20          # 排在這之後的人要等好幾分鐘，不如直�
 _waiting: Counter = Counter()
 
 
-async def _run_on(worker: ThreadPoolExecutor, func, *args, **kwargs):
+async def _run_on(worker: ThreadPoolExecutor, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     if _waiting[worker] >= MAX_WAITING:
         raise HTTPException(status_code=429, detail="現在使用的人太多，請稍後再試")
     _waiting[worker] += 1
@@ -308,56 +302,9 @@ async def process_img(frame: UploadFile = File(...)):
         return {"error": "圖片無法進行解碼"}
     return Response(content=encoded.tobytes(), media_type="image/png")
 
-_BUILTIN_SLASH_COMMANDS = {
-    "help", "clear", "open", "preview", "character", "memory", "model", "resume", "chat", "conversations", "learn",
-}
-
-
-def _character_names() -> list[str]:
-    """人物卡的 name 清單，來自 character_model.py --build 產生的
-    tranning/characters/*.json——跟 cli.py 的 _character_names() 讀的是同一批
-    檔案。"""
-    if not CHARACTERS_DIR.exists():
-        return []
-    names = []
-    for path in CHARACTERS_DIR.glob("*.json"):
-        try:
-            card = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if card.get("name"):
-            names.append(card["name"])
-    return sorted(names)
-
-
-def _markdown_commands() -> list[str]:
-    if not COMMAND_DIR.exists():
-        return []
-    return sorted(p.stem for p in COMMAND_DIR.glob("*.md"))
-
-
-def _slash_commands() -> list[str]:
-    return sorted(_BUILTIN_SLASH_COMMANDS | set(_markdown_commands()))
-
-
-def _arg_suggestions(name: str) -> list[str] | None:
-    if name == "character":
-        return _character_names()
-    if name == "memory":
-        return ["list", "add", "del"]
-    if name == "learn":
-        return ["list", "approve", "reject"]
-    if name == "model":
-        return MODEL_MODES
-    if name == "resume":
-        return ["clear"]
-    if name == "conversations":
-        return ["list", "new", "open"]
-    return None
-
 
 @asynccontextmanager
-async def _lifespan(_app):
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     logging_setup.configure()              # 用 uvicorn app:app 啟動時不會經過檔案最下面
     for name, problem in _readiness().items():
         if problem:
@@ -421,7 +368,6 @@ async def http_error_handler(request: Request, exc: HTTPException):
 # ═══════════════════════════════════════════════════════════════
 MAX_PHOTO_BYTES = 40 * 1024 * 1024       # 手機兩億像素的 JPEG 約 30 MB
 MAX_VOICE_BYTES = 10 * 1024 * 1024        # 16kHz 單聲道約 5 分鐘
-MAX_VOICE_SECONDS = 60                    # 檔案小不代表錄音短：取樣率寫很低的檔案，重新取樣後會吃光記憶體
 MAX_SPEAK_CHARS = 2000
 MAX_PART_CHARS = 20000                    # 分段拿時每次只合成一小段，文章可以比較長
 SPEAK_RATE_LIMIT = 30                     # 一篇回覆要拿好幾段，跟聊天分開算，才不會聽完就不能發問
@@ -431,42 +377,6 @@ class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_PART_CHARS)
     voice: Optional[str] = None           # 不給就是台灣口音；"0"～"102" 是 Kokoro 的聲音編號
     part: Optional[int] = Field(default=None, ge=0)   # 只要第幾段（0 起算），總段數在回應標頭 X-Voice-Parts；不給就是整篇
-
-
-def _transcribe(data: bytes) -> str:
-    import speech_to_text as stt
-    try:
-        with wave.open(io.BytesIO(data)) as wf:
-            rate, seconds = wf.getframerate(), wf.getnframes() / wf.getframerate()
-        if not 8000 <= rate <= 192000:
-            raise HTTPException(status_code=400, detail="錄音的取樣率要在 8000 到 192000 之間")
-        if seconds > MAX_VOICE_SECONDS:
-            raise HTTPException(status_code=413, detail=f"錄音太長，一次最多 {MAX_VOICE_SECONDS} 秒")
-        waveform = stt.load_waveform(io.BytesIO(data))
-    except (wave.Error, EOFError, ValueError, ZeroDivisionError) as exc:
-        raise HTTPException(status_code=400, detail="只支援 16-bit PCM 的 WAV 音檔") from exc
-    if stt._load(stt.DEFAULT_OUT_DIR) is None:
-        raise HTTPException(status_code=503, detail="語音辨識模型尚未訓練")
-    return stt.recognize_waveform(waveform)
-
-
-def _synthesize(text: str, voice: int | None) -> list:
-    from lib import TaiwanTTS
-    try:
-        return list(TaiwanTTS.reply_stream(text, voice))
-    except RuntimeError as exc:           # 沒裝套件或沒下載聲音
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-
-def _wav_bytes(pieces: list) -> bytes:
-    samples = np.concatenate([p for p, _ in pieces])
-    out = io.BytesIO()
-    with wave.open(out, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(pieces[0][1])
-        wf.writeframes((np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes())
-    return out.getvalue()
 
 
 @router.post("/api/voice/transcribe")
@@ -509,20 +419,21 @@ async def health():
 
 def _readiness() -> dict[str, str | None]:
     """各項必要條件的問題，沒問題是 None。少了選用的模型不算：那些功能各自會回 503。"""
-    def storage():
+    def storage() -> None:
         convo_store.MEMORY_DIR.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryFile(dir=convo_store.MEMORY_DIR) as file:
             file.write(b"ok")
 
-    def database():
+    def database() -> None:
         with closing(accounts._connect()) as db:
-            db.execute("SELECT 1 FROM users LIMIT 1")
+            db.execute("UPDATE users SET name = name WHERE 0")     # 不會改到任何內容，但檔案只能讀時會失敗
+            db.rollback()
 
-    def frontend():
+    def frontend() -> None:
         for name in PUBLIC_FILES:
             (FRONTEND_DIR / name).stat()
 
-    problems = {}
+    problems: dict[str, str | None] = {}
     for check in (storage, database, frontend):
         try:
             check()
@@ -581,7 +492,7 @@ async def commands_endpoint(request: Request):
     }
 
 
-def _detect_payload(connection, data: bytes, conf: float, find) -> dict:
+def _detect_payload(connection: HTTPConnection, data: bytes, conf: float, find: Callable[..., list[dict]]) -> dict:
     """/api/detect 與 /ws/detect 共用：管理員的畫面先過內容規則，再用 find 做物件偵測。"""
     image = load_image(data)
     if image is None:
@@ -688,163 +599,6 @@ async def mark_all_notifications_read_endpoint():
     return notify_store.mark_all_read()
 
 
-# /memory、/learn 是跟桌面 GUI（command.py 的 CommandPalette._run_memory/
-# _run_learn）、CLI（cli.py 的 run_memory/run_learn）同一套本機、非模型指令，
-# 邏輯搬過來這裡沿用同一份 memory_store.py / auto_learn.py 存檔。在這之前
-# /api/chat 沒有攔截任何 "/" 開頭的訊息，導致 action.py 側邊欄「記憶」「學習」
-# 按鈕送出的 "/memory"、"/learn" 字串被當成一般句子直接餵給 smart_reply()，
-# 讓還沒訓練好、字元級的 sinco 模型輸出「ho onco he he he he he」這類無意義
-# 重複字元（診斷依據：使用者回報按下「記憶」按鈕出現這段亂碼）。
-def _run_memory_command(arg: str) -> str:
-    sub, _, rest = arg.partition(" ")
-    sub, rest = sub.strip().lower(), rest.strip()
-
-    if sub in ("", "list"):
-        category = rest.lower() or None
-        if category and category not in MEMORY_CATEGORIES:
-            return f"未知分類：{category}（可用：{', '.join(MEMORY_CATEGORIES)}）"
-        return format_memories(list_memories(category))
-
-    if sub == "add":
-        category, _, text = rest.partition(" ")
-        try:
-            entry = add_memory(category, text)
-        except ValueError as exc:
-            return str(exc)
-        return f"已新增記憶 [{entry['id']}]：{entry['text']}"
-
-    if sub in ("del", "delete"):
-        if delete_memory(rest):
-            return f"已刪除記憶 [{rest}]"
-        return f"找不到記憶 id：{rest}"
-
-    return (
-        "用法：\n"
-        "  /memory                    列出全部記憶\n"
-        "  /memory list <分類>        列出指定分類\n"
-        f"  /memory add <分類> <內容>  新增（分類：{', '.join(MEMORY_CATEGORIES)}）\n"
-        "  /memory del <id>           刪除"
-    )
-
-
-def _run_learn_command(arg: str) -> str:
-    sub, _, rest = arg.partition(" ")
-    sub, rest = sub.strip().lower(), rest.strip()
-
-    if sub in ("", "list"):
-        return auto_learn.format_candidates(auto_learn.list_candidates())
-
-    if sub == "approve":
-        if auto_learn.approve_candidate(rest):
-            return f"已核准並寫入 data/dialogue/pairs.json：[{rest}]（尚未重訓，記得之後手動執行 chats.py）"
-        return f"找不到候選 id：{rest}"
-
-    if sub == "reject":
-        if auto_learn.reject_candidate(rest):
-            return f"已捨棄候選：[{rest}]"
-        return f"找不到候選 id：{rest}"
-
-    return (
-        "用法：\n"
-        "  /learn                 列出目前待審核的候選學習內容\n"
-        "  /learn approve <id>    核准並寫入 data/dialogue/pairs.json\n"
-        "  /learn reject <id>     捨棄候選"
-    )
-
-
-def _run_resume_command(arg: str) -> str:
-    """/resume [clear]：跟 lib/components/cli.py 的 run_resume() 讀寫同一份
-    memory/session.json（不分 GUI／CLI／web，見上面 import session_store 的
-    說明）。只是「唸出來給你看」，不會重新送進 smart_reply_traced()，所以
-    這裡不呼叫任何模型，也不會另外寫回 session_store（純檢視動作）。"""
-    sub = arg.strip().lower()
-    if sub in ("clear", "reset"):
-        session_store.clear_session()
-        return "已清除記錄下的對話（下次聊出新內容後，主旨會依新內容重新產生）"
-
-    entries = session_store.load_session()
-    if not entries:
-        return "目前沒有記錄下的對話（還沒聊過，或紀錄已被清除）"
-
-    subject = session_store.session_subject(entries)
-    lines = [f"還原對話紀錄（共 {len(entries)} 輪，主旨：{subject}，最後更新於 {entries[-1]['created_at']}）", ""]
-    for entry in entries:
-        lines.append(f"你：{entry['user']}")
-        lines.append(f"{entry['persona']}：{entry['reply']}")
-        lines.append("")
-    return "\n".join(lines).rstrip()
-
-
-def _run_local_command(message: str, admin: bool = False) -> tuple[str, str] | None:
-    """回傳 ("reply", 文字) 代表這個指令有自己的固定回覆，不經過模型；回傳
-    ("ask", 文字) 代表要把「文字」這個替換過的內容送進 smart_reply_traced()
-    當成問句（/open、app/command/*.md 提示詞指令）；回傳 None 代表不是本機
-    指令，維持原本直接把使用者輸入送給模型的行為。
-
-    /model、/character、/clear、/chat、/conversations、/help 這幾個 CLI
-    也有的斜線指令，web 版刻意留在前端（action.py）直接處理、不會送到這裡：
-    它們要嘛只是切換前端自己保存的 state（模式／人格，隨 ChatRequest.force_mode
-    /persona 帶來即可，不需要往返這支函式），要嘛已經有現成的前端函式可以
-    直接呼叫（清空畫面、匯出 Markdown、切換/新增對話紀錄），不需要打
-    /api/chat。萬一還是有人直接呼叫 API 送這幾個名字上來，下面最後那個
-    「未知指令」分支會接住，不會被誤送進模型當一般句子。
-    """
-    if not message.startswith("/"):
-        return None
-    name, _, arg = message[1:].partition(" ")
-    name, arg = name.strip().lower(), arg.strip()
-
-    if name == "memory":
-        return "reply", _run_memory_command(arg)
-    if name == "learn":
-        return "reply", _run_learn_command(arg)
-    if name == "resume":
-        return "reply", _run_resume_command(arg)
-
-    if name == "see":
-        from lib.components.see_image import see_image
-        if admin:
-            # 路徑解析與讀圖方式跟 see_image() 一致；讀不到時交給它回報原因。
-            image = load_image(Path(arg.strip().strip('"')).expanduser()) if arg else None
-            reason = content_guard.block_reason(image) if image is not None else None
-            if reason:
-                return "reply", reason
-        return "reply", see_image(arg)
-
-    if name == "data":
-        from lib.components.data_tools import run_data
-        return "reply", run_data(arg)
-
-    if name == "open":
-        if not arg:
-            return "reply", "用法：/open <伺服器上的檔案路徑>"
-        path = Path(arg).expanduser()
-        if not path.is_file():
-            return "reply", f"找不到檔案：{path}"
-        return "ask", read_as_chat_content(path)
-
-    if name == "preview":
-        if not arg:
-            return "reply", "用法：/preview <伺服器上的檔案路徑>"
-        path = Path(arg).expanduser()
-        if not path.is_file():
-            return "reply", f"找不到檔案：{path}"
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError as exc:
-            return "reply", f"讀取失敗：{exc}"
-        return "reply", f"--- {path.name} ---\n\n{text}"
-
-    md_path = COMMAND_DIR / f"{name}.md"
-    if md_path.exists():
-        return "ask", read_as_chat_content(md_path)
-
-    if name in _BUILTIN_SLASH_COMMANDS:
-        return "reply", f"/{name} 由前端介面直接處理，不會呼叫後端（如果你是直接呼叫 API，請改用前端畫面操作）"
-
-    return "reply", f"未知指令：/{name}（輸入 /help 查看可用指令）"
-
-
 async def _handle_local_command(message: str, admin: bool) -> tuple[str, str] | None:
     """會花時間的本機指令（看圖、資料分析、讀檔）移到執行緒；其他只讀寫小檔案，留在
     事件迴圈依序執行，紀錄檔才不會被兩個請求同時改寫。
@@ -918,7 +672,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 _quizzes: dict[str, dict] = {}
 
 
-def _answer(owner: str, message: str, **options) -> tuple[str, str]:
+def _answer(owner: str, message: str, **options: Any) -> tuple[str, str]:
     """在 _ANSWERING 執行緒裡依序執行，所以換上這個人的題目時不會影響別人。"""
     tools._last_quiz_problem = _quizzes.pop(owner, None)
     try:

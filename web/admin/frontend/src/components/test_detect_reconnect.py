@@ -1,9 +1,10 @@
 """即時偵測的連線斷掉時要自己接回去；使用者關掉相機就不接。"""
+from __future__ import annotations  # 只取出部分函式執行，型別註記不需要載入
 import ast
 from pathlib import Path
 from types import SimpleNamespace
 
-SOURCE = Path(__file__).with_name("action.py")
+SOURCE = Path(__file__).with_name("ui_vision.py")
 
 
 def _load():
@@ -26,7 +27,7 @@ def _load():
         "_state": {"stream": object(), "ws": None},
         "_dom": {"results": SimpleNamespace(textContent=""), "conf_slider": SimpleNamespace(value="0.35")},
     }
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(SOURCE), "exec"), ns)
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(SOURCE), "exec", annotations.compiler_flag), ns)
     return ns, sockets, timers
 
 

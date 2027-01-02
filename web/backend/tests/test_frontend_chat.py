@@ -1,4 +1,5 @@
 """Browser-independent regression checks for PyScript chat state handling."""
+from __future__ import annotations  # 只取出部分函式執行，型別註記不需要載入
 import ast, asyncio
 from pathlib import Path
 
@@ -20,10 +21,10 @@ class Node:
 
 
 def load_functions(*names):
-    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(_renderers().read_source(SOURCE))
     selected = ast.Module(body=[n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in names], type_ignores=[])
     namespace = {}
-    exec(compile(selected, str(SOURCE), "exec"), namespace)
+    exec(compile(selected, str(SOURCE), "exec", annotations.compiler_flag), namespace)
     return namespace
 
 
@@ -162,7 +163,7 @@ def test_search_source_bare_url_is_clickable_without_nested_anchors():
     tools_source = SOURCE.parents[5] / "tranning/tools.py"
     tree = ast.parse(tools_source.read_text(encoding="utf-8"))
     helper = ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_with_source"], type_ignores=[])
-    exec(compile(helper, str(tools_source), "exec"), ns)
+    exec(compile(helper, str(tools_source), "exec", annotations.compiler_flag), ns)
     ns["source_link"] = _source_link()
     text = ns["_with_source"]("搜尋摘要", "https://example.com/search?q=RAG&lang=zh")
     rendered = "\n".join(ns["_inline"](line) for line in text.splitlines())
@@ -181,10 +182,22 @@ def test_hidden_command_menu_has_author_style_override():
     assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;", css)
 
 
+def test_every_page_module_is_loaded_and_served():
+    """ui_*.py 漏列在 index.html 或後端白名單時，整個網頁會打不開。"""
+    import json
+    import re
+    import app as backend
+    page = SOURCE.with_name("index.html").read_text(encoding="utf-8")
+    files = json.loads(re.search(r"config='(.*?)'", page).group(1))["files"]
+    modules = {path.name for path in SOURCE.parent.glob("ui_*.py")}
+    assert set(files) == modules and all(target == f"./{name}" for name, target in files.items())
+    assert modules <= backend.PUBLIC_FILES
+
+
 def test_every_icon_used_by_the_page_exists():
     """圖示名稱打錯時 icon_button() 只會默默不畫，畫面上才看得出來。"""
     import re
-    source = SOURCE.read_text(encoding="utf-8")
+    source = _renderers().read_source(SOURCE)
     icons = _renderers().load_renderer(SOURCE)["ICONS"]
     used = set(re.findall(r'ICONS\["(\w+)"\]', source)) | set(re.findall(r'icon_button\(\s*"(\w+)"', source))
     assert len(used) > 15 and used <= set(icons)

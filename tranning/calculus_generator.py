@@ -60,6 +60,7 @@ import random
 import re
 
 import sympy as sp
+from quiz_topics import pick_topic
 
 x = sp.symbols("x")
 # Phase 4: second symbol for multivariable calculus (partial derivatives /
@@ -987,11 +988,7 @@ def generate_problem(topic: str | None = None, seed: int | None = None) -> dict:
     random problem every call, which is what the chat-window trigger uses.
     """
     rng = random.Random(seed)
-    if topic in (None, "random"):
-        topic = rng.choice(list(GENERATORS))
-    if topic not in GENERATORS:
-        raise ValueError(f"未知主題：{topic!r}，可用選項：{', '.join(GENERATORS)}, random")
-    return GENERATORS[topic](rng)
+    return pick_topic(GENERATORS, topic, rng)(rng)
 
 
 def format_question(problem: dict, heading: str | None = None) -> str:

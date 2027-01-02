@@ -55,6 +55,15 @@ def test_not_ready_when_data_cannot_be_saved(tmp_path, monkeypatch, caplog):
     assert client.get("/api/health").status_code == 200
 
 
+def test_read_only_account_database_is_not_ready(monkeypatch):
+    """從備份還原後忘了改檔案擁有者：讀得到、寫不進去，沒有人能登入。"""
+    import sqlite3
+    path = backend.accounts.DB_PATH
+    backend.accounts._connect().close()
+    monkeypatch.setattr(backend.accounts, "_connect", lambda: sqlite3.connect(f"file:{path}?mode=ro", uri=True))
+    assert client.get("/api/health/ready").json()["checks"]["database"] == "error"
+
+
 def test_damaged_account_database_is_not_ready(monkeypatch):
     backend.accounts.DB_PATH.write_bytes(b"this is not a database" * 100)
     assert client.get("/api/health/ready").json()["checks"]["database"] == "error"
@@ -124,3 +133,31 @@ def test_wrong_setting_stops_with_a_reason(restore_logging, monkeypatch, name):
     monkeypatch.setenv(name, "隨便")
     with pytest.raises(SystemExit, match=name):
         logging_setup.configure()
+
+
+@pytest.mark.parametrize("prefix", ["", "/AI-Module"])
+def test_container_healthcheck_follows_the_real_answer(monkeypatch, capsys, prefix):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    import healthcheck
+    answers = [200, 503]
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(answers.pop(0) if self.path == f"{prefix}/api/health/ready" else 404)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("PORT", str(server.server_port))
+    monkeypatch.setenv("MOUNT_PREFIX", prefix)
+    try:
+        assert [healthcheck.main(), healthcheck.main()] == [0, 1]
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert healthcheck.main() == 1               # 後端沒開
