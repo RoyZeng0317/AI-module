@@ -88,6 +88,7 @@ memory-bounded on purpose, since a runaway fetch is the easy way to make a
 """
 
 import json
+import logging
 import os
 import re
 import sys
@@ -551,7 +552,7 @@ def _read_the_web(question: str, lang: str) -> str | None:
     try:
         text, _ = web_answer.answer(question, lang=lang)
     except Exception as exc:  # 外部網頁格式不可預期，不能讓聊天中斷
-        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        logging.getLogger("sinco.web_answer").warning("%s: %s", type(exc).__name__, exc)
         text = None
     return text or general_web_search(question, lang=lang)
 
@@ -563,7 +564,7 @@ def _with_more_sources(result: str, source: str, question: str, lang: str) -> st
     try:
         return web_answer.add_sources(result, question, lang)
     except Exception as exc:  # 補來源失敗不影響已經查到的答案
-        print(f"[web_answer] {type(exc).__name__}: {exc}", file=sys.stderr)
+        logging.getLogger("sinco.web_answer").warning("%s: %s", type(exc).__name__, exc)
         return result
 
 

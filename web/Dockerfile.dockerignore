@@ -1,28 +1,51 @@
 # 給 web/Dockerfile 用（建置範圍是專案根目錄）。BuildKit 會自動讀 <Dockerfile 名稱>.dockerignore。
+# 先全部排除，再列出後端執行時會讀的：自己的電腦上有幾十 GB 訓練資料，新資料夾也不會不小心被包進去。
+*
+!app/command
+!data/characters/character.json
+!data/dialogue/pairs.json
+!data/stock_lists
+!data/Stocks Info
+!data/technical/code_pairs.json
+!lib/**/*.py
+!tranning/**/*.py
+!web/admin/frontend
+!web/backend
+
+# 金鑰與個人資料
 **/.env
 **/.env.*
-**/__pycache__
-**/*.pyc
-**/.pytest_cache
-**/node_modules
-**/*.parquet
+**/memory/**
+web/backend/data/conversations.json
+web/backend/*.pt
+**/.cli_history
+
+# 測試、快取、不是後端用的。排除資料夾要寫成 /**：只寫資料夾名稱會和上面的 !lib/**/*.py 打架，
+# 檔案照樣進映像檔，內容卻是空的
+**/test_*.py
+**/tests/**
+**/__pycache__/**
+**/.pytest_cache/**
+**/node_modules/**
 **/*.broken-*
+lib/Image/**
+lib/RAG/**
+lib/agent_cor/**
+lib/index-tts/**
+lib/kronos_model/**
+lib/opencv2/**
+lib/*_checkpoints/**
 
-# 個人紀錄：對話、帳號、用量只留在原本的電腦
-memory
-.git
-.venv
-web/backend/tests
-
-# 訓練用的大型資料，後端執行時用不到
-data/dataset
-data/object_detection
-data/Emotion_datasets
-data/mental_statements_raw.csv
-data/handwriting
-tranning/commonvoice_tw
-tranning/yolo_data
-tranning/region_refer_data
-tranning/imagegen/demo_images
-lib/sdxl_checkpoints
-lib/ltxvideo_checkpoints
+# 後端會載入的模型。聊天主模型 gpt_chat_runs 用掛載的，見 docker-compose.yml
+!tranning/characters
+!tranning/chat_runs
+!tranning/code_runs
+!tranning/empathy_runs
+!tranning/image_classifier_runs
+!tranning/market_runs
+!tranning/search_intent_runs
+!tranning/speech_syllable_runs
+!tranning/syllable_lm_runs
+!tranning/yolo_runs/custom/weights/characters.pt
+tranning/**/training_state.pt
+tranning/characters/character_voice_runs/**

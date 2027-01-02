@@ -5,4 +5,4 @@ services:
     plan: free
     dockerfilePath: ./web/Dockerfile   # 路徑從 repo 根目錄算起；後端會用到 lib/、tranning/、data/
     dockerContext: .
-    healthCheckPath: /
+    healthCheckPath: /api/health/ready
